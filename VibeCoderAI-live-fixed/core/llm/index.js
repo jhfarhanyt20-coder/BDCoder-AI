@@ -112,6 +112,12 @@ const responsesOnlyModels = new Set()
 const modelKey = (profile) => `${profile.id || ""}/${profile.baseURL || ""}/${profile.model || ""}`
 
 function stream(profile, req) {
+  if (profile && (profile.format === "video" || profile.format === "audio")) {
+    const kind = profile.format
+    const e = new Error(`${profile.name || profile.id || "This provider"} is a ${kind} provider: it makes ${kind === "video" ? "videos" : "speech and transcripts"} and cannot chat. Pick a chat model for the conversation; the agent uses this provider through its ${kind === "video" ? "video_generate" : "audio_speech / audio_transcribe"} tool${kind === "video" ? "" : "s"}.`)
+    e.code = "MEDIA_PROVIDER_NOT_CHAT"
+    throw e
+  }
   if (!profile || typeof profile !== "object" || !profile.format) {
     throw new Error(`Invalid model profile: missing format (expected openai-chat | openai-responses | anthropic)`)
   }

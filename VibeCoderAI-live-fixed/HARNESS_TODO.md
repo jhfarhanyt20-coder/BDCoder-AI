@@ -768,4 +768,26 @@ Thin vertical slice first:
 - [x] One release with `BDCoderAI-0.3.28.exe` (122238157), `.exe.blockmap` (129501), `latest.yml` (338), `BDCoder-CLI-0.3.28.tgz` (350045), by `github-actions[bot]`.
 - [x] `releases/latest/download/latest.yml` shows `version: 0.3.28`.
 
-### Next release (0.3.29): same checklist, one patch up, never skip.
+## 20. Release 0.3.29 — 2026-11-30
+
+- Two new provider API formats, for custom providers (app Add provider, CLI
+  `vibe provider add`, control `profiles.save`): **video** (`/videos`: create a
+  job, poll `polling_url` / `/videos/{id}` / Agnes `/agnesapi?video_id=`, download
+  the link or `/videos/{id}/content`) and **audio** (`/audio/speech` text to
+  speech, `/audio/transcriptions` speech to text). Client: `core/llm/media.js`.
+- Agent tools `video_generate`, `audio_speech`, `audio_transcribe`
+  (`core/tools/media.js`), offered only while an enabled provider of that format
+  exists; files are saved in the project (`videos/`, `audio/`); normal permission
+  mode (they may cost credit).
+- Video/audio providers never chat: kept out of the app and CLI model pickers,
+  and `llm.stream` refuses them with a clear message.
+  Test: `test/media-providers-test.cjs`.
+
+### 0.3.29 release checklist
+- [x] Owner approved the release (2026-11-30).
+- [x] `package.json` and both root entries of `package-lock.json` → **0.3.29**.
+- [x] `npm test` green (411 PASS).
+- [ ] Commit, push `master`, tag `v0.3.29`, push the tag.
+- [ ] One release with the `.exe`, `.exe.blockmap`, `latest.yml` and CLI `.tgz`; `latest.yml` = 0.3.29.
+
+### Next release (0.3.30): same checklist, one patch up, never skip.

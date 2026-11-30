@@ -250,9 +250,13 @@ function profileFormat(value) {
   if (fmt === "chat" || fmt === "openai-chat") return "openai-chat"
   if (fmt === "responses" || fmt === "openai-responses") return "openai-responses"
   if (fmt === "anthropic") return "anthropic"
-  throw new Error(`Unsupported provider format "${value}". Use chat, responses, or anthropic.`)
+  // video / audio providers: used by the agent's media tools, never for chat
+  if (fmt === "video" || fmt === "audio") return fmt
+  throw new Error(`Unsupported provider format "${value}". Use chat, responses, anthropic, video or audio.`)
 }
-function profileApiFormat(value) { return value === "openai-responses" || value === "responses" ? "responses" : value === "anthropic" ? "anthropic" : "chat" }
+function profileApiFormat(value) { return value === "openai-responses" || value === "responses" ? "responses" : value === "anthropic" ? "anthropic" : value === "video" || value === "audio" ? value : "chat" }
+// Model lists of video / audio providers come from the same OpenAI-style /models route.
+const listFormat = (apiFormat) => (apiFormat === "video" || apiFormat === "audio" ? "chat" : apiFormat)
 function customProfiles(profileList = engine.listProfiles()) {
   const built = new Set(profileStore.BUILTIN.map((p) => p.id))
   return profileList.filter((p) => !built.has(p.id))
@@ -283,6 +287,8 @@ function modelRows(profileList = engine.listProfiles()) {
 
   for (const p of profileList) {
     if (!p || !p.id || p.disabled) continue
+    // video / audio providers cannot chat: they stay out of the model picker
+    if (p.format === "video" || p.format === "audio") continue
     const isBuiltin = built.has(p.id)
     const hasKey = !!p.noAuth || profileStore.hasKey(p, home)
 
@@ -1202,7 +1208,7 @@ const handlers = {
       if (!sameEndpoint) throw new Error("Enter the API key to test a different base URL. The saved key is only sent to its configured endpoint.")
       key = saved.noAuth ? "" : profileStore.getKey(saved, home)
     }
-    const models = await providerMeta.listRemoteModels({ baseURL, apiKey: key, format, headers: providerHeaders(a.headers || savedHeaders) })
+    const models = await providerMeta.listRemoteModels({ baseURL, apiKey: key, format: listFormat(format), headers: providerHeaders(a.headers || savedHeaders) })
     return { models: models.slice(0, 200), count: models.length }
   },
   providerModel: async (a = {}) => {
@@ -1216,7 +1222,7 @@ const handlers = {
       if (!sameEndpoint) throw new Error("Enter the API key to test a different base URL. The saved key is only sent to its configured endpoint.")
       key = saved.noAuth ? "" : profileStore.getKey(saved, home)
     }
-    const model = await providerMeta.lookupModel({ modelId: a.modelId, baseURL: a.baseURL, apiKey: key, format, headers: providerHeaders(a.headers || savedHeaders) })
+    const model = await providerMeta.lookupModel({ modelId: a.modelId, baseURL: a.baseURL, apiKey: key, format: listFormat(format), headers: providerHeaders(a.headers || savedHeaders) })
     return { ...model, model: model.found ? { id: a.modelId, context: model.context, output: model.output, image: model.image, source: model.source } : undefined }
   },
   providerMeta: async (a = {}) => providerMeta.lookupModel({ modelId: a.modelId }),

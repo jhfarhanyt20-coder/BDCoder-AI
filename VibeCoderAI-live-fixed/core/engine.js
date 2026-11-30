@@ -202,6 +202,8 @@ class Engine {
     }
     // The agent's own product guide (answers questions about BDCoder itself).
     try { ex.push(...require("./tools/vibehelp").ALL) } catch {}
+    // Video / audio tools appear only while a provider of that format is set up.
+    try { ex.push(...require("./tools/media").available(this)) } catch {}
     // Connector tools appear only while that account is signed in.
     try { if (this.connectors && this.connectors.github && this.connectors.github.connected()) ex.push(...require("./tools/github").ALL) } catch {}
     try { if (this.connectors && this.connectors.facebook && this.connectors.facebook.connected()) ex.push(...require("./tools/facebook").ALL) } catch {}

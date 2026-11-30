@@ -88,7 +88,8 @@ function writeNewFile(file, dir, content) {
 function modelChoices(profiles) {
   // The signed-in BDCoder account's models come first (same order as the app).
   const ordered = profiles.map((p, i) => [p, i]).sort((a, b) => (a[0].id === "vibecoder" ? 0 : 1) - (b[0].id === "vibecoder" ? 0 : 1) || a[1] - b[1]).map(([p]) => p)
-  return ordered.filter((p) => !p.derivedFrom && !p.disabled).flatMap((p) => {
+  // video / audio providers cannot chat: they stay out of the model list
+  return ordered.filter((p) => !p.derivedFrom && !p.disabled && p.format !== "video" && p.format !== "audio").flatMap((p) => {
     const models = p.models?.length ? p.models : [{ id: p.model }]
     return models.map((m) => ({
       id: p.models?.length ? `${p.id}/${m.id}` : p.id,
@@ -103,6 +104,8 @@ const PROVIDER_FORMATS = [
   { id: "openai-chat", label: "OpenAI-compatible / Chat Completions", description: "OpenAI, Groq, xAI, DeepSeek, OpenRouter, Ollama and most gateways.", baseURL: "https://api.openai.com/v1" },
   { id: "openai-responses", label: "OpenAI / Responses API", description: "Use when the endpoint implements /v1/responses rather than /chat/completions.", baseURL: "https://api.openai.com/v1" },
   { id: "anthropic", label: "Anthropic / Messages API", description: "Claude-compatible endpoints using the Messages format.", baseURL: "https://api.anthropic.com" },
+  { id: "video", label: "Video / Videos API", description: "Video models (/videos): Agnes AI, OpenRouter and compatible gateways. Used by the agent's video_generate tool, not for chat.", baseURL: "https://apihub.agnes-ai.com/v1" },
+  { id: "audio", label: "Audio / Speech + Transcriptions API", description: "Speech and transcription models (/audio/speech, /audio/transcriptions): OpenAI, OpenRouter, Groq and compatible. Used by the agent's audio tools, not for chat.", baseURL: "https://api.openai.com/v1" },
 ]
 
 async function runCommand(ctx, argv) {

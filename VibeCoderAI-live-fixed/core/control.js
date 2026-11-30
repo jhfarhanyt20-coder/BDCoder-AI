@@ -415,7 +415,7 @@ function createControl(engine) {
     "profiles.save": (a) => {
       const p = { ...a.profile }
       p.id = validId(p.id)
-      if (!["openai-chat", "openai-responses", "anthropic"].includes(p.format)) throw new Error("Choose openai-chat, openai-responses or anthropic format.")
+      if (!["openai-chat", "openai-responses", "anthropic", "video", "audio"].includes(p.format)) throw new Error("Choose openai-chat, openai-responses, anthropic, video or audio format.")
       const url = new URL(String(p.baseURL || ""))
       if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) throw new Error("Use an HTTP(S) API URL without embedded credentials.")
       profiles.checkProviderURL(url.href) // http only for localhost / private LAN

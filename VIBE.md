@@ -1,11 +1,11 @@
 # VibeCoder AI — Project Rules (read this first)
 
 Last updated: 2026-11-30
-Current release: **0.3.28** (tag `v0.3.28`, commit `ae57245`, run `46439996172`, published 2026-11-30; all four assets by `github-actions[bot]`, `latest.yml` = 0.3.28) — Full Access never prompts or notifies for
-non-critical requests (compound shell commands included; helpers inherit it); Claude 5.x / Fable / Mythos
-thinking summaries shown (Anthropic format and OpenAI-format gateways); no light chat shake during runs;
-deleted chats' command output removed; .bat/.cmd and ini highlighting in the code panel; the shell chip is
-hidden on Settings. Details: HARNESS_TODO.md section 19.
+Current release: **0.3.29** (tag `v0.3.29`, published 2026-11-30) — video and audio provider formats for custom
+providers (`/videos`, `/audio/speech`, `/audio/transcriptions`) with the agent tools `video_generate`, `audio_speech`,
+`audio_transcribe` (app and CLI); such providers never chat. Details: HARNESS_TODO.md section 20.
+Previous: 0.3.28 (`ae57245`, run `46439996172`, complete and bot-uploaded) — Full Access never prompts, Claude thinking
+summaries, steadier chat, .bat/.ini highlighting.
 Previous: 0.3.27 (`660edc5`, run `45992858217`, complete and bot-uploaded) — BDCoder AI rebrand; technical IDs kept
 (appId `ai.vibecoder.app`, package `vibe-core`, provider id `vibecoder`, User-Agent `VibeCoderAI/<ver>`).
 Previous: 0.3.26 (`9204481`, run `45611178814`, complete and bot-uploaded).
