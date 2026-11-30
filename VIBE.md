@@ -1,7 +1,7 @@
 # VibeCoder AI — Project Rules (read this first)
 
 Last updated: 2026-11-30
-Current release: **0.3.28** (tag `v0.3.28`, published 2026-11-30) — Full Access never prompts or notifies for
+Current release: **0.3.28** (tag `v0.3.28`, commit `ae57245`, run `46439996172`, published 2026-11-30; all four assets by `github-actions[bot]`, `latest.yml` = 0.3.28) — Full Access never prompts or notifies for
 non-critical requests (compound shell commands included; helpers inherit it); Claude 5.x / Fable / Mythos
 thinking summaries shown (Anthropic format and OpenAI-format gateways); no light chat shake during runs;
 deleted chats' command output removed; .bat/.cmd and ini highlighting in the code panel; the shell chip is
