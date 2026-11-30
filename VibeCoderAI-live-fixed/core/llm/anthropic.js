@@ -60,6 +60,15 @@ function dropCacheMarks(body) {
   return changed
 }
 
+/**
+ * Claude models whose thinking is on by default (Opus/Sonnet/Haiku 5.x, Fable,
+ * Mythos). Older ones (4.x and before) are left exactly as they were.
+ */
+function thinksByDefault(model) {
+  const m = String(model || "").toLowerCase()
+  return /claude-(opus|sonnet|haiku)-5(\b|[-.])/.test(m) || /claude-(fable|mythos)-/.test(m)
+}
+
 /** base may already end in /v1 or /v1/messages: never double the path. */
 const endpoint = (base) => base.replace(/\/v1\/messages$/i, "").replace(/\/v1$/i, "") + "/v1/messages"
 
@@ -71,6 +80,23 @@ async function* stream({ profile, apiKey, system, messages, tools, signal, toolC
     messages: toWire(messages),
     stream: true,
     ...(q.extraBody || {}),
+  }
+  // Newer Claude models (Opus/Sonnet/Haiku 5.x, Fable, Mythos) always think,
+  // but by default send the thinking text EMPTY ("omitted"), so nothing showed
+  // in the chat. Ask for the readable summary instead; nothing else changes
+  // (thinking is on for these models either way). They reject budget_tokens and
+  // "disabled", so an effort choice becomes output_config.effort.
+  let addedThinking = false
+  if (q.thinkingSummary !== false && thinksByDefault(profile.model)) {
+    const asked = body.thinking
+    const effort = String(q.reasoningEffort || "").toLowerCase()
+    if (!asked || asked.type === "enabled" || asked.type === "disabled") {
+      body.thinking = { type: "adaptive", display: "summarized" }
+      addedThinking = true
+    }
+    if (["none", "low", "medium", "high"].includes(effort) && !(body.output_config && body.output_config.effort)) {
+      body.output_config = { ...(body.output_config || {}), effort: effort === "none" ? "low" : effort }
+    }
   }
   if (system) body.system = system
   if (tools && tools.length) body.tools = tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters }))
@@ -93,6 +119,13 @@ async function* stream({ profile, apiKey, system, messages, tools, signal, toolC
   if (apiKey) headers["x-api-key"] = apiKey
   const base = (profile.baseURL || "https://api.anthropic.com").replace(/\/+$/, "")
   const adapt = (error, request) => {
+    // A gateway that does not know the summary option: send as before.
+    if (addedThinking && request.thinking && /thinking|display|adaptive|output_config|effort/i.test(String(error.body || ""))) {
+      delete request.thinking
+      delete request.output_config
+      addedThinking = false
+      return true
+    }
     if (q.reasoningOverride && request.thinking && /thinking|budget_tokens|temperature/i.test(error.body) && /unsupported|unknown|not support|unrecognized|invalid|must be/i.test(error.body)) return delete request.thinking
     if (request.tool_choice && /tool_choice/i.test(String(error.body || ""))) return delete request.tool_choice
     // Any other 400 while the request carries cache marks: try once without
@@ -190,4 +223,4 @@ function* fromJson(j) {
   yield { type: "finish", reason: n ? "tool_calls" : j.stop_reason === "end_turn" ? "stop" : j.stop_reason || "stop" }
 }
 
-module.exports = { stream, toWire, fromJson }
+module.exports = { stream, toWire, fromJson, thinksByDefault }

@@ -1,12 +1,13 @@
 # VibeCoder AI — Project Rules (read this first)
 
-Last updated: 2026-11-27
-Current release: **0.3.27** (tag `v0.3.27`, commit `660edc5`, run `45992858217`, published 2026-11-27; all four assets by `github-actions[bot]`, `latest.yml` = 0.3.27) — rebrand to **BDCoder AI**
-(display names, icons, installer, CLI wordmark); repo renamed to `jhfarhanyt20-coder/BDCoder-AI`
-(old URLs redirect); website `https://bdcoderai.onrender.com`. Technical IDs are kept on purpose:
-appId `ai.vibecoder.app`, package `vibe-core`, data folder `%APPDATA%ibe-core` (now pinned in
-`electron/main.cjs`), provider id `vibecoder`, User-Agent `VibeCoderAI/<ver>`. Assets are now
-`BDCoderAI-<ver>.exe` and `BDCoder-CLI-<ver>.tgz`. Icons: solid colours only, no gradients.
+Last updated: 2026-11-30
+Current release: **0.3.28** (tag `v0.3.28`, published 2026-11-30) — Full Access never prompts or notifies for
+non-critical requests (compound shell commands included; helpers inherit it); Claude 5.x / Fable / Mythos
+thinking summaries shown (Anthropic format and OpenAI-format gateways); no light chat shake during runs;
+deleted chats' command output removed; .bat/.cmd and ini highlighting in the code panel; the shell chip is
+hidden on Settings. Details: HARNESS_TODO.md section 19.
+Previous: 0.3.27 (`660edc5`, run `45992858217`, complete and bot-uploaded) — BDCoder AI rebrand; technical IDs kept
+(appId `ai.vibecoder.app`, package `vibe-core`, provider id `vibecoder`, User-Agent `VibeCoderAI/<ver>`).
 Previous: 0.3.26 (`9204481`, run `45611178814`, complete and bot-uploaded).
 Previous: 0.3.25 (`56f7843`, run `45433400354`, complete and bot-uploaded).
 Before that: 0.3.24 (`9229f7e`, run `45167261565`, complete and bot-uploaded).

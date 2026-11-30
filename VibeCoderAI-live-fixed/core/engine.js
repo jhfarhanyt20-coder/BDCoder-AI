@@ -57,6 +57,9 @@ class Engine {
     this.eventInstance = newId("event")
     this.eventSequence = 0
     this.trail = new Trail({ home: this.home })
+    // Clear command output left by chats deleted in older versions, once, after start-up.
+    const pruneTimer = setTimeout(() => { try { jobs.pruneOrphanOutput(this.home) } catch {} }, 15000)
+    if (pruneTimer && typeof pruneTimer.unref === "function") pruneTimer.unref()
     this.pending = new Map()
     // V-10: interactive questions the agent is waiting on (formID -> form).
     this.forms = new Map()
@@ -295,12 +298,15 @@ class Engine {
           if (this.runs.has(child.id)) this.forceStop(child.id)
           this.store.remove(child.id)
           this.trail.remove(child.id)
+          try { jobs.removeSessionOutput(child.id, this.home) } catch {}
         }
       }
     } catch {}
     this.store.remove(id)
     snapshots.remove(this.home, id)
     this.trail.remove(id)
+    // Its saved command output goes too (a still-running command keeps its folder).
+    try { jobs.removeSessionOutput(id, this.home) } catch {}
   }
   switchModel(id, profile) {
     targetProfile(this, profile)
@@ -477,7 +483,12 @@ class Engine {
       })
       if (action === "allow") return true
       if (action === "deny") return false
-      if (this.permissionMode === "allow" && !critical) return true
+      // Full Access (the app sets it on the chat; a helper inherits it from its
+      // parent chat): every remaining prompt is approved, including commands with
+      // $( ) / { } blocks and tools outside the five basic actions. Hard locks,
+      // deny rules and critical prompts above/below still apply.
+      const fullAccess = this.permissionMode === "allow" || session?.fullAccess === true || inherits?.fullAccess === true
+      if (fullAccess && !critical) return true
       if (this.permissionMode === "deny") return false
       if (signal.aborted) return false // the run was stopped: never wait for an answer nobody can give
       // One prompt per thing: when the model sends two calls for the same tool and

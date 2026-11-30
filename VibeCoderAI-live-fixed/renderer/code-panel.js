@@ -39,10 +39,16 @@
     sh: "shell", bash: "shell", zsh: "shell", sql: "sql", yml: "yaml", yaml: "yaml",
     go: "go", rs: "rust", php: "application/x-httpd-php", ps1: "powershell", psm1: "powershell",
     toml: "toml", diff: "diff", patch: "diff",
+    bat: "batch", cmd: "batch",
+    ini: "ini", cfg: "ini", conf: "ini", properties: "ini", env: "ini", editorconfig: "ini", gitconfig: "ini",
+    kts: "text/x-kotlin", gradle: "text/x-java", scala: "text/x-scala", m: "text/x-objectivec",
+    psd1: "powershell", ipynb: { name: "javascript", json: true }, lock: "yaml",
   }
   function modeFor(name) {
     const lower = String(name).toLowerCase()
     if (lower === "dockerfile" || lower.endsWith(".dockerfile")) return "dockerfile"
+    if (lower === "makefile" || lower === ".bashrc" || lower === ".profile" || lower === ".zshrc") return "shell"
+    if (lower === ".env" || lower.startsWith(".env.")) return "ini"
     const ext = lower.includes(".") ? lower.split(".").pop() : ""
     return MODES[ext] || "text/plain"
   }
@@ -135,6 +141,8 @@
     active = t
     const ed = editor()
     ed.swapDoc(t.doc)
+    ed.getWrapperElement().hidden = false
+    $("code-empty").hidden = true
     renderTabs()
     renderCrumbs()
     updateDirty()
@@ -222,6 +230,9 @@
     }
     cm.setOption("readOnly", t.readOnly ? "nocursor" : false)
     cm.getWrapperElement().hidden = false
+    // After every tab was closed the "No file open" note was shown again and
+    // stayed on top of the next file that opened.
+    $("code-empty").hidden = true
     if (opts.lines) {
       markLines(t, opts.lines)
       const first = Math.min(...opts.lines.map(Number).filter((n) => n > 0))

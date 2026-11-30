@@ -980,3 +980,8 @@ body.computer-side .composer { width: calc(100% - 20px); max-width: none; }
 /* BD brand mark: one solid colour, no gradient (same as the app icons) */
 .title-logo, .brand-logo { background: #e8913a !important; color: #101115; }
 html[data-theme] #btn-connect .avatar.vc-initials { background: #e8913a !important; }
+
+/* The running-commands chip belongs to the chat: hide it while Settings are
+   open (it floated over the settings page). It comes back on the chat. */
+body:has(#settings:not([hidden])) .bg-job,
+body:has(#settings:not([hidden])) .bg-job-panel { display: none !important; }

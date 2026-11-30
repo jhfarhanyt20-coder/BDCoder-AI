@@ -657,6 +657,50 @@ function size() {
   return jobs.size
 }
 
+const shellRoot = (home) => path.join(home || homeDir(), "shell")
+const safeName = (id) => String(id || "").replace(/[^\w.-]+/g, "_").slice(0, 80)
+
+/**
+ * Delete the saved command output of a chat that was deleted. A folder whose
+ * job is still running is kept (its output file is open), and so is "global".
+ */
+function removeSessionOutput(sessionID, home) {
+  const safe = safeName(sessionID)
+  if (!safe || safe === "global") return false
+  for (const job of jobs.values()) {
+    if (job.status === "running" && safeName(job.sessionID) === safe) return false
+  }
+  try {
+    fs.rmSync(path.join(shellRoot(home), safe), { recursive: true, force: true })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Remove output folders left behind by chats that no longer exist (older app
+ * versions never deleted them). Only "ses_" folders untouched for `maxAgeMs`
+ * whose session file is gone are removed; anything else is left alone.
+ */
+function pruneOrphanOutput(home, maxAgeMs = 7 * 24 * 60 * 60 * 1000) {
+  const root = shellRoot(home)
+  const sessionsDir = path.join(home || homeDir(), "sessions")
+  let removed = 0
+  let names = []
+  try { names = fs.readdirSync(root) } catch { return 0 }
+  const cutoff = Date.now() - maxAgeMs
+  for (const name of names) {
+    if (!/^ses_[\w.-]+$/.test(name)) continue
+    if (fs.existsSync(path.join(sessionsDir, `${name}.json`)) || fs.existsSync(path.join(sessionsDir, `${name}.archive.json`))) continue
+    try {
+      if (fs.statSync(path.join(root, name)).mtimeMs > cutoff) continue
+      if (removeSessionOutput(name, home)) removed++
+    } catch {}
+  }
+  return removed
+}
+
 module.exports = {
   createShell,
   background,
@@ -670,6 +714,8 @@ module.exports = {
   cancelSession,
   cancelAll,
   size,
+  removeSessionOutput,
+  pruneOrphanOutput,
   killTree,
   KEEP_OUTPUT,
   INPUT_LIMIT,

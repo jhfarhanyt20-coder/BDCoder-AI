@@ -737,3 +737,35 @@ Thin vertical slice first:
 - [x] Same day: BD Route 1.3.12, BD All-in-One Tools 2.5.6, BD Downloader 2.7.3, BD Downloader for Android 1.0.3; Google, Facebook and GitHub sign-in accept bdcoderai.onrender.com; the old site 301s pages there (`REDIRECT_TO`).
 
 ### Next release (0.3.28): same checklist, one patch up, never skip.
+
+## 19. Release 0.3.28 — 2026-11-30
+
+- Full Access is a real chat mode (`session.fullAccess`, set by `setPermissions`
+  with `full: true`; helpers inherit it): no prompt and no notification for any
+  non-critical request, including compound/dynamic shell commands (`forceAsk`) and
+  tools outside the five basic actions. Waiting prompts are answered when Full
+  Access is switched on. Locks, deny rules and critical prompts stay.
+  Test: `test/full-access-test.cjs`.
+- Claude thinking is shown: on Opus/Sonnet/Haiku 5.x, Fable and Mythos the
+  Anthropic adapter sends `thinking: {type: "adaptive", display: "summarized"}`
+  and maps effort to `output_config.effort`; OpenAI-format gateways get
+  `reasoning: {enabled: true}` plus the same `thinking`, and `reasoning_details`
+  is read. Gateways that reject the fields get the old request. Older models
+  unchanged. Test: `test/claude-thinking-test.cjs`.
+- Chat no longer shakes lightly during a run: the steady spare space waits for a
+  2.5 s pause and closes slowly while live (`renderer/chat-steady.js`).
+- Deleting a chat deletes its saved command output; output folders of chats
+  deleted earlier are pruned after 7 days. Test: `test/shell-output-cleanup-test.cjs`.
+- Code panel: `.bat`/`.cmd` and ini-style files are highlighted
+  (`renderer/code-modes.js`), more extensions mapped, and "No file open" no longer
+  covers an open file. Test: `test/code-modes-test.cjs`.
+- The "1 shell" chip is hidden on the Settings page. Test: `test/settings-chip-test.cjs`.
+
+### 0.3.28 release checklist
+- [x] Owner approved the release (2026-11-30).
+- [x] `package.json` and both root entries of `package-lock.json` → **0.3.28**.
+- [ ] `npm test` green; commit, push `master`, tag `v0.3.28`, push the tag.
+- [ ] One release with `BDCoderAI-0.3.28.exe`, `.exe.blockmap`, `latest.yml` and `BDCoder-CLI-0.3.28.tgz`.
+- [ ] `releases/latest/download/latest.yml` shows `version: 0.3.28`.
+
+### Next release (0.3.29): same checklist, one patch up, never skip.

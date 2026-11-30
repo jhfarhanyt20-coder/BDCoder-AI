@@ -663,6 +663,7 @@ async function applyPermissionMode(sessionID = state.activeSessionID) {
   const res = await vibe.setPermissions({
     sessionID,
     permissions: permissionsFor(pillState.access),
+    full: pillState.access === "full",
   })
   if (!res.ok) showError("Could not apply the permission mode", res.error || "Unknown error", { key: "permissions" })
   else hideError("permissions")

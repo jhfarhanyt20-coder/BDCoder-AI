@@ -1025,7 +1025,18 @@ const handlers = {
   setPermissions: async (a = {}) => {
     const s = requireSession(idOf(a)); const permissions = Array.isArray(a.permissions) ? a.permissions : []
     s.rules = permissions.map((p) => ({ tool: String(p.action || "*"), pattern: String(p.resource || "*"), action: ["allow", "ask", "deny"].includes(String(p.effect)) ? String(p.effect) : "ask", exact: false }))
-    engine.store.save(s); return { updated: s.rules.length }
+    // Full Access: no permission prompt (and so no notification) for this chat.
+    if (a.full === true) s.fullAccess = true
+    else delete s.fullAccess
+    engine.store.save(s)
+    // Switching to Full Access also answers this chat's prompts already waiting
+    // (never a critical one).
+    if (s.fullAccess) {
+      for (const [pid, p] of [...engine.pending.entries()]) {
+        const owner = p.session?.parentId || p.session?.id
+        if (owner === s.id && !p.critical && engine.replyPermission(pid, "once")) emitUI("session.permissions", s.id, { resolved: true, requestID: pid, decision: "once" })
+      }
+    }; return { updated: s.rules.length }
   },
   listPermissionRequests: async () => [...engine.pending.entries()].map(([id, p]) => ({ id, permissionId: id, sessionID: p.session?.parentId || p.session?.id, subagentSessionID: p.session?.parentId ? p.session.id : undefined, action: p.tool, tool: p.tool, resource: p.subject, resources: p.subject ? [p.subject] : [], neverPersist: !!p.neverPersist, ...(p.remembers ? { remembers: p.remembers } : {}), ...(p.critical ? { critical: true } : {}) })),
   replyPermission: async (a = {}) => { const id = a.requestID || a.permissionId || a.id; const decision = a.decision === "reject" ? "deny" : a.decision; if (!engine.replyPermission(id, decision)) throw new Error("Permission request is no longer pending."); emitUI("session.permissions", a.sessionID, { resolved: true, requestID: id, decision }); return { replied: true } },

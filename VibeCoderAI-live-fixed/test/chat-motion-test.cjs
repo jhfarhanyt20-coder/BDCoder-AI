@@ -106,7 +106,7 @@ console.log("PASS question box: above the composer, one question at a time, butt
 // The spare space only catches a sudden fold and then closes by itself, so a
 // folding Thinking box or a finished run never leaves the text stuck at the top.
 {
-  assert(steady.includes("setGap(gap > 3 ? gap - Math.min(26, Math.max(2, gap * 0.12)) : 0)"), "the spare space eases closed")
+  assert(steady.includes("setGap(gap > 3 ? gap - Math.min(most, Math.max(2, gap * 0.12)) : 0)") && steady.includes("const most = live ? 6 : 26"), "the spare space eases closed (slowly while live)")
   console.log("PASS spare space: closes by itself, no blank screen after a fold or a run")
 }
 
@@ -121,7 +121,7 @@ console.log("PASS question box: above the composer, one question at a time, butt
   assert(s3.includes("el.scrollHeight - el.scrollTop - el.clientHeight <= 6) { chatUserAway = false; chatFollowing = true }"), "back at the very bottom follows again")
   assert(steady.includes('typeof window.vibeChatFollowing === "function" && !window.vibeChatFollowing()'), "the steady chat respects the user scrolling up")
   assert(steady.includes("if (shrank && m.scrollTop < lastTop) m.scrollTop = lastTop"), "only a fold's clamp is undone")
-  assert(steady.includes("(!live || performance.now() - lastGrowAt > 700)"), "the spare space closes only while nothing arrives")
+  assert(steady.includes("(!live || quietFor > 2500)") && steady.includes("const quietFor = performance.now() - lastGrowAt"), "while live the spare space waits for a real pause (no light shake)")
   console.log("PASS reading while writing: scroll up stays put, no wobble")
 }
 

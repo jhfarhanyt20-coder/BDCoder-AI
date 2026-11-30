@@ -8,6 +8,7 @@ const { parseSSE } = require("./sse")
 const { postStreamAdaptive, parseRawBody, streamError, COMPAT_CLIENT_HEADERS, prefersCompatClient, rememberCompatClient, authHeaders } = require("./http")
 const { newId } = require("../util")
 const { openAIUsage } = require("./usage")
+const { thinksByDefault } = require("./anthropic")
 
 function toWire(system, messages) {
   const out = []
@@ -144,6 +145,15 @@ async function* stream({ profile, apiKey, system, messages, tools, signal, toolC
   // Final step: same tools (the cached prefix still matches), but no calls.
   if (toolChoice === "none" && body.tools) body.tool_choice = "none"
   if (q.reasoningEffort) body.reasoning_effort = q.reasoningEffort
+  // A newer Claude model through an OpenAI-format gateway (OpenRouter, LiteLLM,
+  // new-api ...): ask for its thinking summary in both common shapes, otherwise
+  // the thinking arrives empty. A gateway that rejects them gets the old request.
+  let addedClaudeThinking = false
+  if (q.thinkingSummary !== false && thinksByDefault(profile.model) && !body.thinking && !body.reasoning) {
+    body.reasoning = { enabled: true }
+    body.thinking = { type: "adaptive", display: "summarized" }
+    addedClaudeThinking = true
+  }
   const cacheConverted = wantsChatCacheMarks(profile) ? addChatCacheMarks(body) : null
 
   // Auth + identification the provider expects (Bearer, Azure api-key, OpenRouter attribution); profile headers win.
@@ -151,6 +161,12 @@ async function* stream({ profile, apiKey, system, messages, tools, signal, toolC
   // providers that reject an optional parameter: drop / swap it and retry
   const adapt = (err, b) => {
     const t = err.body
+    if (addedClaudeThinking && /thinking|reasoning|display|adaptive|unknown|unrecognized|extra/i.test(String(t || ""))) {
+      delete b.thinking
+      delete b.reasoning
+      addedClaudeThinking = false
+      return true
+    }
     if (b.stream_options && /stream_options|include_usage/i.test(t)) return delete b.stream_options
     if (b.tool_choice && /tool_choice/i.test(t)) return delete b.tool_choice
     if (b.max_tokens != null && /max_completion_tokens/i.test(t)) {
@@ -204,10 +220,19 @@ async function* stream({ profile, apiKey, system, messages, tools, signal, toolC
     if (!ch) continue
     const d = ch.delta || {}
     if (d.content) yield { type: "text", delta: d.content }
+    let sawReasoning = false
     for (const k of reasoningKeys) {
       if (typeof d[k] === "string" && d[k]) {
         yield { type: "reasoning", delta: d[k] }
+        sawReasoning = true
         break
+      }
+    }
+    // OpenRouter-style reasoning_details (only when no plain reasoning text came)
+    if (!sawReasoning && Array.isArray(d.reasoning_details)) {
+      for (const r of d.reasoning_details) {
+        const text = r && (typeof r.text === "string" ? r.text : typeof r.summary === "string" ? r.summary : "")
+        if (text) yield { type: "reasoning", delta: text }
       }
     }
     for (const tc of d.tool_calls || []) {

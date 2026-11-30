@@ -149,8 +149,15 @@
     // the text stuck at the top. New content that arrives meanwhile fills it.
     // Only while nothing is arriving: closing the space while new text pushes
     // the chat up made it go down and up again (a visible wobble).
-    if (gap && settled() && (!live || performance.now() - lastGrowAt > 700)) {
-      setGap(gap > 3 ? gap - Math.min(26, Math.max(2, gap * 0.12)) : 0)
+    // During a run the agent pauses often for a moment (a tool starts, the next
+    // step thinks). Closing the space after every short pause pulled the chat
+    // down and the next line pushed it up again: a light, steady shake. While
+    // live it now waits for a real pause and closes slowly; new text usually
+    // fills the space first, so nothing moves.
+    const quietFor = performance.now() - lastGrowAt
+    if (gap && settled() && (!live || quietFor > 2500)) {
+      const most = live ? 6 : 26
+      setGap(gap > 3 ? gap - Math.min(most, Math.max(2, gap * 0.12)) : 0)
       peakTotal = m.scrollHeight
       remember()
       if (!gap && !live) holding = false
