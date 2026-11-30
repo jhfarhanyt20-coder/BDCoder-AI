@@ -11,13 +11,24 @@ const profiles = require("../llm/profiles")
 const media = require("../llm/media")
 const { resolvePath } = require("./fsutil")
 
-/** Usable providers of one format (enabled, with a key or no auth needed). */
+const modelIds = (p) => (Array.isArray(p.models) && p.models.length ? p.models.map((m) => String(m && m.id)) : [String(p.model || "")]).filter(Boolean)
+/** This provider's models of one kind ("video" / "audio"). */
+const modelsOfKind = (p, kind) => modelIds(p).filter((id) => media.modelKind(id, (p.models || []).find((m) => m && String(m.id) === id)) === kind)
+
+/**
+ * Usable providers for one kind (enabled, with a key or no auth needed): those
+ * with that API format, and OpenAI-style chat providers that list a model of
+ * that kind (Agnes AI lists its video model next to its chat models).
+ */
 function providersOf(ctx, format) {
   const engine = ctx && ctx.engine
   const home = engine && engine.home
   let list = []
   try { list = engine.listProfiles() } catch {}
-  return list.filter((p) => p && p.format === format && !p.disabled && (p.noAuth || profiles.hasKey(p, home)))
+  const usable = (p) => p && !p.disabled && p.format !== "anthropic" && (p.noAuth || profiles.hasKey(p, home))
+  const own = list.filter((p) => usable(p) && p.format === format)
+  const listed = list.filter((p) => usable(p) && p.format !== format && modelsOfKind(p, format).length)
+  return [...own, ...listed]
 }
 
 /** "provider/model", a model id, or a provider id -> { profile, model }. */
@@ -26,7 +37,9 @@ function choose(ctx, format, wanted) {
   const kind = format === "video" ? "video" : "audio"
   if (!list.length) throw new Error(`No ${kind} provider is set up. Ask the user to add one: Settings -> Model settings -> Add provider, API format "${kind === "video" ? "Video (/videos)" : "Audio (/audio/speech, /audio/transcriptions)"}". Nothing was done.`)
   const w = String(wanted || "").trim()
-  const modelsOf = (p) => (Array.isArray(p.models) && p.models.length ? p.models.map((m) => String(m.id)) : [String(p.model || "")]).filter(Boolean)
+  const modelsOf = modelIds
+  // the default model: one of this kind, else (for a video/audio provider) its own model
+  const defaultOf = (p) => modelsOfKind(p, format)[0] || String(p.model || modelsOf(p)[0] || "")
   if (w) {
     const slash = w.indexOf("/")
     if (slash > 0) {
@@ -34,14 +47,14 @@ function choose(ctx, format, wanted) {
       if (p) return { profile: p, model: w.slice(slash + 1) }
     }
     const byProvider = list.find((p) => p.id === w)
-    if (byProvider) return { profile: byProvider, model: String(byProvider.model || modelsOf(byProvider)[0] || "") }
+    if (byProvider) return { profile: byProvider, model: defaultOf(byProvider) }
     const byModel = list.find((p) => modelsOf(p).includes(w))
     if (byModel) return { profile: byModel, model: w }
     // an id the list does not show: send it to the first provider as-is
     return { profile: list[0], model: w }
   }
   const p = list[0]
-  return { profile: p, model: String(p.model || modelsOf(p)[0] || "") }
+  return { profile: p, model: defaultOf(p) }
 }
 
 const keyOf = (ctx, p) => (p.noAuth ? "" : profiles.getKey(p, ctx.engine && ctx.engine.home))

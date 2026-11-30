@@ -28,8 +28,11 @@ function authHeaders(baseURL, apiKey) {
   try { host = new URL(String(baseURL || "")).hostname.toLowerCase() } catch {}
   const h = {}
   const azure = /\.openai\.azure\.com$|\.cognitiveservices\.azure\.com$|\.services\.ai\.azure\.com$/.test(host)
+  // ElevenLabs takes its key in xi-api-key (a Bearer header is refused there)
+  const elevenlabs = host === "elevenlabs.io" || host.endsWith(".elevenlabs.io")
   if (apiKey) {
     if (azure) h["api-key"] = apiKey
+    else if (elevenlabs) h["xi-api-key"] = apiKey
     else h.authorization = `Bearer ${apiKey}`
   }
   if (host === "openrouter.ai") {

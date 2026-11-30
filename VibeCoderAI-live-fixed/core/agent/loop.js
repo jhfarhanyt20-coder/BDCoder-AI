@@ -675,7 +675,8 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
       // No tool_choice on the final step: measured on real providers, changing
       // tool_choice drops the prompt cache on some of them (Anthropic documents
       // it too). The note at the end is what asks for the closing summary.
-      const request = { apiKey, system: reqSystem, messages: finalStep ? withFinalNote(history, finalNote) : history, tools: reqTools, signal }
+      // cwd: a video / audio model picked in the composer saves its file in the project
+      const request = { apiKey, system: reqSystem, messages: finalStep ? withFinalNote(history, finalNote) : history, tools: reqTools, signal, cwd: session.dir }
       const stream = profile.group
         ? streamWithFallback(profile, request, { home: engine?.home, signal })
         : llm.stream(profile, request)

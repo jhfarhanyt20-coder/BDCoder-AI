@@ -1137,6 +1137,9 @@ class Engine {
     const targets = rows.map((key, index) => {
       let profile = null
       try { profile = this._profileModel(key) } catch {}
+      // a video / audio model cannot chat: skip it, never fail the run (a chat
+      // model of a provider switched to video / audio keeps working)
+      if (profile && !require("./llm/media").isChatModel(profile, profile.model)) profile = null
       return { key, index, profile }
     })
     const usable = targets.filter((item) => item.profile)

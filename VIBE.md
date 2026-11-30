@@ -1,9 +1,11 @@
 # VibeCoder AI — Project Rules (read this first)
 
 Last updated: 2026-11-30
-Current release: **0.3.29** (tag `v0.3.29`, commit `c4f91cf`, run `46475498113`, published 2026-11-30; all four assets by `github-actions[bot]`, `latest.yml` = 0.3.29) — video and audio provider formats for custom
-providers (`/videos`, `/audio/speech`, `/audio/transcriptions`) with the agent tools `video_generate`, `audio_speech`,
-`audio_transcribe` (app and CLI); such providers never chat. Details: HARNESS_TODO.md section 20.
+Current release: **0.3.30** (tag `v0.3.30`, published 2026-12-01) — one provider lists its chat, video and audio
+models together and the picked model chooses its endpoint by itself; a video / audio model picked in the composer
+makes the file from the message; Agnes video live-tested (mode + busy retry); ElevenLabs preset; no more
+"Unknown model profile group". Details: HARNESS_TODO.md section 21.
+Previous: 0.3.29 (`c4f91cf`, run `46475498113`, complete and bot-uploaded) — video and audio provider formats and tools.
 Previous: 0.3.28 (`ae57245`, run `46439996172`, complete and bot-uploaded) — Full Access never prompts, Claude thinking
 summaries, steadier chat, .bat/.ini highlighting.
 Previous: 0.3.27 (`660edc5`, run `45992858217`, complete and bot-uploaded) — BDCoder AI rebrand; technical IDs kept

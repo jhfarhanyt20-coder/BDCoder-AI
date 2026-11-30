@@ -202,7 +202,8 @@ async function listRemoteModels({ baseURL, apiKey, format = "chat", headers: cus
       out.push({ id: m, context: 0, output: 0, image: false })
       continue
     }
-    const id = m.id || m.name
+    // ElevenLabs lists { model_id, name }: the id is model_id, not the display name
+    const id = m.id || m.model_id || m.name
     if (!id) continue
     const context = Number(m.context_length || m.context_window || m.max_context_length || (m.limits && m.limits.context) || (m.model_info && m.model_info["general.context_length"]) || 0)
     const output = Number((m.limits && m.limits.output) || m.max_output_tokens || 0)

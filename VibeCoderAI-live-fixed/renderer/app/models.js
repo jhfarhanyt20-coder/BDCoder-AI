@@ -223,6 +223,14 @@ function renderModelList(filter = "") {
         badge.textContent = "Free"
         tagsEl.appendChild(badge)
       }
+      if (m.kind === "video" || m.kind === "audio") {
+        // a video / audio model: the message becomes the prompt, the file is saved in the project
+        const badge = document.createElement("span")
+        badge.className = "mr-badge vision"
+        badge.textContent = m.kind === "video" ? "Video" : "Audio"
+        badge.title = m.kind === "video" ? "Makes a video from your message and saves it in the project" : "Makes speech from your message (or text from an audio file) and saves it in the project"
+        tagsEl.appendChild(badge)
+      }
       if (m.image) {
         // the model can see images: attaching a picture will actually reach it
         const badge = document.createElement("span")
@@ -1012,6 +1020,7 @@ const PROVIDER_PRESETS = [
   { name: "Google Gemini", baseURL: "https://generativelanguage.googleapis.com/v1beta/openai", apiFormat: "chat", icon: "✦" },
   { name: "Groq", baseURL: "https://api.groq.com/openai/v1", apiFormat: "chat", icon: "⚡" },
   { name: "Agnes AI", baseURL: "https://apihub.agnes-ai.com/v1", apiFormat: "chat", icon: "◈" },
+  { name: "ElevenLabs", baseURL: "https://api.elevenlabs.io/v1", apiFormat: "audio", icon: "◈" },
   { name: "AMD", baseURL: "https://developer.amd.com.cn/radeon/api/v1", apiFormat: "chat", icon: "◈" },
 ]
 

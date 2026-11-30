@@ -243,7 +243,13 @@ function selectedProfileId() {
     if (available.has(pid)) return pid
   }
   const preferred = ["openai", "groq-gpt-oss-120b"].find((id) => available.has(id))
-  return preferred || rows[0]?.providerID || null
+  if (preferred) return preferred
+  // The first row may be the Fallback model: its identity is "group/<id>", never
+  // the bare word "group" (that gave "Unknown model profile "group"" when the
+  // selected provider had just left the list).
+  const first = rows[0]
+  if (!first) return null
+  return first.providerID === "group" ? `group/${first.id}` : first.providerID
 }
 function profileFormat(value) {
   const fmt = String(value || "chat").toLowerCase()
@@ -255,6 +261,7 @@ function profileFormat(value) {
   throw new Error(`Unsupported provider format "${value}". Use chat, responses, anthropic, video or audio.`)
 }
 function profileApiFormat(value) { return value === "openai-responses" || value === "responses" ? "responses" : value === "anthropic" ? "anthropic" : value === "video" || value === "audio" ? value : "chat" }
+const mediaModels = require("../core/llm/media")
 // Model lists of video / audio providers come from the same OpenAI-style /models route.
 const listFormat = (apiFormat) => (apiFormat === "video" || apiFormat === "audio" ? "chat" : apiFormat)
 function customProfiles(profileList = engine.listProfiles()) {
@@ -287,8 +294,6 @@ function modelRows(profileList = engine.listProfiles()) {
 
   for (const p of profileList) {
     if (!p || !p.id || p.disabled) continue
-    // video / audio providers cannot chat: they stay out of the model picker
-    if (p.format === "video" || p.format === "audio") continue
     const isBuiltin = built.has(p.id)
     const hasKey = !!p.noAuth || profileStore.hasKey(p, home)
 
@@ -304,10 +309,16 @@ function modelRows(profileList = engine.listProfiles()) {
 
     for (const m of models) {
       if (!m || !m.id) continue
+      // video / audio models are listed too, marked, so they can be picked in the
+      // composer (the message becomes the prompt); chat models stay as they were
+      // Every model of a provider is listed; the model decides the endpoint by
+      // itself (chat -> chat completions, video -> /videos, audio -> /audio/...).
+      const kind = mediaModels.effectiveKind(p, m.id)
       const row = {
         providerID: p.id,
         id: String(m.id),
-        name: String(m.name || m.id),
+        name: String(m.name || m.id) + (kind === "chat" ? "" : ` · ${kind}`),
+        kind,
         providerName: String(p.name || p.label || p.id),
         context: Number(m.context || p.contextLimit) || 0,
         output: Number(m.output || p.maxOutput) || 0,
@@ -1177,6 +1188,8 @@ const handlers = {
     // new key clears the old one so it is never sent to the new host.
     const movedOrigin = !a.apiKey && profileStore.originChanged(current, profile.baseURL)
     const result = engine.upsertProfile(profile)
+    // A chat provider switched to video / audio leaves the chat model list: say so,
+    // so the user adds the video endpoint as a separate provider instead.
     if (a.apiKey) engine.setKey(id, String(a.apiKey))
     if (a.apiKey) scheduleProviderRefresh("provider-key-saved")
     let keyCleared = false

@@ -790,4 +790,31 @@ Thin vertical slice first:
 - [x] Commit, push `master`, tag `v0.3.29`, push the tag (`c4f91cf`, run `46475498113`).
 - [x] One release with `BDCoderAI-0.3.29.exe` (122243717), `.exe.blockmap` (129524), `latest.yml` (338), `BDCoder-CLI-0.3.29.tgz` (356601), by `github-actions[bot]`; `latest.yml` = 0.3.29.
 
-### Next release (0.3.30): same checklist, one patch up, never skip.
+## 21. Release 0.3.30 — 2026-12-01
+
+- One provider, every kind of model: chat, video and audio models of the same
+  provider are all listed in the composer (video / audio marked), and the picked
+  model chooses its own endpoint (chat -> /chat/completions, video -> /videos,
+  audio -> /audio/speech or /audio/transcriptions). The kind comes from the model
+  id (`core/llm/media.js` `modelKind` / `effectiveKind`; an explicit row `kind`
+  wins). A video / audio model picked in the composer turns the message into the
+  prompt and saves the file in the project (`media.chatStream`; the loop passes
+  `cwd`). Switching a provider's API format never breaks chat or the Fallback model.
+- Live-tested with Agnes AI: `mode` is added when the video API asks for it, and a
+  busy provider (429 / 503 "queue is full") is retried for up to 3 minutes.
+- ElevenLabs: preset in Add provider (Audio, https://api.elevenlabs.io/v1); key in
+  `xi-api-key`; `/text-to-speech/{voice}` (the account's first voice by default),
+  `/speech-to-text` (scribe); model list reads `model_id`.
+- A new chat never starts with the bare provider id "group" (the Fallback row).
+- `VIBE_USER_DATA` (testing only) runs a copy from source next to the installed app.
+  Tests: `test/media-providers-test.cjs`, `test/elevenlabs-test.cjs`.
+
+### 0.3.30 release checklist
+- [x] Owner approved the release (2026-12-01).
+- [x] `package.json` and both root entries of `package-lock.json` → **0.3.30**.
+- [x] `npm test` green (412 PASS).
+- [ ] Commit, push `master`, tag `v0.3.30`, push the tag.
+- [ ] One release with the `.exe`, `.exe.blockmap`, `latest.yml` and CLI `.tgz`; `latest.yml` = 0.3.30.
+- [ ] Website "What's new".
+
+### Next release (0.3.31): same checklist, one patch up, never skip.

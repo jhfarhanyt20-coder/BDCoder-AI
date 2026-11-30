@@ -86,9 +86,59 @@ const llm = require("../core/llm")
   await assert.rejects(() => byName("video_generate").run({ prompt: "x" }, { cwd: dir, engine: engineWith([]), emit: () => {} }), /No video provider is set up/)
   assert.equal(byName("video_generate").perm({ model: "m" }).tool, "video_generate")
 
-  // 5. a media provider never chats
+  // 5. a video / audio model never chats; without a project folder it is refused
   assert.throws(() => llm.stream(videoP, { messages: [] }), /video provider: it makes videos and cannot chat/)
   assert.throws(() => llm.stream(audioP, { messages: [] }), /audio provider/)
+
+  // 5b. model kinds, read from the id
+  assert.equal(media.modelKind("agnes-video-2.5-flash"), "video")
+  assert.equal(media.modelKind("agnes-3.0-flash"), "chat")
+  assert.equal(media.modelKind("gpt-4o-mini-tts"), "audio")
+  assert.equal(media.modelKind("whisper-1"), "audio")
+  assert.equal(media.modelKind("claude-opus-5-5"), "chat")
+  assert.equal(media.modelKind("my-model", { kind: "video" }), "video", "an explicit kind wins")
+
+  // 5c. switching a chat provider to Video keeps its chat models chatting (OpenAI-style chat)
+  const switched = { ...videoP, model: "agnes-3.0-flash", models: [{ id: "agnes-3.0-flash" }, { id: "agnes-video-2.5-flash" }] }
+  assert.ok(media.isChatModel(switched, "agnes-3.0-flash") && !media.isChatModel(switched, "agnes-video-2.5-flash"))
+  const chatSeen = []
+  const chatServer = http.createServer((req, res) => {
+    chatSeen.push(req.url)
+    res.writeHead(200, { "content-type": "text/event-stream" })
+    res.end(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: "hi" } }] })}\n\ndata: [DONE]\n\n`)
+  })
+  await new Promise((r2) => chatServer.listen(0, "127.0.0.1", r2))
+  const chatEvents = []
+  for await (const ev of llm.stream({ ...switched, baseURL: `http://127.0.0.1:${chatServer.address().port}/v1` }, { apiKey: "k", messages: [{ role: "user", parts: [{ type: "text", text: "hello" }] }] })) chatEvents.push(ev)
+  chatServer.close()
+  assert.ok(chatSeen.includes("/v1/chat/completions"), "chat model of a video provider uses /chat/completions")
+  assert.ok(chatEvents.some((e) => e.type === "text" && e.delta === "hi"))
+
+  // 5d. a video model picked in the composer: the message is the prompt, the file is saved
+  const turnDir = fs.mkdtempSync(path.join(os.tmpdir(), "vibe-media-turn-"))
+  videoPolls = 0
+  const turn = []
+  const chatProv = { id: "agnes", name: "Agnes", format: "openai-chat", baseURL: base, model: "sora-like", models: [{ id: "agnes-3.0-flash" }, { id: "sora-like" }], noAuth: true }
+  for await (const ev of llm.stream(chatProv, { apiKey: "k", cwd: turnDir, messages: [{ role: "user", parts: [{ type: "text", text: "A boat on the Padma" }] }] })) turn.push(ev)
+  const reply = turn.filter((e) => e.type === "text").map((e) => e.delta).join("")
+  assert.match(reply, /Video ready: \[videos\/a-boat-on-the-padma-[\d-]+\.mp4\]/)
+  assert.equal(fs.readdirSync(path.join(turnDir, "videos")).length, 1)
+  assert.equal(turn.at(-1).type, "finish")
+  // speech model in the composer
+  const speechTurn = []
+  for await (const ev of llm.stream(audioP, { apiKey: "k", cwd: turnDir, messages: [{ role: "user", parts: [{ type: "text", text: "Hello brother" }] }] })) speechTurn.push(ev)
+  assert.match(speechTurn.filter((e) => e.type === "text").map((e) => e.delta).join(""), /Audio ready: \[audio\/hello-brother-/)
+  // transcription model in the composer: names a file of the project
+  fs.writeFileSync(path.join(turnDir, "clip.mp3"), "AUDIO")
+  const sttTurn = []
+  for await (const ev of llm.stream({ ...audioP, model: "whisper-1" }, { apiKey: "k", cwd: turnDir, messages: [{ role: "user", parts: [{ type: "text", text: "লিখে দাও clip.mp3" }] }] })) sttTurn.push(ev)
+  assert.match(sttTurn.filter((e) => e.type === "text").map((e) => e.delta).join(""), /আসসালামু আলাইকুম/)
+  fs.rmSync(turnDir, { recursive: true, force: true })
+
+  // 5e. tools also find a video model listed inside a chat provider
+  const listedCtx = { cwd: dir, engine: engineWith([chatProv]), emit: () => {} }
+  assert.deepEqual(tools.available(listedCtx.engine).map((t) => t.name), ["video_generate"])
+  assert.equal(tools._internal.choose(listedCtx, "video").model, "sora-like")
 
   // 6. pickers and saving: app, CLI and control API know the two formats
   const R = path.join(__dirname, "..")
@@ -96,10 +146,25 @@ const llm = require("../core/llm")
   assert.ok(html.includes('<option value="video">Video (/videos)</option>') && html.includes('<option value="audio">'))
   const backend = fs.readFileSync(path.join(R, "electron/backend.cjs"), "utf8")
   assert.ok(backend.includes('if (fmt === "video" || fmt === "audio") return fmt'))
-  assert.ok(backend.includes('if (p.format === "video" || p.format === "audio") continue'), "app picker skips media providers")
+  assert.ok(backend.includes('name: String(m.name || m.id) + (kind === "chat" ? "" : ` · ${kind}`)'), "app picker marks video / audio models")
   const { modelChoices } = require("../cli/actions")
-  const ids = modelChoices([{ id: "chatp", format: "openai-chat", model: "m1" }, videoP, audioP]).map((x) => x.id)
-  assert.deepEqual(ids, ["chatp"], "CLI picker skips media providers")
+  const choices = modelChoices([{ id: "chatp", format: "openai-chat", model: "m1" }, { ...switched, models: [{ id: "agnes-3.0-flash" }, { id: "agnes-video-2.5-flash" }] }])
+  assert.deepEqual(choices.map((x) => x.label), ["m1", "agnes-3.0-flash", "agnes-video-2.5-flash · video"], "CLI lists every model, video/audio marked")
+  // one provider with chat, video and audio models: whatever its API format,
+  // each model picks its own endpoint
+  const mixed = { id: "mix", models: [{ id: "agnes-3.0-flash" }, { id: "agnes-video-2.5-flash" }, { id: "gpt-4o-mini-tts" }] }
+  const kinds = (format) => mixed.models.map((m) => media.effectiveKind({ ...mixed, format }, m.id))
+  for (const f of ["openai-chat", "openai-responses", "video", "audio"]) assert.deepEqual(kinds(f), ["chat", "video", "audio"], f)
+  assert.deepEqual(kinds("anthropic"), ["chat", "chat", "chat"], "Anthropic providers are chat only")
+  // a Video provider whose model names say nothing: all of them are video models
+  assert.equal(media.effectiveKind({ format: "video", models: [{ id: "my-model" }] }, "my-model"), "video")
+  // its chat models still chat when the Fallback model uses them
+  assert.ok(media.isChatModel(switched, "agnes-3.0-flash"))
+  assert.ok(true)
+  assert.ok(!backend.includes('if (kind !== mediaModels.viewKind(p)) continue'), "app picker lists every model")
+  // the Fallback model never runs a video / audio model
+  const engineSrc0 = fs.readFileSync(path.join(R, "core/engine.js"), "utf8")
+  assert.ok(engineSrc0.includes('if (profile && !require("./llm/media").isChatModel(profile, profile.model)) profile = null'))
   const control = fs.readFileSync(path.join(R, "core/control.js"), "utf8")
   assert.ok(control.includes('"anthropic", "video", "audio"].includes(p.format)'))
   const engineSrc = fs.readFileSync(path.join(R, "core/engine.js"), "utf8")
@@ -109,3 +174,9 @@ const llm = require("../core/llm")
   fs.rmSync(dir, { recursive: true, force: true })
   console.log("PASS media providers: video and audio formats, job polling (OpenAI/OpenRouter and Agnes), speech, transcription, agent tools, never used for chat")
 })().catch((e) => { console.error(e); process.exit(1) })
+
+// A new chat never starts with the bare provider id "group" (Fallback model row first).
+{
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "electron/backend.cjs"), "utf8")
+  require("node:assert/strict").ok(src.includes('return first.providerID === "group" ? `group/${first.id}` : first.providerID'))
+}

@@ -9,7 +9,9 @@ const { pathToFileURL } = require("node:url")
 const { app, BrowserWindow, Menu, Tray, clipboard, shell, nativeImage, session, dialog } = require("electron")
 // Keep settings, sign-in and chats in the same folder after the BDCoder rename.
 if (typeof app.setPath === "function" && typeof app.getPath === "function") {
-  app.setPath("userData", path.join(app.getPath("appData"), "vibe-core"))
+  // VIBE_USER_DATA (testing only): run a second copy from source with its own
+  // window data and lock, next to the installed app, without touching it.
+  app.setPath("userData", process.env.VIBE_USER_DATA ? path.resolve(process.env.VIBE_USER_DATA) : path.join(app.getPath("appData"), "vibe-core"))
 }
 const { initBackend, shutdownBackend } = require("./backend.cjs")
 const updater = require("./updater.cjs")

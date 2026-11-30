@@ -112,8 +112,15 @@ const responsesOnlyModels = new Set()
 const modelKey = (profile) => `${profile.id || ""}/${profile.baseURL || ""}/${profile.model || ""}`
 
 function stream(profile, req) {
+  const media = require("./media")
+  // A chat model of a video/audio provider still chats (OpenAI-style chat);
+  // only a real video/audio model is refused.
+  if (profile && media.isMediaFormat(profile.format) && media.isChatModel(profile, profile.model)) profile = { ...profile, format: "openai-chat" }
+  // A video / audio model picked in the composer: the message is the prompt,
+  // the file is made and saved, and the reply says where it is.
+  if (profile && profile.format !== "anthropic" && !media.isChatModel(profile, profile.model) && req && req.cwd) return media.chatStream(profile, req)
   if (profile && (profile.format === "video" || profile.format === "audio")) {
-    const kind = profile.format
+    const kind = media.modelKind(profile.model) === "audio" || (profile.format === "audio" && media.modelKind(profile.model) !== "video") ? "audio" : "video"
     const e = new Error(`${profile.name || profile.id || "This provider"} is a ${kind} provider: it makes ${kind === "video" ? "videos" : "speech and transcripts"} and cannot chat. Pick a chat model for the conversation; the agent uses this provider through its ${kind === "video" ? "video_generate" : "audio_speech / audio_transcribe"} tool${kind === "video" ? "" : "s"}.`)
     e.code = "MEDIA_PROVIDER_NOT_CHAT"
     throw e
