@@ -813,8 +813,8 @@ Thin vertical slice first:
 - [x] Owner approved the release (2026-12-01).
 - [x] `package.json` and both root entries of `package-lock.json` → **0.3.30**.
 - [x] `npm test` green (412 PASS).
-- [ ] Commit, push `master`, tag `v0.3.30`, push the tag.
-- [ ] One release with the `.exe`, `.exe.blockmap`, `latest.yml` and CLI `.tgz`; `latest.yml` = 0.3.30.
-- [ ] Website "What's new".
+- [x] Commit, push `master`, tag `v0.3.30`, push the tag (`b91f6cd`, run `46495045817`).
+- [x] One release with `BDCoderAI-0.3.30.exe` (122247321), `.exe.blockmap` (129612), `latest.yml` (338), `BDCoder-CLI-0.3.30.tgz` (360842), by `github-actions[bot]`; `latest.yml` = 0.3.30.
+- [x] Website "What's new" for 0.3.28-0.3.30 (site commit `cd49cdf`, live).
 
 ### Next release (0.3.31): same checklist, one patch up, never skip.

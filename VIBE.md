@@ -1,7 +1,7 @@
 # VibeCoder AI — Project Rules (read this first)
 
 Last updated: 2026-11-30
-Current release: **0.3.30** (tag `v0.3.30`, published 2026-12-01) — one provider lists its chat, video and audio
+Current release: **0.3.30** (tag `v0.3.30`, commit `b91f6cd`, run `46495045817`, published 2026-12-01; all four assets by `github-actions[bot]`, `latest.yml` = 0.3.30; website `cd49cdf`) — one provider lists its chat, video and audio
 models together and the picked model chooses its endpoint by itself; a video / audio model picked in the composer
 makes the file from the message; Agnes video live-tested (mode + busy retry); ElevenLabs preset; no more
 "Unknown model profile group". Details: HARNESS_TODO.md section 21.
