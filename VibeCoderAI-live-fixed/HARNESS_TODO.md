@@ -821,6 +821,9 @@ Thin vertical slice first:
 
 ## 22. Release 0.3.31 — Schedules
 
+Released and verified 2026-12-01: tag v0.3.31, CI green, assets BDCoderAI-0.3.31.exe,
+.exe.blockmap, latest.yml (version 0.3.31) and BDCoder-CLI-0.3.31.tgz.
+
 Also in 0.3.31: running chats get a pulsing dot in the app's session list and a
 "●" in the CLI sidebar (redrawn when a run starts or stops); Stop follows the open
 chat; long video/audio jobs stream progress lines (no "No output for 2 minutes");
