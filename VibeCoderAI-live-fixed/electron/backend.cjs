@@ -535,6 +535,15 @@ function onEngineEvent(ev) {
   switch (ev.type) {
     case "prompts.attached": emitUI("session.prompts.attached", sid, { ids: ev.ids }); break
     case "connector.changed": emitUI("connector.changed", null, { connector: ev.connector }); break
+    case "schedule.started": {
+      // A scheduled run streams into its own chat like a normal prompt.
+      if (sid) {
+        runState.set(sid, { assistantMessageID: `asst_${Date.now().toString(36)}`, ordinal: 0, text: "", reasoningStarted: false, failed: null, source: "schedule" })
+        emitUI("session.execution.started", sid, { source: "schedule", scheduleId: ev.scheduleId })
+      }
+      emitUI("schedule.started", sid, data)
+      break
+    }
     case "text.delta": {
       if (!sid) break
       const state = runState.get(sid) || { assistantMessageID: `asst_${Date.now().toString(36)}`, ordinal: 0, text: "", reasoningStarted: false, failed: null }
@@ -1368,6 +1377,57 @@ const handlers = {
     if (st.pending && /^https:\/\/(github\.com|vibecoderai\.onrender\.com)\//.test(st.pending.verificationUri)) { try { await shell.openExternal(st.pending.verificationUri) } catch {} }
     return st
   },
+  // Schedules: run a task by itself at a set time (core/schedules.js; the engine runs them).
+  schedulesList: async () => ({ schedules: engine.schedulesList(), active: !!(engine.scheduler && engine.scheduler.active) }),
+  scheduleSave: async (a = {}) => {
+    const input = a.schedule && typeof a.schedule === "object" ? a.schedule : a
+    const directory = safeResolveDirectory(input.dir || input.directory || currentDirectory)
+    await ensureProjectTrust(directory)
+    const schedule = { ...input, dir: directory }
+    let approve = false
+    if (String(schedule.kind || "") === "facebook_post" && a.approve === true) {
+      // The user confirms the exact post once, in a native dialog the page cannot fake.
+      const fb = schedule.facebook || {}
+      const images = (Array.isArray(fb.images) ? fb.images : []).filter(Boolean)
+      if (!win || win.isDestroyed()) throw new Error("Open the app window to approve the post.")
+      const answer = await dialog.showMessageBox(win, {
+        type: "question",
+        buttons: ["Approve this post", "Cancel"],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true,
+        title: "Approve this post",
+        message: `Post this on the Facebook Page ${fb.pageName ? `"${fb.pageName}" ` : ""}(${fb.pageId || "?"}) when the schedule runs?`,
+        detail: `${String(fb.message || "").slice(0, 3000)}${images.length ? `\n\nImages: ${images.join(", ")}` : ""}\n\nThe scheduled run may post exactly this without asking again. Any change to the text, the Page or the images needs a new approval.`,
+      })
+      if (answer.response !== 0) return { cancelled: true }
+      approve = true
+    }
+    return engine.scheduleSave(schedule, { approve })
+  },
+  scheduleDelete: async (a = {}) => engine.scheduleDelete(String(a.id || "")),
+  scheduleToggle: async (a = {}) => engine.scheduleToggle(String(a.id || ""), a.enabled !== false),
+  scheduleRun: async (a = {}) => engine.scheduleRun(String(a.id || "")),
+  scheduleHistory: async (a = {}) => ({ runs: engine.scheduleHistory(String(a.id || "")) }),
+  // Folder / image pickers for the schedule form. They never change the open workspace.
+  schedulePick: async (a = {}) => {
+    if (a.kind === "images") {
+      const base = a.dir && fs.existsSync(String(a.dir)) ? path.resolve(String(a.dir)) : currentDirectory
+      const result = await dialog.showOpenDialog(win, { title: "Choose images from the project", defaultPath: base, properties: ["openFile", "multiSelections"], filters: [{ name: "Images", extensions: ["jpg", "jpeg", "png", "gif", "webp"] }] })
+      if (result.canceled) return { canceled: true, files: [] }
+      const files = []
+      for (const file of result.filePaths || []) {
+        const rel = path.relative(base, path.resolve(file))
+        if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) throw new Error(`Pick images inside the project folder (${base}).`)
+        files.push(rel.replace(/\\/g, "/"))
+      }
+      return { files }
+    }
+    const result = await dialog.showOpenDialog(win, { title: "Choose the project folder for this schedule", properties: ["openDirectory"] })
+    if (result.canceled || !result.filePaths?.[0]) return { canceled: true }
+    const directory = safeResolveDirectory(result.filePaths[0])
+    return { directory, name: path.basename(directory) }
+  },
   connectorCancel: async (a = {}) => { const c = (engine.connectors || {})[String(a.id || "")]; if (!c) throw new Error("Unknown connector"); return c.cancel() },
   connectorDisconnect: async (a = {}) => { const c = (engine.connectors || {})[String(a.id || "")]; if (!c) throw new Error("Unknown connector"); return c.disconnect() },
   subagentToggle: async (a = {}) => { if (a.enabled !== undefined) subagentsEnabled = !!a.enabled; engine.subagentsEnabled = subagentsEnabled; return { enabled: subagentsEnabled } },
@@ -1494,7 +1554,7 @@ const preloadNames = [
   "listSessions","createSession","getMessages","renameSession","deleteSession","revertSession","undoSession","listSnapshots","listStepSnapshots","previewSnapshot","undoStepSession","redoSession","listRedo","getTrail","prompt","queuePrompt","resumeRun","interrupt","compactSession","getCompactionSettings","setCompactionSettings",
   "listShells","shellOutput","shellInput","backgroundSession","backgroundShell","cancelShell","setPermissions","listPermissionRequests","replyPermission","listForms","replyForm","cancelForm",
   "listModels","listAllModels","listModelLimits","setModel","providerCatalog","providerList","providerSave","providerRemove","providerDraftSave","providerDraftLoad","providerDraftRemove","providerDisabled","providerKey","providerModels","providerModel","providerMeta","fallbackGet","fallbackSave","fallbackReset",
-  "cwd","setDirectory","getDirectory","gitBranch","pickProject","pickAttachments","readAttachment","ensureAgent","switchAgent","listAgents","setAgentDisabled","mcpList","mcpAdd","mcpRemove","subagentCreate","subagentList","subagentStatus","subagentResult","subagentDetails","subagentResume","subagentStop","crewChanges","crewMerge","crewDiscard","subagentToggle","computerUseGet","computerUseSet","commandsList","hooksList","openSettingsFolder","connectorsList","connectorConnect","connectorCancel","connectorDisconnect",
+  "cwd","setDirectory","getDirectory","gitBranch","pickProject","pickAttachments","readAttachment","ensureAgent","switchAgent","listAgents","setAgentDisabled","mcpList","mcpAdd","mcpRemove","subagentCreate","subagentList","subagentStatus","subagentResult","subagentDetails","subagentResume","subagentStop","crewChanges","crewMerge","crewDiscard","subagentToggle","computerUseGet","computerUseSet","commandsList","hooksList","openSettingsFolder","connectorsList","connectorConnect","connectorCancel","connectorDisconnect","schedulesList","scheduleSave","scheduleDelete","scheduleToggle","scheduleRun","scheduleHistory","schedulePick",
   "pluginList","pluginAdd","pluginRemove","builtins","installBuiltinPlugin","removeBuiltinPlugin","marketplace","installSkill","removeSkill","installCustomSkill","removeCustomSkill","importGitHubSkills","registryAdd","registryRemove","memoryPath","memoryList","memoryAdd","memoryRemove","openMemoryFile","todoList","todoSave","cliInfo","cliInstallTested","cliUpdateCheck","authStatus","authConnect","authDisconnect","upgradeInfo","startUpgrade","ownerScan","ownerVerify","notify","openExternal","restartEvents","logError","openErrorLog","appUpdateStatus","appUpdateSetPrefs","codeTree","codeRead","codeWrite"
 ]
 
@@ -1562,6 +1622,8 @@ function initBackend(targetWin, { port = Number(process.env.VIBE_SERVE_PORT || 4
   // Refresh the BDCoder free models now and every 30 minutes while signed in.
   if (!vibecoderSyncOff) vibecoderSyncOff = vibecoderAccount.startAutoSync()
   if (!eventOff) eventOff = engine.on(onEngineEvent)
+  // Schedules: check every 30 s; runs missed while the app was closed run once now.
+  if (process.env.VIBE_SCHEDULES !== "0") { try { engine.startScheduler({ defaultProfile: () => selectedModel && selectedModel.startsWith("group/") ? selectedModel : selectedProfileId() }) } catch (e) { console.error("[vibe] schedules failed to start:", e.message) } }
   if (serve && !server) {
     try {
       const created = createServer(engine, { token: serverToken || undefined })
@@ -1587,6 +1649,7 @@ function shutdownBackend() {
   try { if (engine.computer) { engine.computer.releaseAll().catch(() => {}); setTimeout(() => engine.computer && engine.computer.stop(), 300) } } catch {}
   try { if (computerOverlay && !computerOverlay.isDestroyed()) computerOverlay.destroy() } catch {}
   stopProviderWatcher()
+  try { engine.stopScheduler() } catch {}
   try { eventOff?.() } catch {}
   eventOff = null
   if (server) { try { server.close() } catch {}; server = null }

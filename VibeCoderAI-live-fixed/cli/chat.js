@@ -143,7 +143,7 @@ async function runChat({ vibe, dir, profile, flags = {}, agent, session: initial
     try {
       const rows = await vibe.session.list({ dir })
       // Empty sessions (opened but never used) only clutter the list; the current one stays.
-      return rows.filter((s) => s.id === session.id || Number(s.messages) > 0 || s.messages === undefined).filter((s) => !s.parentId && s.kind !== "subagent").slice(0, 60).map((s) => ({ id: s.id, title: s.title && s.title !== "New session" ? s.title : "New task", ago: s.updatedAt ? when(s.updatedAt) : "" }))
+      return rows.filter((s) => s.id === session.id || Number(s.messages) > 0 || s.messages === undefined).filter((s) => !s.parentId && s.kind !== "subagent").slice(0, 60).map((s) => ({ id: s.id, title: s.title && s.title !== "New session" ? s.title : "New task", ago: s.updatedAt ? when(s.updatedAt) : "", running: !!(vibe.engine && vibe.engine.runs && vibe.engine.runs.has(s.id)) }))
     } catch { return [] }
   }
   async function sessionMenu(id) {
@@ -185,6 +185,13 @@ async function runChat({ vibe, dir, profile, flags = {}, agent, session: initial
     }
   }
   const refreshSidebar = async () => { if (screen) screen.setContext({ sessionId: session.id, sessions: await sidebarSessions() }) }
+  // Running dots: redraw the sidebar when a chat starts or stops (also scheduled runs).
+  let runningKey = ""
+  const runWatch = vibe.engine && vibe.engine.runs ? setInterval(() => {
+    const key = [...vibe.engine.runs.keys()].sort().join(",")
+    if (key !== runningKey) { runningKey = key; refreshSidebar().catch(() => {}) }
+  }, 3000) : null
+  if (runWatch && runWatch.unref) runWatch.unref()
   const refresh = async () => {
     session = await vibe.session.get(session.id)
     dir = session.dir

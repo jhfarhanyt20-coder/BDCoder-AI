@@ -7,7 +7,7 @@ const { THEMES, configureTheme, safeText, providerName } = require("./theme")
 const settings = require("./settings")
 const { publicData } = require("../core/control")
 
-const COMMANDS = ["help", "chat", "run", "resume", "serve", "attach", "trust", "models", "provider", "fallback", "profile", "auth", "sessions", "session", "compact", "undo", "redo", "steps", "diff", "usage", "skills", "playbooks", "agents", "recipes", "mcp", "plugins", "extensions", "tools", "doctor", "memory", "config", "access", "computer", "connectors", "permissions", "locks", "forms", "crew", "shells", "shell", "trail", "todos", "browser", "marketplace", "registry", "theme", "init", "completion"]
+const COMMANDS = ["help", "chat", "run", "resume", "serve", "attach", "trust", "models", "provider", "fallback", "profile", "auth", "sessions", "session", "compact", "undo", "redo", "steps", "diff", "usage", "skills", "playbooks", "agents", "recipes", "mcp", "plugins", "extensions", "tools", "doctor", "memory", "config", "access", "computer", "connectors", "schedule", "permissions", "locks", "forms", "crew", "shells", "shell", "trail", "todos", "browser", "marketplace", "registry", "theme", "init", "completion"]
 const HELP = `vibe - BDCoder coding agent CLI
 
   vibe / vibe chat             interactive agent, pickers and multiline composer
@@ -38,6 +38,8 @@ const HELP = `vibe - BDCoder coding agent CLI
   vibe theme [name]            terminal colors
   vibe computer [on|off]      Computer Use: screen, mouse, keyboard (default on)
   vibe connectors [github|facebook connect|status|disconnect]  sign in for the agent
+  vibe schedule               run a task by itself at a set time (list/add/edit/
+                               show/history/run/enable/disable/remove)
   vibe doctor                 paths, keys, counts and host diagnostics
   vibe init / completion      safe scaffolding and shell completions
 
@@ -60,6 +62,8 @@ Examples
   vibe shell output <shell-id> --session <session-id>
   vibe config set compaction.keep.tokens 12000
   vibe session export <session-id> --output chat.json
+  vibe schedule add --name "Daily check" --prompt "Run the tests" --daily 09:00
+  vibe schedule add --name "Post" --kind facebook_post --page <page-id> --message "Hi" --weekly mon,wed --time 18:30 --approve
 
 Attach text/images with @path/to/file or @"path with spaces".
 Inside chat: /help or Ctrl+P. Enter sends; Alt+Enter/Ctrl+J adds a line.
@@ -475,6 +479,108 @@ async function runCommand(ctx, argv) {
         show({ access: sub, saved: true }, () => log(sub === "full" ? "Full Access saved. Permission requests auto-approved; hard Locks and agent denies still apply." : "Ask before changes saved."))
       }
       break
+    case "schedule":
+    case "schedules": {
+      // Same schedules as the Schedules page in the app (~/.vibe/schedules.json).
+      const action = sub || "list"
+      const id = rest[0]
+      const needId = () => { if (!id) throw new Error(`usage: vibe schedule ${action} <id>`); return id }
+      const dateOf = (ms) => ms ? new Date(ms).toLocaleString() : "-"
+      const lastText = (r) => r ? `${r.status}${r.late ? " (late)" : ""} ${when(Date.parse(r.at))}` : "never"
+      if (action === "list" || action === "ls") {
+        const rows = await call("schedules.list")
+        show(rows, (list) => {
+          if (!list.length) return log(c.dim('No schedules yet. Add one: vibe schedule add --name "Daily check" --prompt "Run the tests" --daily 09:00'))
+          log(table(list.map((r) => [r.id, clip(r.name, 24), r.kindLabel, clip(r.whenText, 28), r.enabled ? dateOf(r.nextRunAt) : (r.notReady || "off"), r.running ? "running" : lastText(r.lastRun)]), ["ID", "Name", "Kind", "When", "Next run", "Last run"]))
+        })
+      } else if (action === "show") {
+        const r = await call("schedules.show", { id: needId() })
+        show(r, () => {
+          log(c.bold(r.name) + c.dim(`  ${r.id}`))
+          log(`${r.kindLabel} · ${r.whenText} · ${r.enabled ? "on" : "off"} · access ${r.access}`)
+          log(`Folder: ${r.dir}`)
+          if (r.model) log(`Model: ${r.model}`)
+          log(`Next run: ${r.enabled ? dateOf(r.nextRunAt) : "-"}   Last run: ${lastText(r.lastRun)}`)
+          if (r.kind === "task") log("\n" + r.prompt)
+          if (r.facebook) {
+            log(`\nPage ${r.facebook.pageName || r.facebook.pageId}${r.facebook.approvedAt ? " · approved " + when(Date.parse(r.facebook.approvedAt)) : " · not approved"}`)
+            log(r.facebook.message)
+            if (r.facebook.images.length) log("Images: " + r.facebook.images.join(", "))
+          }
+          if (r.notReady) log(c.dim(r.notReady))
+        })
+      } else if (action === "history") {
+        const runs = await call("schedules.history", { id: needId() })
+        show(runs, (list) => {
+          if (!list.length) return log(c.dim("No runs yet."))
+          log(table(list.map((r) => [when(Date.parse(r.at)), r.status + (r.late ? " (late)" : "") + (r.manual ? " (now)" : ""), r.sessionId || "-", clip(r.summary, 60)]), ["When", "Result", "Chat", "Summary"]))
+        })
+      } else if (action === "add" || action === "edit") {
+        const prev = action === "edit" ? await call("schedules.show", { id: needId() }) : null
+        const timeOf = (v) => { const t = String(v || "").trim(); if (!/^\d{1,2}:\d{2}$/.test(t)) throw new Error("Give the time as HH:MM, for example 09:00."); return t }
+        let whenSpec = prev ? prev.when : null
+        if (flags.once) {
+          if (Number.isNaN(Date.parse(flags.once))) throw new Error("--once needs a date and time, for example 2026-12-24T09:00.")
+          whenSpec = { type: "once", at: new Date(flags.once).toISOString() }
+        } else if (flags.daily) whenSpec = { type: "daily", time: timeOf(flags.daily) }
+        else if (flags.weekly) {
+          const [days, t] = String(flags.weekly).trim().split(/\s+/)
+          whenSpec = { type: "weekly", days, time: timeOf(flags.time || t || rest[action === "edit" ? 1 : 0]) }
+        } else if (flags.every) {
+          const hours = Number(flags.every)
+          if (!Number.isInteger(hours) || hours < 1) throw new Error("--every needs a whole number of hours (1 or more).")
+          whenSpec = { type: "interval", hours }
+        }
+        if (!whenSpec) throw new Error("Say when: --once <date time> | --daily HH:MM | --weekly mon,wed --time HH:MM | --every <hours>")
+        const kind = flags.kind || (prev && prev.kind) || "task"
+        if (kind === "youtube_upload") throw new Error("Connect YouTube first (coming soon).")
+        const input = {
+          ...(prev ? { id: prev.id } : {}),
+          name: flags.name ?? (prev && prev.name),
+          kind,
+          dir: flags.dir ? path.resolve(flags.dir) : prev ? prev.dir : dir,
+          model: flags.model ?? (prev ? prev.model : ""),
+          access: flags.scheduleAccess || (prev && prev.access) || "ask",
+          when: whenSpec,
+        }
+        if (kind === "task") input.prompt = flags.prompt ?? (flags.file ? fileText(flags.file, dir) : prev && prev.prompt)
+        if (kind === "facebook_post") {
+          const f = (prev && prev.facebook) || {}
+          const images = flags.image ? String(flags.image).split(",").map((x) => x.trim()).filter(Boolean) : f.images || []
+          input.facebook = { pageId: flags.page || f.pageId, pageName: flags.pageName ?? f.pageName ?? "", message: flags.message ?? (flags.file ? fileText(flags.file, dir) : f.message), images }
+          if (flags.approve) {
+            log(c.bold("This exact post will be published by itself:"))
+            log(`Page: ${input.facebook.pageName || input.facebook.pageId}`)
+            log(String(input.facebook.message || ""))
+            if (images.length) log("Images: " + images.join(", "))
+            if (!(await confirm("Approve this post?"))) return false
+          }
+        }
+        const saved = await call("schedules.save", { schedule: input, approve: !!flags.approve })
+        show(saved, (r) => {
+          log(`Saved ${r.name} (${r.id}): ${r.whenText}. Next run: ${r.enabled ? dateOf(r.nextRunAt) : "-"}.`)
+          if (r.kind === "facebook_post" && !(r.facebook && r.facebook.approvedHash)) log(c.dim("Not approved yet: it will not post. Add --approve to approve this exact post."))
+          log(c.dim("Schedules run while the BDCoder app, vibe chat or vibe serve is open."))
+        })
+      } else if (action === "run") {
+        const target = needId()
+        if (ctx.inChat && !flags.wait) show(await call("schedules.run", { id: target }), () => log("Started. See: vibe schedule history " + target))
+        else {
+          log(c.dim("Running now…"))
+          const r = await call("schedules.run", { id: target, wait: true })
+          show(r, () => log(`${r.status}${r.sessionId ? ` · chat ${r.sessionId}` : ""}${r.summary ? `\n${r.summary}` : ""}`))
+        }
+      } else if (["enable", "on", "disable", "off"].includes(action)) {
+        const on = action === "enable" || action === "on"
+        const r = await call("schedules.enable", { id: needId(), enabled: on })
+        show(r, () => log(on ? `${r.name} is on. Next run: ${dateOf(r.nextRunAt)}.` : `${r.name} is off.`))
+      } else if (["remove", "rm", "delete"].includes(action)) {
+        const target = needId()
+        if (!(await confirm(`Delete schedule ${target}?`))) return false
+        show(await call("schedules.remove", { id: target }), () => log(`Deleted ${target}.`))
+      } else throw new Error("Use vibe schedule list | add | edit <id> | show <id> | history <id> | run <id> | enable <id> | disable <id> | remove <id>.")
+      break
+    }
     case "connectors": {
       // Same accounts as Connectors in the app (~/.vibe/connectors.json).
       const { createGitHub } = require("../core/connectors/github")

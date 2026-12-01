@@ -377,6 +377,30 @@ function saveInProject(cwd, folder, name, ext, bytes) {
 }
 
 /**
+ * Wait for a long job while reporting where it is. Jobs can take minutes (a
+ * video render in a busy queue); without these lines the chat showed "No output
+ * for 2 minutes". Yields reasoning lines (shown in the thinking box, and every
+ * one counts as activity) at least every `everyMs`, then returns the result.
+ */
+async function* withProgress(start, label, everyMs = 10000) {
+  let status = "", progress = null, done = false, result, error
+  const job = start(({ status: s, progress: p }) => { status = s || status; progress = p == null ? progress : p })
+  job.then((r) => { result = r; done = true }, (e) => { error = e; done = true })
+  const t0 = Date.now()
+  let last = ""
+  yield { type: "reasoning", delta: `${label}\n` }
+  while (!done) {
+    await Promise.race([job.catch(() => {}), new Promise((r) => setTimeout(r, everyMs))])
+    if (done) break
+    const secs = Math.round((Date.now() - t0) / 1000)
+    const line = `${status ? status.replace(/_/g, " ") : "working"}${progress != null ? ` ${progress}%` : ""} · ${secs} s`
+    if (line !== last) { last = line; yield { type: "reasoning", delta: `${line}\n` } }
+  }
+  if (error) throw error
+  return result
+}
+
+/**
  * Stream events for one composer turn with a video or audio model: the message
  * is the prompt (or, for a transcription model, names the audio file).
  */
@@ -391,7 +415,8 @@ async function* chatStream(profile, req) {
   }
   if (kind === "video") {
     yield { type: "notice", text: `Making the video with ${label}. This can take a few minutes.` }
-    const r = await generateVideo(profile, req.apiKey, { prompt: text, signal: req.signal })
+    const r = yield* withProgress((onProgress) => generateVideo(profile, req.apiKey, { prompt: text, signal: req.signal, onProgress }),
+      `Making the video with ${label}. A video usually takes 1 to 10 minutes.`)
     const ext = FILE_EXT[String(r.contentType).split(";")[0].trim().toLowerCase()] || "mp4"
     const out = saveInProject(req.cwd, "videos", text, ext, r.bytes)
     yield { type: "text", delta: `Video ready: [${out.rel}](${out.rel}) (${size(r.bytes.length)}, ${label}${r.id ? `, job ${r.id}` : ""}).` }
@@ -406,11 +431,12 @@ async function* chatStream(profile, req) {
     const bytes = fs.readFileSync(file)
     if (bytes.length > 50 * 1024 * 1024) throw new Error(`${path.basename(file)} is ${size(bytes.length)}; the limit is 50 MB.`)
     yield { type: "notice", text: `Transcribing ${path.basename(file)} with ${label}.` }
-    const r = await transcribe(profile, req.apiKey, { bytes, fileName: path.basename(file), signal: req.signal })
+    const r = yield* withProgress(() => transcribe(profile, req.apiKey, { bytes, fileName: path.basename(file), signal: req.signal }),
+      `Transcribing ${path.basename(file)} with ${label}.`)
     yield { type: "text", delta: String(r.text || "").trim() || `No speech was found in ${path.basename(file)}.` }
   } else {
     yield { type: "notice", text: `Making the speech with ${label}.` }
-    const r = await speech(profile, req.apiKey, { text, signal: req.signal })
+    const r = yield* withProgress(() => speech(profile, req.apiKey, { text, signal: req.signal }), `Making the speech with ${label}.`)
     const ext = r.format === "pcm" ? "pcm" : FILE_EXT[String(r.contentType).split(";")[0].trim().toLowerCase()] || r.format || "mp3"
     const out = saveInProject(req.cwd, "audio", text, ext, r.bytes)
     yield { type: "text", delta: `Audio ready: [${out.rel}](${out.rel}) (${size(r.bytes.length)}, ${label}).` }

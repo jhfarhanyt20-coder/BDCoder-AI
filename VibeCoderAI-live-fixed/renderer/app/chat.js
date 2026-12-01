@@ -1121,6 +1121,8 @@ async function editAndResend(msg, text) {
 function openSession(id) {
   if (state.subagentView) leaveSubagentView(false)
   state.activeSessionID = id
+  // the Stop button belongs to the chat that is open: show it only while this one works
+  if (state.running !== busySessions.has(id)) setRunning(busySessions.has(id))
   resetCompactionUi()
   setMainEmpty(false)
   hideBranchChip()

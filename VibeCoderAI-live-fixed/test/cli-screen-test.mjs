@@ -50,7 +50,7 @@ test("fresh home is centered, provider identity occurs once in the composer and 
     const identity = frame.canvas.line(frame.regions.composer.y + frame.regions.composer.height - 1)
     assert.equal(identity.match(/cloudfire/g)?.length, 1)
     assert.ok(lines(t.screen).some((s) => s.includes("What should we build or fix today?")))
-    assert.ok(lines(t.screen)[0].includes("BDCoder") || lines(t.screen)[0].includes("Vibe"), "own title bar on the first row")
+    assert.ok(lines(t.screen)[0].includes("BDCoder") && !lines(t.screen)[0].includes("VibeCoder"), "own title bar on the first row says BDCoder")
     assert.equal(t.text().includes("http://127"), false)
   } finally { t.ui.close(); await answer }
 })

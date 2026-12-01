@@ -455,8 +455,8 @@ class TerminalScreen {
     canvas.fill(0, 0, cols, 1, { bg: "surface" })
     regions.header = { x: 0, y: 0, width: cols, height: 1 }
     canvas.put(1, 0, "▌", { fg: "accent", bg: "surface", bold: true }) // block glyph: present in every console font
-    canvas.put(3, 0, "Vibe", { fg: "accent", bg: "surface", bold: true })
-    canvas.put(7, 0, "Coder", { fg: "text", bg: "surface", bold: true })
+    canvas.put(3, 0, "BD", { fg: "accent", bg: "surface", bold: true })
+    canvas.put(5, 0, "Coder", { fg: "text", bg: "surface", bold: true })
     let rightEdge = cols
     if (this.windowControls) {
       // ─ minimize   □ maximize/restore   × close (glyphs present in console fonts)
@@ -472,10 +472,10 @@ class TerminalScreen {
     const rightX = Math.max(14, rightEdge - cellWidth(right) - 2)
     const middleRoom = Math.max(0, rightX - 18)
     if (middleRoom > 4) {
-      canvas.put(13, 0, "│", { fg: "border", bg: "surface" })
+      canvas.put(11, 0, "│", { fg: "border", bg: "surface" })
       const proj = short(project, Math.max(4, Math.min(28, middleRoom - 4)))
-      canvas.put(15, 0, proj, { fg: "text", bg: "surface", bold: true })
-      const taskX = 15 + cellWidth(proj) + 2
+      canvas.put(13, 0, proj, { fg: "text", bg: "surface", bold: true })
+      const taskX = 13 + cellWidth(proj) + 2
       if (rightX - taskX > 8) canvas.put(taskX, 0, short("· " + (this.busy ? "working · " : "") + title, rightX - taskX - 2), { fg: this.busy ? "accent" : "muted", bg: "surface" })
     }
     canvas.put(rightX, 0, right, { fg: "muted", bg: "surface" })
@@ -592,7 +592,10 @@ class TerminalScreen {
       canvas.fill(1, y, left - 3, 1, { bg })
       const ago = s.ago ? String(s.ago).replace(/\s*ago$/, "") : ""
       const titleWidth = left - 6 - (ago ? cellWidth(ago) + 1 : 0)
-      canvas.put(2, y, short(s.title || "Untitled", titleWidth), { fg: current ? "onSelection" : "text", bg, bold: current })
+      // A running chat (this one, another chat or a scheduled run) gets a dot, like the app's sidebar.
+      const dot = s.running ? 2 : 0
+      if (dot) canvas.put(2, y, "●", { fg: "accent", bg })
+      canvas.put(2 + dot, y, short(s.title || "Untitled", titleWidth - dot), { fg: current ? "onSelection" : "text", bg, bold: current })
       if (ago) canvas.put(left - 3 - cellWidth(ago), y, ago, { fg: current ? "onSelection" : "border", bg })
       regions.sessionRows.push({ x: 0, y, width: left - 1, id: s.id })
       y++

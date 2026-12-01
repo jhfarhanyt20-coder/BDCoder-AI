@@ -55,8 +55,10 @@ function fb(ctx) {
   }
 }
 
-async function confirmCritical(ctx, what) {
-  const ok = typeof ctx.askPermission === "function" && await ctx.askPermission({ tool: "facebook", subject: `Allow the agent to ${what} on Facebook?`, neverPersist: true, forceAsk: true, critical: true })
+// `meta` (optional) says exactly what is published, so a scheduled post the
+// user approved in advance can be matched (core/schedules.js grantAllows).
+async function confirmCritical(ctx, what, meta) {
+  const ok = typeof ctx.askPermission === "function" && await ctx.askPermission({ tool: "facebook", subject: `Allow the agent to ${what} on Facebook?`, neverPersist: true, forceAsk: true, critical: true, ...(meta ? { facebook: meta } : {}) })
   if (!ok) throw new Error(`The user did not allow this: ${what}. Do not retry it; ask the user what to do.`)
 }
 
@@ -101,7 +103,7 @@ const ALL = [
       const scheduled = a.schedule_time ? Math.floor(Date.parse(a.schedule_time) / 1000) : 0
       if (a.schedule_time && !Number.isFinite(scheduled)) throw new Error('"schedule_time" is not a valid date. Nothing was done.')
       const live = a.publish === true || !!scheduled
-      if (live) await confirmCritical(ctx, `${scheduled ? `schedule a post for ${new Date(scheduled * 1000).toLocaleString()}` : "publish a post now"} on Page ${page}: "${short(a.message, 200)}"`)
+      if (live) await confirmCritical(ctx, `${scheduled ? `schedule a post for ${new Date(scheduled * 1000).toLocaleString()}` : "publish a post now"} on Page ${page}: "${short(a.message, 200)}"`, { action: "post", page, message: String(a.message), scheduled: !!scheduled, ...(a.link ? { link: String(a.link) } : {}) })
       const r = await c.asPage(page, "POST", `/${page}/feed`, { message: String(a.message), ...(a.link ? { link: a.link } : {}), ...(scheduled ? { published: false, scheduled_publish_time: scheduled } : live ? {} : { published: false }) })
       return `${scheduled ? "Scheduled" : live ? "Published" : "Saved as an unpublished draft"}: post ${r.id}.${live ? "" : " Publish it later with facebook_create_post publish=true, or from Facebook."}`
     }),
@@ -238,7 +240,7 @@ const ALL = [
       const path = require("path")
       const file = path.resolve((ctx && ctx.cwd) || process.cwd(), String(a.file || ""))
       if (!/\.(jpe?g|png|gif|webp)$/i.test(file)) throw new Error('"file" must be a .jpg, .png, .gif or .webp image. Nothing was uploaded.')
-      if (a.publish === true) await confirmCritical(ctx, `publish the photo "${path.basename(file)}" on Page ${page}${a.caption ? ` with "${short(a.caption, 160)}"` : ""}`)
+      if (a.publish === true) await confirmCritical(ctx, `publish the photo "${path.basename(file)}" on Page ${page}${a.caption ? ` with "${short(a.caption, 160)}"` : ""}`, { action: "photo", page, file, caption: a.caption == null ? "" : String(a.caption) })
       const r = await fb(ctx).uploadPhoto(page, file, { caption: a.caption, published: a.publish === true })
       return `Photo uploaded: ${r.id}${r.postId ? ` (post ${r.postId})` : ""}, ${r.published ? "published" : "unpublished"}.`
     }),

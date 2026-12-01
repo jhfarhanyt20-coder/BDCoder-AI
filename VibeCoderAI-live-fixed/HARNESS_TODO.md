@@ -818,3 +818,57 @@ Thin vertical slice first:
 - [x] Website "What's new" for 0.3.28-0.3.30 (site commit `cd49cdf`, live).
 
 ### Next release (0.3.31): same checklist, one patch up, never skip.
+
+## 22. Release 0.3.31 — Schedules
+
+Also in 0.3.31: running chats get a pulsing dot in the app's session list and a
+"●" in the CLI sidebar (redrawn when a run starts or stops); Stop follows the open
+chat; long video/audio jobs stream progress lines (no "No output for 2 minutes");
+the CLI title reads BDCoder.
+
+- **Schedules**: run a task by itself at a set time. Sidebar "Schedules" (next to
+  Connectors) opens its own page in the hub with Back, the same cards as Connectors:
+  name, kind, when in plain words ("Every day at 9:00"), next run, last run, on/off
+  switch, Run now, Edit, History (last 20 runs, each opens its chat), Delete (asks).
+  "+ New schedule": Task / Facebook post / YouTube upload, name, project folder,
+  model (the composer's list, or the default), access (Ask / Full Access), when
+  (once at a date+time, daily HH:MM, weekly days + HH:MM, every N hours).
+- Store and timing: `core/schedules.js` (`~/.vibe/schedules.json`; pure `nextRun`
+  rebuilds daily/weekly times from local wall-clock, so month ends, leap days and
+  DST need no special case). Runner in the engine (`engine.startScheduler()`,
+  30 s timer): each due schedule starts once in a new chat titled "⏰ <name>" in
+  its folder, Full Access sets `session.fullAccess`; result in `lastRun`/`runs`.
+  Missed while closed: runs once on start, marked late (never once per slot).
+  Never two copies: in-process map plus a lock file
+  `~/.vibe/schedules-running/<id>.lock` (app and CLI); a slot that comes while the
+  previous run still works is recorded as skipped. One-time schedules switch off.
+- Desktop backend starts the runner in `initBackend` (`VIBE_SCHEDULES=0` turns it
+  off) and stops it on shutdown; `schedule.started` streams into its chat;
+  `schedule.finished` / `schedule.waiting` notify through `notifyAgent` + chime.
+  IPC: `schedulesList`, `scheduleSave`, `scheduleDelete`, `scheduleRun`,
+  `scheduleToggle`, `scheduleHistory`, `schedulePick` (folder/images, never changes
+  the open workspace); renderer preview mocks in `renderer/app.js`.
+  Control actions `schedules.list|show|save|remove|enable|history|run` (CLI, SDK,
+  `vibe serve`).
+- **Facebook post** kind: saving it asks "Approve this post" in a native dialog
+  showing the exact Page, text and images; stores `approvedAt` + a hash of
+  Page+text+image list. At run time the hash must still match and Facebook must be
+  connected, or the run fails with the reason (nothing posted). The engine then
+  auto-approves only that run's own session, only `facebook_create_post` /
+  `facebook_upload_photo` for that Page with that exact text / those images, each
+  once (`grantAllows`; the Facebook tools now pass `{ action, page, message|file }`
+  with their critical prompt). Any other critical prompt still waits and the
+  schedule shows "Needs your answer". A run that never posted is failed.
+- **YouTube upload** kind: shown, "Connect YouTube first (coming soon)", Save
+  disabled; stored switched off and refused by the runner. A YouTube connector
+  plugs in via `PLATFORMS.youtube_upload` in `core/schedules.js`.
+- CLI parity: `vibe schedule list|add|edit|show|history|run|enable|disable|remove`
+  (same control actions; `add` flags --name, --kind, --prompt, --dir, --model,
+  --access, --once/--daily/--weekly/--every; facebook_post needs --approve).
+  `vibe serve` and `vibe chat` start the runner; `closeEngine` stops it.
+  Test: `test/cli-schedule-test.cjs`.
+- Test: `test/schedules-test.cjs` (nextRun for every kind incl. weekly wrap and
+  once in the past, catch-up once, no double start, one-time off, approval hash
+  match/mismatch and scope, YouTube refused, IPC/UI source checks).
+- Needs a visual check in the app: the Schedules page layout, form inputs, the
+  approval dialog, notification on finish.

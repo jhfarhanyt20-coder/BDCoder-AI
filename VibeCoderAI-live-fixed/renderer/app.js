@@ -121,6 +121,14 @@ var vibe = window.vibe ?? {
   subagentResume: async () => ({ ok: true, data: { status: "running" } }),
   subagentStop: async () => ({ ok: true, data: { stopped: true } }),
   subagentToggle: async () => ({ ok: true, data: { enabled: true } }),
+  // Schedules (preview only: nothing runs and nothing is saved)
+  schedulesList: async () => ({ ok: true, data: { schedules: [], active: false } }),
+  scheduleSave: async () => ({ ok: false, error: "Schedules work only inside the BDCoder app." }),
+  scheduleDelete: async () => ({ ok: true, data: { removed: true } }),
+  scheduleToggle: async () => ({ ok: false, error: "Schedules work only inside the BDCoder app." }),
+  scheduleRun: async () => ({ ok: false, error: "Schedules work only inside the BDCoder app." }),
+  scheduleHistory: async () => ({ ok: true, data: { runs: [] } }),
+  schedulePick: async () => ({ ok: true, data: { canceled: true, files: [] } }),
   // browser tools (the agent's browser.* tools call these through the engine)
   browserListTabs: async () => ({ ok: false, error: "No browser available. Browser tools only work inside the Electron app." }),
   browserCreateTab: async () => ({ ok: false, error: "No browser available. Browser tools only work inside the Electron app." }),
@@ -1380,12 +1388,21 @@ function sessionDir(s) {
   return s?.location?.directory ?? s?.directory ?? projectDir ?? undefined
 }
 
+/* chats whose agent is working now (set from the run start / end events) */
+var busySessions = new Set()
+function paintBusySessions() {
+  const ul = $("session-list")
+  if (!ul) return
+  for (const li of ul.children) li.classList.toggle("is-running", busySessions.has(li.dataset.id))
+}
+
 function renderSessions() {
   const ul = $("session-list")
   ul.innerHTML = ""
   for (const s of state.sessions) {
     const li = document.createElement("li")
     if (s.id === state.activeSessionID) li.classList.add("active")
+    if (busySessions.has(s.id)) li.classList.add("is-running")
     li.innerHTML = `<span class="left"></span><span class="when"></span>`
     li.dataset.id = s.id
     li.querySelector(".left").textContent = s.title || s.id.slice(0, 8)

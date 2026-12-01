@@ -19,7 +19,9 @@
     { id: "mcp", label: "MCP servers" },
     { id: "plugins", label: "Plugins" },
   ]
-  const HUB_PAGES = new Set(["connectors", "marketplace", "plugins", "mcp", "skills"])
+  const HUB_PAGES = new Set(["connectors", "marketplace", "plugins", "mcp", "skills", "schedules"])
+  // Pages of their own in the hub: a title and Back, no tabs (Schedules).
+  const STANDALONE = { schedules: "Schedules" }
   let hubPage = "connectors"
 
   function settingsEl() { return document.getElementById("settings") }
@@ -46,6 +48,14 @@
   }
   function renderTabs() {
     ensureHead()
+    if (STANDALONE[hubPage]) {
+      $("hub-title").textContent = STANDALONE[hubPage]
+      $("hub-tabs").hidden = true
+      $("hub-tabs").replaceChildren()
+      $("hub-subtabs").hidden = true
+      return
+    }
+    $("hub-tabs").hidden = false
     const top = TABS.find((t) => t.id === hubPage || (t.sub && t.sub.some((s) => s.id === hubPage))) || TABS[0]
     $("hub-title").textContent = top.label
     const tabs = $("hub-tabs")
@@ -145,6 +155,8 @@
     if (!$("cn-github")) return
     const side = $("btn-connectors")
     if (side) side.addEventListener("click", () => showHub("connectors"))
+    const sched = $("btn-schedules")
+    if (sched) sched.addEventListener("click", () => showHub("schedules"))
     // Settings (gear) opens the normal settings view, never the hub.
     const gear = $("btn-settings")
     if (gear) gear.addEventListener("click", (e) => { if (e.isTrusted) closeHub() }, true)
@@ -153,7 +165,7 @@
     if (sidebar) sidebar.addEventListener("click", (e) => {
       const s = settingsEl()
       if (!s || !s.classList.contains("hub") || s.hidden) return
-      if (e.target.closest("#btn-connectors, .side-bottom")) return
+      if (e.target.closest("#btn-connectors, #btn-schedules, .side-bottom")) return
       if (e.target.closest("button, li")) { closeHub(); const back = $("btn-back"); if (back) back.click() }
     })
     window.addEventListener("resize", placeHub)
@@ -196,6 +208,9 @@
     }
     refresh()
   }
+
+  // Other pages (Schedules) open and leave the hub the same way.
+  window.VibeHub = { show: showHub, close: closeHub, back: () => { closeHub(); const back = $("btn-back"); if (back) back.click() } }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start)
   else start()

@@ -24,6 +24,7 @@ const recipes = require("./harness/recipes")
 const trust = require("./harness/trust")
 const { Trail, shouldTrail } = require("./harness/trail")
 const { newId, homeDir } = require("./util")
+const schedules = require("./schedules")
 // Preserve callers that bind individual Engine methods to a lightweight host;
 // real engines additionally resolve exact provider/model session keys.
 const targetProfile = (engine, id) => typeof engine._profileTarget === "function"
@@ -89,6 +90,13 @@ class Engine {
       const { createFacebook } = require("./connectors/facebook")
       this.connectors.facebook = createFacebook({ home: this.home, onChange: (status) => { try { this._emit(null, { type: "connector.changed", connector: status }) } catch {} } })
     } catch {}
+    // Schedules (shared by app and CLI): ~/.vibe/schedules.json. The timer only
+    // runs after the host calls startScheduler(); a run's Facebook approval is
+    // kept here per session and dropped when that run ends.
+    this.scheduleStore = new schedules.ScheduleStore(this.home)
+    this.scheduleGrants = new Map()
+    this.scheduler = null
+    this.scheduleDefaultProfile = typeof opts.scheduleDefaultProfile === "function" ? opts.scheduleDefaultProfile : null
     // V-07 convenience API: engine.agents.list(dir) / engine.agents.get(id, dir)
     this.agents = {
       list: (dir, listOpts) => this.listAgents(dir, listOpts),
@@ -485,6 +493,15 @@ class Engine {
       })
       if (action === "allow") return true
       if (action === "deny") return false
+      // A scheduled Facebook post the user approved when saving the schedule:
+      // only that run's own session, only that Page, that exact text and those
+      // images, each once. Every other critical prompt still waits for the user.
+      if (critical && tool === "facebook" && session && this.scheduleGrants && this.scheduleGrants.has(session.id)) {
+        if (schedules.grantAllows(this.scheduleGrants.get(session.id), perm && perm.facebook)) {
+          this.trail.append(session.id, { type: "permission.decision", tool, subject: String(subject), action: "allow", source: "schedule-approval" })
+          return true
+        }
+      }
       // Full Access (the app sets it on the chat; a helper inherits it from its
       // parent chat): every remaining prompt is approved, including commands with
       // $( ) / { } blocks and tools outside the five basic actions. Hard locks,
@@ -696,6 +713,100 @@ class Engine {
   }
   isBusy(id) {
     return this.runs.has(id)
+  }
+
+  /* ---- schedules (run a task by itself at a set time) ---- */
+  _schedules() {
+    if (!this.scheduler) {
+      this.scheduler = schedules.createScheduler({
+        store: this.scheduleStore,
+        execute: (s, o) => this._runSchedule(s, o),
+        emit: (ev) => { try { this._emit(ev.sessionId || null, ev) } catch {} },
+      })
+    }
+    return this.scheduler
+  }
+  /** Start the 30-second schedule timer (and catch up on missed runs once). */
+  startScheduler(opts = {}) {
+    if (typeof opts.defaultProfile === "function") this.scheduleDefaultProfile = opts.defaultProfile
+    const sch = this._schedules()
+    sch.startTimer({ firstDelayMs: opts.firstDelayMs == null ? 3000 : opts.firstDelayMs })
+    return { active: true }
+  }
+  stopScheduler() { if (this.scheduler) this.scheduler.stopTimer(); return { active: false } }
+  schedulesList() {
+    const sch = this.scheduler
+    // `running` on disk can be left by a crashed process: trust it only while
+    // another live process holds the run (this process knows its own runs).
+    const otherLive = (r) => { if (!r || !Number.isInteger(r.pid) || r.pid === process.pid) return false; try { process.kill(r.pid, 0); return true } catch (e) { return !!e && e.code === "EPERM" } }
+    return this.scheduleStore.list().map((s) => ({ ...schedules.view(s), running: !!(sch && sch.isRunning(s.id)) || otherLive(s.running) }))
+  }
+  scheduleGet(id) { return schedules.view(this.scheduleStore.get(id)) }
+  scheduleSave(input = {}, { approve = false } = {}) { return schedules.view(this.scheduleStore.save(input, { approve: approve === true })) }
+  scheduleDelete(id) { return this.scheduleStore.remove(id) }
+  scheduleToggle(id, enabled) { return schedules.view(this.scheduleStore.setEnabled(id, enabled !== false)) }
+  scheduleHistory(id) { return this.scheduleStore.history(id) }
+  /** Run a schedule now. wait=true resolves when the run ended (CLI). */
+  async scheduleRun(id, { wait = false } = {}) {
+    const p = this._schedules().runNow(id)
+    if (wait) return p
+    p.catch(() => {})
+    return { started: true, id: String(id) }
+  }
+  _scheduleProfile(s) {
+    if (s.model) return s.model
+    if (this.scheduleDefaultProfile) { try { const p = this.scheduleDefaultProfile(); if (p) return p } catch {} }
+    const ready = this.listProfiles().find((p) => !p.disabled && !p.derivedFrom && (p.hasKey || p.noAuth))
+    if (!ready) throw new Error("No model is ready. Add a provider (or pick a model for this schedule) first.")
+    return ready.id
+  }
+  /** One scheduled run: a new chat in the schedule's folder, its prompt, its access mode. */
+  async _runSchedule(s, { late = false, manual = false } = {}) {
+    const blocker = schedules.runBlocker(s, { connectors: this.connectors })
+    if (blocker) return { status: "failed", summary: blocker }
+    let session
+    try {
+      const profile = this._scheduleProfile(s)
+      session = this.createSession({ dir: s.dir, profile, title: `⏰ ${s.name}` })
+    } catch (e) {
+      return { status: "failed", summary: `Could not start: ${e.message}` }
+    }
+    session.schedule = { id: s.id, name: s.name, kind: s.kind, ...(late ? { late: true } : {}) }
+    if (s.access === "full") session.fullAccess = true
+    this.store.save(session)
+    if (s.kind === "facebook_post") this.scheduleGrants.set(session.id, schedules.facebookGrant(s))
+    this._emit(session.id, { type: "schedule.started", scheduleId: s.id, name: s.name, kind: s.kind, late: !!late, manual: !!manual, directory: s.dir, title: session.title })
+    let failed = ""
+    let reason = ""
+    let text = ""
+    let waited = false
+    let grant = null
+    try {
+      for await (const ev of this.prompt(session.id, schedules.runPrompt(s), { summaryModel: "session" })) {
+        if (!ev || ev.sessionId !== session.id) continue
+        if (ev.type === "text.delta") text = (text + String(ev.delta || "")).slice(-4000)
+        else if (ev.type === "tool.start") text = ""
+        else if (ev.type === "error") failed = String(ev.message || "The run failed.")
+        else if (ev.type === "done") reason = String(ev.reason || "")
+        else if (ev.type === "permission.ask") {
+          waited = true
+          this._schedules().markWaiting(s.id, { sessionId: session.id, tool: ev.tool })
+          this._emit(session.id, { type: "schedule.waiting", scheduleId: s.id, name: s.name, tool: ev.tool, subject: ev.subject })
+        } else if (ev.type === "permission.replied" && waited) this._schedules().clearWaiting(s.id)
+      }
+    } catch (e) {
+      failed = String((e && e.message) || e)
+    } finally {
+      grant = this.scheduleGrants.get(session.id) || null
+      this.scheduleGrants.delete(session.id)
+    }
+    const said = text.replace(/\s+/g, " ").trim()
+    if (!failed && reason === "interrupted") failed = "Stopped before it finished."
+    if (!failed && reason === "error") failed = "The run failed."
+    if (!failed && s.kind === "facebook_post" && grant && grant.posted === 0) failed = "The agent finished without posting the approved post."
+    return failed
+      ? { status: "failed", sessionId: session.id, summary: failed.slice(0, 300), waited }
+      : { status: "ok", sessionId: session.id, summary: (said || "Done.").slice(0, 300), waited }
   }
 
   /* ---- shell jobs (background commands) ---- */

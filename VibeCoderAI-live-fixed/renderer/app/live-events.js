@@ -123,6 +123,13 @@ vibe.onEvent(async (event) => {
   const data = event?.data ?? {}
   const sid = data.sessionID
 
+  // Which chats are working right now, whichever chat is open: the session list
+  // shows a pulsing dot beside each one, and the Stop button follows the open chat.
+  if (sid && type === "session.execution.started") { busySessions.add(sid); paintBusySessions() }
+  if (sid && (type === "session.execution.succeeded" || type === "session.execution.failed" || type === "session.execution.interrupted")) {
+    busySessions.delete(sid); paintBusySessions()
+  }
+
   if (type === "session.prompts.attached") {
     const ids = new Set(data.ids || [])
     for (let i = queuedPrompts.length - 1; i >= 0; i--) {

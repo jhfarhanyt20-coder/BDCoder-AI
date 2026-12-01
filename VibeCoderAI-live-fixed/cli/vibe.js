@@ -21,6 +21,10 @@ const OPTIONS = {
   "--limit": "limit", "--since": "since",
   "--steps": "steps",
   "--access": "access",
+  // vibe schedule add
+  "--name": "name", "--kind": "kind", "--prompt": "prompt",
+  "--once": "once", "--daily": "daily", "--weekly": "weekly", "--every": "every", "--time": "time",
+  "--page": "page", "--page-name": "pageName", "--message": "message", "--image": "image",
 }
 const SWITCHES = {
   "-y": "yes", "--yes": "yes", "-c": "continue", "--continue": "continue",
@@ -28,6 +32,7 @@ const SWITCHES = {
   "-V": "version", "--version": "version", "-h": "help", "--help": "help",
   "--attach": "attach", "--plain": "plain", "--no-color": "plain",
   "--global": "global", "--all": "all", "--reasoning": "reasoning",
+  "--approve": "approve", "--wait": "wait",
 }
 function parseArgs(argv) {
   const flags = {}, rest = []
@@ -95,7 +100,11 @@ async function main(argv = process.argv.slice(2)) {
   const dir = path.resolve(flags.dir || process.cwd())
   if (!fs.statSync(dir).isDirectory()) throw new Error(`Not a directory: ${dir}`)
   const stored = loadSettings()
-  if (flags.access) {
+  if (flags.access && command === "schedule") {
+    flags.scheduleAccess = flags.access
+    flags.access = undefined
+    if (flags.yes === undefined) flags.yes = stored.access === "full"
+  } else if (flags.access) {
     saveSettings({ access: flags.access })
     flags.yes = flags.access === "full"
   } else if (flags.yes === undefined) flags.yes = stored.access === "full"
@@ -112,6 +121,8 @@ async function main(argv = process.argv.slice(2)) {
   if (command === "serve") {
     if (!vibe.engine) throw new Error("vibe serve starts a standalone engine. Do not combine it with --attach.")
     const { server, token } = createServer(vibe.engine)
+    // Schedules run while vibe serve is up (the desktop app runs them too; a lock keeps one run).
+    try { vibe.engine.startScheduler?.() } catch {}
     server.on("error", (error) => { console.error(`Server error: ${error.message}`); process.exitCode = 1; closeEngine(vibe) })
     server.listen(flags.port ?? 4096, "127.0.0.1", () => {
       const url = `http://127.0.0.1:${server.address().port}`
@@ -131,6 +142,8 @@ async function main(argv = process.argv.slice(2)) {
   try {
     if (interactive) {
       const session = await selectSession(vibe, dir, flags, stored)
+      // Schedules run while the chat is open (a lock keeps the desktop app from running one twice).
+      if (vibe.engine) { try { vibe.engine.startScheduler?.() } catch {} }
       return await require("./chat").runChat({ vibe, dir: session.dir, session, flags, input, home, stored, connection })
     }
     if (command === "run" || command === "resume") {

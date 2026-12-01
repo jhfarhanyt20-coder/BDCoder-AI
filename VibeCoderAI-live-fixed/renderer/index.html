@@ -59,6 +59,11 @@
           <span class="lbl">Connectors</span>
         </button>
 
+        <button class="side-item" id="btn-schedules" type="button" title="Run tasks by themselves at set times">
+          <span class="ic">⏰</span>
+          <span class="lbl">Schedules</span>
+        </button>
+
         <!-- Marketplace now lives inside Connectors; the button stays for compatibility. -->
         <button class="side-item" id="btn-marketplace" title="Install MCP servers, plugins and skills" hidden>
           <span class="ic">🛍</span>
@@ -444,6 +449,7 @@
           <button class="nav-item" data-page="memory"><span class="ic">🧩</span> Memory</button>
           <button class="nav-item" data-page="subagents"><span class="ic">👥</span> Subagents</button>
           <button class="nav-item" data-page="connectors"><span class="ic">⧉</span> Connectors</button>
+          <button class="nav-item" data-page="schedules"><span class="ic">⏰</span> Schedules</button>
           <button class="nav-item" data-page="marketplace"><span class="ic">🛍</span> Marketplace</button>
           <button class="nav-item" data-page="plugins"><span class="ic">🧱</span> Plugins</button>
           <button class="nav-item" data-page="mcp"><span class="ic">⚡</span> MCP Servers</button>
@@ -1000,6 +1006,82 @@
               <div class="cn-actions"><button class="save-btn" type="button" id="cn-open-marketplace">Browse Marketplace</button></div>
             </div>
           </div>
+        </div>
+        <div class="s-page" data-page="schedules" hidden>
+          <h1 class="s-title">Schedules</h1>
+          <p class="cn-lead">Let the agent do a task by itself at a set time. Each run opens a new chat in the project you pick. A run missed while BDCoder was closed runs once when it opens again.</p>
+          <div class="cn-actions sc-top" id="sc-top">
+            <button class="save-btn primary" type="button" id="sc-new">+ New schedule</button>
+          </div>
+          <div class="cn-error" id="sc-error" hidden></div>
+          <form class="cn-card sc-form" id="sc-form" hidden novalidate>
+            <div class="cn-name" id="sc-form-title">New schedule</div>
+            <div class="sc-kinds" id="sc-kinds" role="radiogroup" aria-label="What runs">
+              <button type="button" class="hub-subtab sc-kind active" data-kind="task" role="radio" aria-checked="true">Task</button>
+              <button type="button" class="hub-subtab sc-kind" data-kind="facebook_post" role="radio" aria-checked="false">Facebook post</button>
+              <button type="button" class="hub-subtab sc-kind" data-kind="youtube_upload" role="radio" aria-checked="false">YouTube upload</button>
+            </div>
+            <label class="sc-field"><span class="sc-label">Name</span><input class="s-input" id="sc-name" maxlength="80" placeholder="Morning check" autocomplete="off" /></label>
+            <div class="sc-field">
+              <span class="sc-label">Project folder</span>
+              <div class="sc-inline"><select class="s-input" id="sc-dir"></select><button class="save-btn" type="button" id="sc-dir-pick">Browse…</button></div>
+            </div>
+            <div class="sc-row2">
+              <label class="sc-field"><span class="sc-label">Model</span><select class="s-input" id="sc-model"></select></label>
+              <label class="sc-field"><span class="sc-label">Access</span><select class="s-input" id="sc-access"><option value="ask">Ask before changes</option><option value="full">Full Access</option></select></label>
+            </div>
+            <div class="sc-field">
+              <span class="sc-label">When</span>
+              <div class="sc-inline">
+                <select class="s-input" id="sc-when">
+                  <option value="daily">Every day</option>
+                  <option value="weekly">Every week</option>
+                  <option value="interval">Every few hours</option>
+                  <option value="once">Once</option>
+                </select>
+                <input class="s-input" id="sc-time" type="time" value="09:00" aria-label="Time" />
+                <input class="s-input" id="sc-at" type="datetime-local" aria-label="Date and time" hidden />
+                <span class="sc-hours" id="sc-hours-wrap" hidden><input class="s-input" id="sc-hours" type="number" min="1" step="1" value="3" aria-label="Hours" /> hours</span>
+              </div>
+              <div class="sc-days" id="sc-days" hidden>
+                <button type="button" class="hub-subtab sc-day" data-day="1">Mon</button>
+                <button type="button" class="hub-subtab sc-day" data-day="2">Tue</button>
+                <button type="button" class="hub-subtab sc-day" data-day="3">Wed</button>
+                <button type="button" class="hub-subtab sc-day" data-day="4">Thu</button>
+                <button type="button" class="hub-subtab sc-day" data-day="5">Fri</button>
+                <button type="button" class="hub-subtab sc-day" data-day="6">Sat</button>
+                <button type="button" class="hub-subtab sc-day" data-day="0">Sun</button>
+              </div>
+            </div>
+            <div class="sc-kind-fields" data-for="task">
+              <label class="sc-field"><span class="sc-label">What should the agent do?</span><textarea class="s-input" id="sc-prompt" rows="4" placeholder="Check the build, fix what fails and tell me what changed."></textarea></label>
+            </div>
+            <div class="sc-kind-fields" data-for="facebook_post" hidden>
+              <div class="sc-row2">
+                <label class="sc-field"><span class="sc-label">Page id</span><input class="s-input" id="sc-fb-page" placeholder="123456789012345" autocomplete="off" /></label>
+                <label class="sc-field"><span class="sc-label">Page name</span><input class="s-input" id="sc-fb-page-name" placeholder="My Page" autocomplete="off" /></label>
+              </div>
+              <label class="sc-field"><span class="sc-label">Post text</span><textarea class="s-input" id="sc-fb-message" rows="4"></textarea></label>
+              <div class="sc-field">
+                <span class="sc-label">Images (optional, from the project)</span>
+                <div class="sc-inline"><span class="sc-files" id="sc-fb-images">No images</span><button class="save-btn" type="button" id="sc-fb-add">Add images</button><button class="save-btn" type="button" id="sc-fb-clear" hidden>Clear</button></div>
+              </div>
+              <div class="cn-code-label" id="sc-fb-note">When you save, you approve this exact post once. The run may then post it without asking. If you change the text, the Page or the images, you approve it again.</div>
+            </div>
+            <div class="sc-kind-fields" data-for="youtube_upload" hidden>
+              <div class="cn-head"><span class="cn-badge muted">Coming soon</span><span class="cn-sub">Connect YouTube first (coming soon).</span></div>
+              <label class="sc-field"><span class="sc-label">Title</span><input class="s-input" id="sc-yt-title" maxlength="100" autocomplete="off" /></label>
+              <label class="sc-field"><span class="sc-label">Description</span><textarea class="s-input" id="sc-yt-description" rows="3"></textarea></label>
+              <label class="sc-field"><span class="sc-label">Video file (in the project)</span><input class="s-input" id="sc-yt-video" placeholder="videos/clip.mp4" autocomplete="off" /></label>
+            </div>
+            <div class="cn-error" id="sc-form-error" hidden></div>
+            <div class="cn-actions">
+              <button class="save-btn primary" type="submit" id="sc-save">Save</button>
+              <button class="save-btn" type="button" id="sc-cancel">Cancel</button>
+            </div>
+          </form>
+          <div class="cn-grid sc-list" id="sc-list"></div>
+          <p class="cn-lead sc-empty" id="sc-empty" hidden>No schedules yet. Press + New schedule to add one.</p>
         </div>
         <div class="s-page" data-page="keyboard" hidden>
           <h1 class="s-title">Keyboard Shortcuts</h1>
@@ -1608,5 +1690,6 @@ Review my latest changes for bugs and unclear names. Focus on: $ARGUMENTS</pre>
     <script src="app/activity.js"></script>
     <script src="app/account.js"></script>
     <script src="app/startup.js"></script>
+    <script src="schedules.js"></script>
 </body>
 </html>

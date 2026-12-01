@@ -62,7 +62,7 @@
     general: "gear", "app-updates": "update", appearance: "palette", "model-settings": "chip",
     "browser-use": "globe", "computer-use": "monitor", keyboard: "keyboard", memory: "memory",
     subagents: "users", marketplace: "bag", plugins: "blocks", mcp: "plug", skills: "spark",
-    commands: "terminal", hooks: "hook", connectors: "plugs", usage: "chart", privacy: "lock",
+    commands: "terminal", hooks: "hook", connectors: "plugs", schedules: "clock", usage: "chart", privacy: "lock",
   }
 
   const TOOLS = {
@@ -114,6 +114,7 @@
     set(root.querySelector("#btn-new-task > .ic"), "newTask")
     set(root.querySelector("#btn-marketplace > .ic"), "bag")
     set(root.querySelector("#btn-connectors > .ic"), "plugs")
+    set(root.querySelector("#btn-schedules > .ic"), "clock")
     root.querySelectorAll(".cn-logo[data-vc-icon]").forEach((el) => set(el, el.dataset.vcIcon))
     const mini = { "btn-add-workspace": "plus", "btn-clear-workspaces": "trash", "chip-browser": "panelRight" }
     for (const [id, name] of Object.entries(mini)) set(root.getElementById ? root.getElementById(id) : null, name)

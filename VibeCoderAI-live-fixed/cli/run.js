@@ -4,6 +4,7 @@ const { createRenderer } = require("./ui")
 
 function closeEngine(vibe) {
   if (!vibe.engine) return
+  try { vibe.engine.stopScheduler?.() } catch {}
   for (const timer of vibe.engine.shellResumeTimers.values()) clearTimeout(timer)
   vibe.engine.shellResumeTimers.clear()
   for (const state of vibe.engine.mcp.clients.values()) {

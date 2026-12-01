@@ -985,3 +985,57 @@ html[data-theme] #btn-connect .avatar.vc-initials { background: #e8913a !importa
    open (it floated over the settings page). It comes back on the chat. */
 body:has(#settings:not([hidden])) .bg-job,
 body:has(#settings:not([hidden])) .bg-job-panel { display: none !important; }
+
+/* a chat whose agent is working: a small pulsing dot before its title */
+.session-list li.is-running .left::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; vertical-align: 1px;
+  border-radius: 50%; background: var(--accent, #d6825a); animation: vc-run-dot 1.2s ease-in-out infinite;
+}
+@keyframes vc-run-dot { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .session-list li.is-running .left::before { animation: none; } }
+
+/* ---------- Schedules: a page of its own in the hub (same cards as Connectors) ---------- */
+.settings-nav .nav-item[data-page="schedules"] { display: none !important; }
+.hub-tabs[hidden] { display: none; }
+.sc-top { margin: 0 0 14px; }
+#settings .sc-form [hidden], #settings .sc-list [hidden], #settings .sc-empty[hidden], #settings .sc-top[hidden] { display: none !important; }
+.sc-form { margin-bottom: 16px; }
+.sc-form:hover { border-color: var(--border); }
+.sc-kinds, .sc-days { display: flex; gap: 6px; flex-wrap: wrap; }
+.sc-days { margin-top: 8px; }
+.sc-kind.active, .sc-day.active { color: var(--text-strong); border-color: var(--border-strong); background: var(--panel-2); }
+.sc-kind:disabled { opacity: .55; cursor: default; }
+.sc-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sc-label { color: var(--muted); font-size: calc(12px * var(--fs-scale, 1)); font-weight: 500; }
+.sc-row2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.sc-inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sc-inline > .s-input { flex: 1 1 160px; width: auto; min-width: 0; }
+.sc-inline > #sc-time, .sc-inline > #sc-when { flex: 0 1 170px; }
+.sc-inline > .save-btn { flex: none; white-space: nowrap; }
+.sc-hours { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: calc(12.5px * var(--fs-scale, 1)); }
+.sc-hours > .s-input { width: 90px; }
+.sc-files { flex: 1 1 200px; min-width: 0; color: var(--muted); font-size: calc(12px * var(--fs-scale, 1)); overflow-wrap: anywhere; }
+.sc-form textarea.s-input { resize: vertical; min-height: 72px; font-family: inherit; }
+.sc-card.off { opacity: .72; }
+.sc-card .cn-head .toggle { flex: none; }
+.sc-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sc-meta-k { color: var(--muted); font-size: calc(11px * var(--fs-scale, 1)); }
+.sc-meta-v { color: var(--text); font-size: calc(12.5px * var(--fs-scale, 1)); margin-top: 2px; }
+.sc-status-ok { color: var(--ok); }
+.sc-status-failed { color: var(--danger); }
+.sc-status-skipped { color: var(--muted); }
+.sc-summary { color: var(--muted); font-size: calc(12px * var(--fs-scale, 1)); line-height: 1.5; overflow-wrap: anywhere; }
+.sc-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+.cn-badge.warn { color: var(--warn, #e0a33a); background: color-mix(in srgb, var(--warn, #e0a33a) 14%, transparent); }
+.cn-badge.bad { color: var(--danger); background: color-mix(in srgb, var(--danger) 13%, transparent); }
+.sc-history { display: flex; flex-direction: column; gap: 4px; padding-top: 10px; border-top: 1px solid var(--border); }
+.sc-run {
+  display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: left;
+  padding: 6px 8px; border: 1px solid transparent; border-radius: 8px; background: transparent;
+  color: var(--text); font: inherit; font-size: calc(12px * var(--fs-scale, 1)); cursor: pointer;
+}
+.sc-run:hover { background: var(--hover); border-color: var(--border); }
+.sc-run:disabled { cursor: default; background: transparent; border-color: transparent; }
+.sc-run-when { flex: none; color: var(--muted); }
+.sc-run-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-history-empty { color: var(--muted); font-size: calc(12px * var(--fs-scale, 1)); }
