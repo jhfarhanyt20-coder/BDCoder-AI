@@ -878,6 +878,10 @@ the CLI title reads BDCoder.
 
 ## 23. Release 0.3.32 — BDCoder CLI window, schedule notices
 
+Released and verified 2026-12-01: tag v0.3.32, CI green, assets BDCoderAI-0.3.32.exe,
+.exe.blockmap, latest.yml (version 0.3.32) and BDCoder-CLI-0.3.32.tgz. Installer built
+locally with build/installer.nsh before tagging.
+
 - **BDCoder CLI window** (`BDCoder AI.exe --cli`, Start menu and desktop
   shortcut "BDCoder CLI" from `build/installer.nsh`, `npm run cli:window` from
   source). Windows consoles cannot draw Bangla, so the CLI also runs in its own
