@@ -81,6 +81,8 @@ const BUILTIN = [
     description: "Reads and searches without editing files or running commands.",
     mode: "subagent",
     system: "You are an exploration agent. Search and read code or web sources, then report findings. Do not edit files and do not run commands.",
+    // Only these tools are offered to it: it never sees edit, write or shell tools.
+    tools: ["read", "list", "grep", "glob", "diagnostics", "webfetch", "todowrite", "skill", "playbook", "memory"],
     permissions: [
       { action: "edit", resource: "**", effect: "deny" },
       { action: "write", resource: "**", effect: "deny" },
@@ -102,6 +104,20 @@ const BUILTIN = [
     color: "#64748b",
   },
 ]
+
+/**
+ * tools: which tools the agent is offered (names; "mcp__*" style prefixes
+ * allowed). Empty = every tool the parent has. Accepts a JSON array or a
+ * comma/space separated list.
+ */
+function parseToolList(value) {
+  if (Array.isArray(value)) return value.map((x) => String(x).trim()).filter(Boolean).slice(0, 200)
+  const text = String(value == null ? "" : value).trim()
+  if (!text) return null
+  if (text.startsWith("[")) { try { const v = JSON.parse(text); if (Array.isArray(v)) return parseToolList(v) } catch {} }
+  const list = text.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean)
+  return list.length ? list.slice(0, 200) : null
+}
 
 function parsePermissions(value) {
   if (Array.isArray(value)) return value.filter((p) => p && typeof p === "object")
@@ -170,6 +186,7 @@ function parseAgent(file, scope, idFromPath) {
     system: String(fields.system || body || "").trim().slice(0, MAX_AGENT_BODY_CHARS),
     permissions,
     rules: permissions.map(normalizeRule),
+    tools: parseToolList(fields.tools),
     steps,
     hidden: /^(true|yes|1)$/i.test(String(fields.hidden || "").trim()),
     color: fields.color ? String(fields.color).trim() : "#64748b",

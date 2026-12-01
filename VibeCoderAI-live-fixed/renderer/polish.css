@@ -1039,3 +1039,23 @@ body:has(#settings:not([hidden])) .bg-job-panel { display: none !important; }
 .sc-run-when { flex: none; color: var(--muted); }
 .sc-run-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sc-history-empty { color: var(--muted); font-size: calc(12px * var(--fs-scale, 1)); }
+
+/* Schedules marks: count on the sidebar button, a pulsing dot while one runs, a clock on workspaces with a schedule */
+#btn-schedules { position: relative; }
+#btn-schedules .sc-count { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--hover, rgba(127,127,127,.18)); color: var(--muted); font-size: 11px; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+#btn-schedules .sc-count[hidden] { display: none; }
+#btn-schedules.sc-running .sc-count { background: var(--accent, #e07a4f); color: #fff; animation: vc-run-dot 1.4s ease-in-out infinite; }
+.sc-mark { margin-left: 6px; font-size: 11px; opacity: .75; cursor: default; }
+#workspace-name .sc-mark { font-size: 12px; }
+@media (prefers-reduced-motion: reduce) { #btn-schedules.sc-running .sc-count { animation: none; } }
+
+/* Tasks list: round markers. Open = empty ring, current = pulsing dot, done = green check. */
+.todo-item .tk-box { border-radius: 50%; width: 15px; height: 15px; }
+.todo-item:not(.done):not(.active) .tk-box::before { display: none; }
+.todo-item.active .tk-box::before { width: 7px; height: 7px; opacity: 1; animation: vc-run-dot 1.4s ease-in-out infinite; }
+.todo-item.active .tk-text { color: var(--text-strong, var(--text)); font-weight: 500; }
+.todo-item.done .tk-box { font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .todo-item.active .tk-box::before { animation: none; } }
+
+/* Only the newest plan row of a run stays in view (renderer/app/activity.js). */
+.act.plan-superseded { display: none; }

@@ -104,12 +104,28 @@ class Engine {
     }
   }
 
-  subagentTool() {
+  /** The helpers the model can start, with when to use each (built-in + the user's agents). */
+  _subagentMenu(dir) {
+    let list = []
+    try { list = this.listAgents(dir).filter((a) => a.mode === "subagent" || a.mode === "all") } catch {}
+    const rows = list.slice(0, 24).map((a) => {
+      const tools = Array.isArray(a.tools) && a.tools.length ? ` Tools: ${a.tools.join(", ")}.` : " Tools: all."
+      return `- ${a.id} (${a.name}): ${String(a.description || "").replace(/\s+/g, " ").slice(0, 200)}${tools}`
+    })
+    return rows.length ? "\n\nAgents you can start (agent: <id>):\n" + rows.join("\n") : ""
+  }
+  subagentTool(dir) {
     return {
       name: "subagent",
       description:
         "Run a focused subagent in its own visible child session. By default this waits and returns the final result inline; set background:true to keep the main agent moving while the user watches the child progress. " +
-        "Helpers that change files work in their OWN workspace (a git worktree or a private copy), so several can work in parallel without overwriting each other: split a big job into independent parts, start one background helper per part, and when they finish review each with crewChanges, apply with crewMerge (fix any marked conflicts) or drop with crewDiscard, then run the tests once on the combined result.",
+        "Use one when a job is self-contained and would otherwise fill this conversation with searching or reading; do small lookups yourself. " +
+        "Start several in ONE reply when their jobs are independent: they run at the same time. " +
+        "A helper starts with no memory of this conversation: write a complete brief (goal, what you already know or ruled out, files to look at, what to report). " +
+        "Use context: \"fork\" only when the brief would otherwise have to retell much of the conversation. " +
+        "Its final report comes back to you, not to the user: pass on what matters, and check its claims before you rely on them. " +
+        "Helpers that change files work in their OWN workspace (a git worktree or a private copy), so several can work in parallel without overwriting each other: split a big job into independent parts, start one background helper per part, and when they finish review each with crewChanges, apply with crewMerge (fix any marked conflicts) or drop with crewDiscard, then run the tests once on the combined result." +
+        this._subagentMenu(dir),
       parameters: {
         type: "object",
         properties: {
@@ -124,6 +140,8 @@ class Engine {
           maxSteps: { type: "integer", description: "Max steps, default 25" },
           background: { type: "boolean", description: "true = return immediately; false/default = wait and return the final result" },
           workspace: { type: "string", enum: ["auto", "isolated", "shared"], description: "auto (default): helpers that change files work in their own copy of the project (git worktree or copy) and you merge their work with crewMerge; read-only helpers share the folder. shared = edit the project folder directly." },
+          context: { type: "string", enum: ["fresh", "fork"], description: "fresh (default): the helper knows only your brief. fork: it also reads this conversation so far (words only, no tool output)." },
+          model: { type: "string", description: "Optional provider/model for this helper only (for example a faster model for simple searching). Leave out to use the current model." },
         },
         required: ["task"],
       },
@@ -137,6 +155,8 @@ class Engine {
           agent: a.agent,
           task: a.task,
           maxSteps: a.maxSteps,
+          model: typeof a.model === "string" ? a.model : "",
+          context: a.context === "fork" ? "fork" : "fresh",
           background: a.background === true,
           parentToolCallId: c.toolCallId,
           workspace: ["isolated", "shared"].includes(a.workspace) ? a.workspace : "auto",
@@ -199,7 +219,7 @@ class Engine {
     } catch {}
     const ex = [...this.mcp.toolObjects(), ...this.mcp.resourceToolObjects(), ...pl]
     if (this.subagentsEnabled) {
-      ex.push(this.subagentTool())
+      ex.push(this.subagentTool(directory))
       // Review / merge / discard what helpers did in their own workspaces.
       try { ex.push(...require("./tools/crew").ALL) } catch {}
     }
@@ -742,9 +762,11 @@ class Engine {
     return this.scheduleStore.list().map((s) => ({ ...schedules.view(s), running: !!(sch && sch.isRunning(s.id)) || otherLive(s.running) }))
   }
   scheduleGet(id) { return schedules.view(this.scheduleStore.get(id)) }
-  scheduleSave(input = {}, { approve = false } = {}) { return schedules.view(this.scheduleStore.save(input, { approve: approve === true })) }
+  scheduleSave(input = {}, { approve = false } = {}) { const v = schedules.view(this.scheduleStore.save(input, { approve: approve === true })); this._armSchedules(); return v }
+  /** A saved or switched-on schedule due within 30 s starts on time, not at the next check. */
+  _armSchedules() { try { if (this.scheduler && this.scheduler.active) this.scheduler.armExact() } catch {} }
   scheduleDelete(id) { return this.scheduleStore.remove(id) }
-  scheduleToggle(id, enabled) { return schedules.view(this.scheduleStore.setEnabled(id, enabled !== false)) }
+  scheduleToggle(id, enabled) { const v = schedules.view(this.scheduleStore.setEnabled(id, enabled !== false)); this._armSchedules(); return v }
   scheduleHistory(id) { return this.scheduleStore.history(id) }
   /** Run a schedule now. wait=true resolves when the run ended (CLI). */
   async scheduleRun(id, { wait = false } = {}) {

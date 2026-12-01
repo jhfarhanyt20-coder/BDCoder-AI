@@ -472,9 +472,14 @@ function scheduleSubagentContinuation(sessionID, event) {
   const subagentID = event.subagentId
   if (!sessionID || !subagentID || event.subagentBackground === false || subagentContinuations.has(subagentID)) return
   const job = (async () => {
-    const deadline = Date.now() + 5 * 60 * 1000
+    const deadline = Date.now() + 30 * 60 * 1000
+    // Several helpers started together: continue once, after the last one is
+    // done (one answer for all of them, not one repeat per helper).
+    const othersRunning = () => {
+      try { return engine.listSubagents(sessionID).some((m) => m.id !== subagentID && m.status === "running" && m.background !== false) } catch { return false }
+    }
     while (!backendClosing && Date.now() < deadline) {
-      if (engine.isBusy(sessionID)) { await waitMs(120); continue }
+      if (engine.isBusy(sessionID) || othersRunning()) { await waitMs(250); continue }
       const details = engine.subagentDetails(subagentID)
       if (!details) return
       try {
@@ -1514,7 +1519,8 @@ const handlers = {
     n.show()
     // Some Windows setups keep a banner on screen; take it away after a few
     // seconds in any case (the task bar badge and the chat still show it).
-    const hideTimer = setTimeout(() => { try { n.close() } catch {} }, 3000)
+    // keep: true (scheduled runs) leaves it to Windows, so it stays in the notification centre.
+    const hideTimer = a.keep === true ? null : setTimeout(() => { try { n.close() } catch {} }, 3000)
     n.on("click", () => clearTimeout(hideTimer))
     n.on("close", () => clearTimeout(hideTimer))
     return { notified: true }

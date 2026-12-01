@@ -50,6 +50,70 @@
       showError("")
     } catch (e) { showError(String((e && e.message) || e)) }
     render()
+    paintMarks()
+  }
+
+  /* ---------------- sidebar marks ---------------- */
+  // Without these nobody can tell a schedule is set: the Schedules button shows
+  // how many are on (and a pulsing dot while one runs), and every workspace
+  // with a schedule gets a small clock with its next run.
+  const dirKey = (d) => String(d || "").replace(/[\\/]+$/, "").toLowerCase()
+  function paintMarks() {
+    const on = list.filter((s) => s.enabled)
+    const running = list.some((s) => s.running)
+    const btn = $("btn-schedules")
+    if (btn) {
+      let count = btn.querySelector(".sc-count")
+      if (!count) { count = el("span", "sc-count"); btn.appendChild(count) }
+      count.textContent = on.length ? String(on.length) : ""
+      count.hidden = !on.length
+      btn.classList.toggle("sc-running", running)
+      const next = on.filter((s) => s.nextRunAt != null).sort((a, b) => a.nextRunAt - b.nextRunAt)[0]
+      btn.title = running ? "A schedule is running now"
+        : next ? `${on.length} schedule${on.length === 1 ? "" : "s"} on · next: ${next.name}, ${whenAt(next.nextRunAt)}`
+        : "Run tasks by themselves at set times"
+    }
+    const byDir = new Map()
+    for (const s of on) {
+      const k = dirKey(s.dir)
+      const prev = byDir.get(k)
+      if (!prev || (s.nextRunAt != null && (prev.nextRunAt == null || s.nextRunAt < prev.nextRunAt))) byDir.set(k, s)
+    }
+    const markRow = (host, dir) => {
+      if (!host) return
+      let m = host.querySelector(":scope > .sc-mark")
+      const s = byDir.get(dirKey(dir))
+      if (!s) { if (m) m.remove(); return }
+      if (!m) { m = el("span", "sc-mark", "⏰"); const acts = host.querySelector(":scope > .ws-acts"); host.insertBefore(m, acts || null) }
+      m.title = `Schedule: ${s.name}, next ${whenAt(s.nextRunAt)}`
+    }
+    marking = true
+    try {
+      for (const li of document.querySelectorAll("#workspace-list > li[data-dir]")) markRow(li, li.dataset.dir)
+      const head = $("workspace-name")
+      if (head && typeof projectDir !== "undefined") markRow(head, projectDir)
+    } finally { marking = false }
+  }
+  let marking = false
+  function watchMarks() {
+    // The workspace list is rebuilt often: put the clocks back each time.
+    const again = () => { if (!marking) paintMarks() }
+    for (const id of ["workspace-list", "workspace-name"]) {
+      const n = $(id)
+      if (n && typeof MutationObserver === "function") new MutationObserver(again).observe(n, { childList: true, characterData: true, subtree: id === "workspace-name" })
+    }
+  }
+
+  /* ---------------- notifications ---------------- */
+  // A scheduled run happens while nobody watches: say when it starts and when
+  // it ends, and keep the toast in the notification centre (not closed after 3 s).
+  function tell(title, body, sid, chime = true) {
+    try {
+      if (typeof notificationsEnabled === "function" && !notificationsEnabled()) return
+      const away = typeof appIsInBackground === "function" ? appIsInBackground() : true
+      if (away && window.vibe && typeof window.vibe.notify === "function") Promise.resolve(window.vibe.notify({ title, body: body || "", sessionID: sid || null, silent: true, keep: true })).catch(() => {})
+      if (chime && typeof playChime === "function") playChime()
+    } catch {}
   }
 
   function badge(text, tone) { const b = el("span", "cn-badge" + (tone ? " " + tone : ""), text); return b }
@@ -338,18 +402,18 @@
     const d = ev.data || ev
     const sid = d.sessionID || ev.sessionID || null
     if (type === "schedule.started") {
+      tell(`⏰ Schedule started: ${d.name || ""}`, d.late ? "It was missed while BDCoder was closed, so it runs now." : "Working in its own chat. You get a note when it is done.", sid, false)
       try { if (typeof projectDir !== "undefined" && projectDir && d.directory === projectDir && typeof refreshSessions === "function") refreshSessions() } catch {}
     } else if (type === "schedule.waiting") {
-      if (typeof notifyAgent === "function") notifyAgent(`Schedule "${d.name || ""}" needs your answer`, "Open its chat to answer and let it go on.", "permission", sid)
+      tell(`Schedule "${d.name || ""}" needs your answer`, "Open its chat to answer and let it go on.", sid)
     } else if (type === "schedule.finished") {
       const ok = d.status === "ok"
       const title = ok ? `Schedule done: ${d.name || ""}` : d.status === "skipped" ? `Schedule skipped: ${d.name || ""}` : `Schedule failed: ${d.name || ""}`
-      if (typeof notifyAgent === "function") notifyAgent(title, d.summary || "", ok ? "done" : "error", sid)
-      // notifyAgent speaks only while the app is in the background; in front, the chime alone.
-      try { if (typeof appIsInBackground === "function" && !appIsInBackground() && typeof notificationsEnabled === "function" && notificationsEnabled() && typeof playChime === "function") playChime() } catch {}
+      tell((ok ? "✅ " : "⚠ ") + title, d.summary || "", sid)
       try { if (typeof projectDir !== "undefined" && projectDir && typeof refreshSessions === "function") refreshSessions() } catch {}
     }
-    if (pageVisible() && $("sc-form").hidden) load()
+    if ($("sc-form").hidden) load()
+    else { list = list.map((s) => s.id === d.scheduleId ? { ...s, running: type === "schedule.started" } : s); paintMarks() }
   }
 
   function start() {
@@ -379,8 +443,12 @@
     // Images belong to one project: a new folder starts with none.
     $("sc-dir").addEventListener("change", () => { if (images.length) { images = []; renderImages() } })
     if (window.vibe && typeof window.vibe.onEvent === "function") window.vibe.onEvent(onEvent)
-    // Next-run times read "Today/Tomorrow": keep them fresh while the page is open.
-    setInterval(() => { if (pageVisible() && $("sc-form").hidden) load() }, 60000)
+    // Keep the list and the sidebar marks fresh: schedules can be added from the
+    // CLI or another window, and "Today/Tomorrow" changes at midnight.
+    watchMarks()
+    load()
+    setInterval(() => { if ($("sc-form").hidden) load() }, 20000)
+    window.addEventListener("focus", () => { if ($("sc-form").hidden) load() })
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start)

@@ -401,7 +401,7 @@ function modelSeesImages(profile) {
   try { return require("../llm/provider-meta").modelImageSupport(profile.model) !== false } catch { return true }
 }
 
-async function runLoop({ session, store, profile, apiKey, emit, signal, askPermission, agentName, agent = null, extraSystem, maxSteps = 100, extraTools = () => [], waitExtraTools = null, isOrphan = () => false, engine = null, compactionConfig = null, summaryProfile = null, summaryApiKey = "", summaryWarning = "", takePendingResults = null, takePendingProgress = null, takePendingPrompts = null }) {
+async function runLoop({ session, store, profile, apiKey, emit, signal, askPermission, agentName, agent = null, extraSystem, maxSteps = 100, extraTools = () => [], toolCatalog = null, waitExtraTools = null, isOrphan = () => false, engine = null, compactionConfig = null, summaryProfile = null, summaryApiKey = "", summaryWarning = "", takePendingResults = null, takePendingProgress = null, takePendingPrompts = null }) {
   // V-07: an agent definition can cap the run. An explicit maxSteps wins.
   if (agent && Number(agent.steps) > 0 && maxSteps === 100) maxSteps = Math.floor(Number(agent.steps))
   const agentSystem = agent && typeof agent.system === "string" ? agent.system.trim() : ""
@@ -409,7 +409,14 @@ async function runLoop({ session, store, profile, apiKey, emit, signal, askPermi
   let emptyRetries = 0 // consecutive empty model replies (retried before we call it an error)
   let overflowRetried = false
   // built-ins + MCP/plugin tools, refreshed each step (a server may connect mid-run)
-  const allTools = () => [...tools.ALL, ...extraTools()]
+  // One tool per name: a subagent's catalog repeats the built-ins, and some
+  // gateways reject a request with a duplicate tool name ("duplicate tool name 'read'").
+  const allTools = () => {
+    const seen = new Set()
+    // toolCatalog: the run's whole tool list (a subagent's own set); otherwise built-ins + extras.
+    const list = typeof toolCatalog === "function" ? toolCatalog() : [...tools.ALL, ...extraTools()]
+    return list.filter((t) => t && t.name && !seen.has(t.name) && seen.add(t.name))
+  }
   let activeTools = allTools()
   let toolSpecs = tools.specs(activeTools)
   // `activeTools` is frozen for one model step. Connector/extension changes are
@@ -443,7 +450,9 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
   const askAll = (perm, ctx) => checkPermissions(askPermission, perm, ctx)
 
   // Pulse: pure reads can run together. Side-effect tools stay serial below.
-  const READ_ONLY = new Set(["read", "list", "grep", "glob", "diagnostics"])
+  // Subagents work in their own child session, so several started in one step
+  // run side by side, like reads (each still asks for its own permission).
+  const READ_ONLY = new Set(["read", "list", "grep", "glob", "diagnostics", "subagent"])
   const isReadOnly = (call) => {
     const tool = resolve(call && call.name)
     return !!tool && READ_ONLY.has(tool.name)

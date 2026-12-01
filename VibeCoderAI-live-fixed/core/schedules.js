@@ -405,6 +405,19 @@ function createScheduler({ store, execute, now = Date.now, intervalMs = 30000, l
   const locks = lockDir || path.join(store.home, "schedules-running")
   let timer = null
   let firstTimer = null
+  let exactTimer = null
+  // The 30-second check can start a run up to 30 s late: when the next run is
+  // closer than one check, also wake exactly at its time.
+  function armExact() {
+    if (!timer) return
+    if (exactTimer) { clearTimeout(exactTimer); exactTimer = null }
+    let soonest = Infinity
+    try { for (const s of store.list()) if (s.enabled && s.nextRunAt != null && s.nextRunAt < soonest) soonest = s.nextRunAt } catch { return }
+    const wait = soonest - now()
+    if (!(wait < intervalMs)) return
+    exactTimer = setTimeout(() => { exactTimer = null; tick(); armExact() }, Math.max(0, wait) + 50)
+    if (exactTimer && typeof exactTimer.unref === "function") exactTimer.unref()
+  }
 
   const lockFile = (id) => path.join(locks, `${id}.lock`)
   function claim(id) {
@@ -523,22 +536,24 @@ function createScheduler({ store, execute, now = Date.now, intervalMs = 30000, l
 
   function startTimer({ firstDelayMs = 3000 } = {}) {
     if (timer) return
-    timer = setInterval(() => { tick() }, intervalMs)
+    timer = setInterval(() => { tick(); armExact() }, intervalMs)
     if (timer && typeof timer.unref === "function") timer.unref()
     // Catch up on runs missed while the app was closed (each one once).
-    firstTimer = setTimeout(() => { firstTimer = null; tick() }, firstDelayMs)
+    firstTimer = setTimeout(() => { firstTimer = null; tick(); armExact() }, firstDelayMs)
     if (firstTimer && typeof firstTimer.unref === "function") firstTimer.unref()
   }
   function stopTimer() {
     if (timer) clearInterval(timer)
     if (firstTimer) clearTimeout(firstTimer)
+    if (exactTimer) clearTimeout(exactTimer)
+    exactTimer = null
     timer = null
     firstTimer = null
   }
   const markWaiting = (id, info) => { try { store.update(id, (s) => { s.needsAnswer = { ...info, at: new Date(now()).toISOString() } }) } catch {} }
   const clearWaiting = (id) => { try { store.update(id, (s) => { delete s.needsAnswer }) } catch {} }
 
-  return { tick, runNow, start, startTimer, stopTimer, isRunning: (id) => running.has(id), running, markWaiting, clearWaiting, get active() { return !!timer } }
+  return { tick, runNow, start, startTimer, stopTimer, armExact, isRunning: (id) => running.has(id), running, markWaiting, clearWaiting, get active() { return !!timer } }
 }
 
 module.exports = {

@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 "use strict"
+// BDCoder CLI window: piped stdin/stdout act as a terminal of the window's size (cli/host.js).
+require("./host").setup()
 const path = require("node:path")
 const fs = require("node:fs")
 const { createVibe, connect } = require("../sdk")
@@ -89,6 +91,18 @@ async function selectSession(vibe, dir, flags, stored) {
   if (!flags.agent && agent !== "build") {
     try { await vibe.control.call("agents.show", { id: agent, directory: dir }) } catch { agent = "build" }
   }
+  // Reuse this folder's newest empty chat instead of adding another empty
+  // "New session" to the list (in the app's sidebar too) on every start.
+  try {
+    const rows = await vibe.session.list({ dir })
+    const empty = rows.find((s) => !s.parentId && s.kind !== "subagent" && Number(s.messages) === 0 && (!s.title || s.title === "New session"))
+    if (empty) {
+      let reused = await vibe.session.get(empty.id)
+      if (reused.profile !== profile) reused = await vibe.session.switchModel(reused.id, profile)
+      if (reused.agent && reused.agent !== agent) await vibe.control.call("agents.select", { sessionId: reused.id, id: agent })
+      return vibe.session.get(reused.id)
+    }
+  } catch {}
   return vibe.session.create({ dir, profile, agent })
 }
 

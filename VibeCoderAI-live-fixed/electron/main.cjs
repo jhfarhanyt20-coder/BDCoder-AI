@@ -7,6 +7,8 @@
 const path = require("path")
 const { pathToFileURL } = require("node:url")
 const { app, BrowserWindow, Menu, Tray, clipboard, shell, nativeImage, session, dialog } = require("electron")
+// BDCoder CLI window (BDCoder AI.exe --cli): its own window, data folder and process; never the desktop app.
+if (process.argv.includes("--cli")) { require("./cli-window.cjs").startCliWindow(process.argv); return }
 // Keep settings, sign-in and chats in the same folder after the BDCoder rename.
 if (typeof app.setPath === "function" && typeof app.getPath === "function") {
   // VIBE_USER_DATA (testing only): run a second copy from source with its own

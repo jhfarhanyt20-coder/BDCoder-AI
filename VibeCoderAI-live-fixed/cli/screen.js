@@ -5,7 +5,8 @@
  * Only presentation lives here; the SDK still owns every action and answer.
  */
 const path = require("node:path")
-const { safeText, screenStyle, currentTheme } = require("./theme")
+const { safeText, screenStyle, currentTheme, screenPalette } = require("./theme")
+const host = require("./host")
 const { cellWidth, wrapLines, segments } = require("./input")
 const { redactText } = require("../core/harness/guard")
 
@@ -64,6 +65,13 @@ const seconds = (ms) => (ms >= 10000 ? Math.round(ms / 1000) + "s" : (ms / 1000)
 // The terminal window's own title bar ("BDCoder · project"); controls removed.
 const windowTitle = (text) => "\x1b]0;" + String(text).replace(/[\x00-\x1f\x7f-\x9f]/g, "").slice(0, 120) + "\x07"
 
+// The classic Windows console font has no emoji or check marks: draw a plain
+// look-alike there instead of an empty box (Windows Terminal and the BDCoder
+// CLI window draw the real ones).
+const CONSOLE_FALLBACK = process.platform === "win32" && !process.env.WT_SESSION && !process.env.TERM_PROGRAM && !host.active()
+const PLAIN_GLYPH = { "⏰": "○", "✓": "√", "✔": "√", "✗": "x", "✘": "x", "⚠": "!", "⏳": "…", "✅": "√", "❌": "x", "⭐": "*" }
+const plainGlyph = (g) => (CONSOLE_FALLBACK && PLAIN_GLYPH[g.replace(/️/g, "")]) || g
+
 class Canvas {
   constructor(width, height) {
     this.width = width; this.height = height
@@ -77,7 +85,8 @@ class Canvas {
   put(x, y, text, style = {}) {
     if (y < 0 || y >= this.height) return
     let col = x
-    for (const glyph of segments(safeText(text).split("\n")[0])) {
+    for (const raw of segments(safeText(text).split("\n")[0])) {
+      const glyph = plainGlyph(raw)
       const width = cellWidth(glyph)
       if (!width) continue
       if (col + width > this.width) break
@@ -152,13 +161,15 @@ class TerminalScreen {
     this.opened = true
     // Alternate buffer and explicit background replace, not persist, PS blue.
     this.output.write("\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h" + screenStyle() + "\x1b[2J\x1b[H")
+    // BDCoder CLI window (cli/host.js): the window draws the frames and owns the frame buttons.
+    if (host.active()) this.windowControls = true
     // The real console window: dark title bar + BDCoder icon (Windows; undone on close).
-    if (this.output === process.stdout) { try { this.restoreChrome = require("./window-chrome").applyWindowChrome({ output: this.output, onReady: () => { this.windowControls = true; this.lastTitle = null; this.updateTitle(); this.previous = []; this.schedule() } }) } catch {} }
+    else if (this.output === process.stdout) { try { this.restoreChrome = require("./window-chrome").applyWindowChrome({ output: this.output, onReady: () => { this.windowControls = true; this.lastTitle = null; this.updateTitle(); this.previous = []; this.schedule() } }) } catch {} }
     this.updateTitle()
     this.render()
   }
   /** Title bar buttons: min / max / drag go to the window helper. */
-  windowAction(action) { return !!this.restoreChrome?.send?.(action) }
+  windowAction(action) { if (host.active()) { host.send({ t: "window", action }); return true } return !!this.restoreChrome?.send?.(action) }
   /** The window's title bar shows BDCoder and the project, not a file path. */
   updateTitle() {
     if (!this.opened || this.closed) return
@@ -166,6 +177,7 @@ class TerminalScreen {
     const title = `BDCoder${name ? " · " + name : ""}${this.busy ? " · working" : ""}`
     if (title === this.lastTitle) return
     this.lastTitle = title
+    if (host.active()) host.send({ t: "title", title })
     this.output.write(windowTitle(title))
   }
   /** While the agent works the status line ticks (time + pulsing dot). */
@@ -695,6 +707,7 @@ class TerminalScreen {
     const frame = this.frame()
     this.lastFrame = frame
     const theme = currentTheme()
+    if (host.active()) { host.send(host.frame(frame.canvas, frame.cursor, screenPalette())); return }
     const full = this.previous.length !== frame.canvas.height || this.previousWidth !== frame.canvas.width || this.previousTheme !== theme
     let output = "\x1b[?25l"
     if (full) output += screenStyle() + "\x1b[2J"

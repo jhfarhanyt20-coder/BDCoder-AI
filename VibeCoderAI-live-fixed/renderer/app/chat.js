@@ -451,7 +451,8 @@ function toolCardEl(name, input = {}, output = "") {
         ? `${input.pattern ?? ""}${input.path ? "  " + relPath(input.path) : ""}`.trim()
         : name === "webfetch" || name === "websearch"
           ? input.url ?? input.query ?? ""
-          : relPath(input.path ?? input.filePath ?? "") || name
+          // no folder given = the project folder (not the tool name "list" again)
+          : relPath(input.path ?? input.filePath ?? "") || input.pattern || (name === "list" || name === "glob" ? "project folder" : name)
 
   const row = document.createElement("div")
   row.className = "file-row" + (output ? "" : " no-expand")
@@ -501,7 +502,7 @@ function subagentMeta(state = {}, input = {}, toolCallId = "") {
     id: subagentId,
     sessionID: known?.childSessionId || md.subagentSessionId || "",
     name: known?.name || md.subagentName || input.name || input.agent || input.type || "Subagent",
-    type: known?.type || md.subagentType || input.agent || input.type || "general",
+    type: input.agent || known?.type || md.subagentType || input.type || "general",
     task: known?.task || md.subagentTask || input.task || "",
     status: known?.status || md.subagentStatus || (state.status === "error" ? "error" : "running"),
     result: known?.result || md.subagentResult || "",

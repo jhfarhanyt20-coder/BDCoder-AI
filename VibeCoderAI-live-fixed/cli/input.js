@@ -13,11 +13,16 @@ const { c, safeText } = require("./theme")
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" })
 const segments = (value) => [...graphemes.segment(value)].map((s) => s.segment)
+// In the BDCoder CLI window (cli/host.js) Bangla is drawn by a real Bangla
+// font, about two cells wide; consoles keep one cell.
+const HOSTED = require("./host").active()
+const BENGALI = /\p{Script=Bengali}/u
 function cellWidth(text) {
   let width = 0
   for (const ch of segments(safeText(text))) {
     const n = ch.codePointAt(0)
     if (/^\p{Mark}+$/u.test(ch)) continue
+    if (HOSTED && BENGALI.test(ch)) { width += 2; continue }
     width += /\p{Extended_Pictographic}/u.test(ch) || n >= 0x1100 && (
       n <= 0x115f || n >= 0x2e80 && n <= 0xa4cf || n >= 0xac00 && n <= 0xd7a3 ||
       n >= 0xf900 && n <= 0xfaff || n >= 0xfe10 && n <= 0xfe6f || n >= 0xff01 && n <= 0xff60 || n >= 0x20000

@@ -34,6 +34,10 @@ const DEFAULT_RULES = [
   // grant permission for commands, edits, secrets, or other tool actions.
   { tool: "skill", pattern: "*", action: "allow" },
   { tool: "playbook", pattern: "*", action: "allow" },
+  // Looking at a helper the agent already started (its status or its result)
+  // changes nothing: no prompt. Starting or stopping one still follows the mode.
+  { tool: "subagent", pattern: "status", action: "allow" },
+  { tool: "subagent", pattern: "result", action: "allow" },
   // Computer Use is offered only while the user keeps it on in Settings. Its
   // ordinary actions run without a prompt; risky ones (send, delete, install,
   // pay...) always ask through a critical, never-saved prompt.

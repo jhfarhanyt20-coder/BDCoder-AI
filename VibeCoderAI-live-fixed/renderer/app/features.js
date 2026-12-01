@@ -22,7 +22,7 @@ function subagentSignature(details) {
 
 function setSubagentHeader(details) {
   $("subagent-view-name").textContent = details.name || details.agent || details.type || "Subagent"
-  $("subagent-view-task").textContent = `${details.type || "general"}${details.task ? ` · ${details.task}` : ""}`
+  $("subagent-view-task").textContent = `${details.agent || details.type || "general"}${details.task ? ` · ${details.task}` : ""}`
   const status = details.status || "running"
   const badge = $("subagent-view-status")
   badge.textContent = status
@@ -55,7 +55,10 @@ function renderSubagentDetails(details) {
     state.subagentView.liveText = ""
   }
   const serialized = JSON.stringify(details.messages || [])
-  if (details.result && !serialized.includes(details.result)) {
+  // The result is usually the last message already: compare it the way it is
+  // stored (JSON-escaped), or a reply with line breaks shows twice.
+  const resultInMessages = details.result && (serialized.includes(details.result) || serialized.includes(JSON.stringify(String(details.result).trim()).slice(1, -1)))
+  if (details.result && !resultInMessages) {
     const result = addMsg("assistant", details.result)
     result.closest(".msg")?.querySelector(".who")?.replaceChildren(document.createTextNode(details.name || "Subagent"))
   }
@@ -139,7 +142,8 @@ function handleSubagentEvent(data) {
     childSessionId: data.subagentSessionId || current.childSessionId,
     parentToolCallId: data.parentToolCallId || current.parentToolCallId,
     name: data.subagentName || data.name || current.name || "Subagent",
-    type: data.agentType || current.type || "general",
+    // the agent the parent asked for (explore, …), not the old tool-profile name
+    type: data.agentId || data.agentType || current.type || "general",
     task: data.task || current.task || "",
   }
   if (eventType === "subagent.start" || eventType === "subagent.resume") next.status = "running"
@@ -271,13 +275,13 @@ function renderAgentList() {
     name.textContent = a.name || a.id
     const desc = document.createElement("div")
     desc.className = "s-desc"
-    desc.textContent = `${a.type} · ${a.status}${a.task ? " — " + a.task.slice(0, 60) : ""}`
+    desc.textContent = `${a.agent || a.type} · ${a.status}${a.task ? " — " + a.task.slice(0, 60) : ""}`
     main.append(name, desc)
     const right = document.createElement("div")
     right.className = "s-row-actions"
     const tag = document.createElement("span")
     tag.className = "cfg-tag"
-    tag.textContent = a.type || "subagent"
+    tag.textContent = a.agent || a.type || "subagent"
     right.append(tag)
     row.append(main, right)
     row.classList.add("subagent-settings-row")
@@ -897,6 +901,17 @@ function renderTodos() {
   const head = $("todo-toggle")
   if (head) head.setAttribute("aria-expanded", todoState.open ? "true" : "false")
   if ($("todo-count")) $("todo-count").textContent = `${done}/${total}`
+  // Everything finished: fold the list back to its one-line strip after a
+  // moment, so it no longer covers the answer (the arrow opens it again).
+  if (open === 0 && todoState.lastOpenCount > 0 && todoState.open) {
+    clearTimeout(todoState.foldTimer)
+    todoState.foldTimer = setTimeout(() => {
+      const still = (todoState.items || []).every((t) => t.status === "completed" || t.status === "cancelled")
+      if (still && todoState.open) { todoState.open = false; renderTodos() }
+    }, 2500)
+  }
+  if (open > 0) clearTimeout(todoState.foldTimer)
+  todoState.lastOpenCount = open
   const left = $("todo-left")
   if (left) {
     left.textContent = open ? `${open} left` : "all done"
@@ -918,7 +933,9 @@ function renderTodos() {
       (t.status === "in_progress" ? " active" : "")
     const box = document.createElement("span")
     box.className = "tk-box"
-    box.textContent = "✓"
+    // Only a finished step shows the check; open steps are an empty ring, the
+    // current one a pulsing dot (a check plus a dot together read as noise).
+    box.textContent = t.status === "completed" ? "✓" : ""
     box.title = "Mark as done / not done"
     const text = document.createElement("span")
     text.className = "tk-text"

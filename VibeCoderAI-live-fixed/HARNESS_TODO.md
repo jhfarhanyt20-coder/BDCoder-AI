@@ -875,3 +875,50 @@ the CLI title reads BDCoder.
   match/mismatch and scope, YouTube refused, IPC/UI source checks).
 - Needs a visual check in the app: the Schedules page layout, form inputs, the
   approval dialog, notification on finish.
+
+## 23. Release 0.3.32 — BDCoder CLI window, schedule notices
+
+- **BDCoder CLI window** (`BDCoder AI.exe --cli`, Start menu and desktop
+  shortcut "BDCoder CLI" from `build/installer.nsh`, `npm run cli:window` from
+  source). Windows consoles cannot draw Bangla, so the CLI also runs in its own
+  frameless window: `electron/cli-window.cjs` starts `cli/vibe.js chat` as a
+  child (`ELECTRON_RUN_AS_NODE=1`, `VIBE_HOST=window`, own userData
+  `vibe-core-cli`, no app lock). `cli/host.js` makes the pipes act as a terminal
+  of the window's size and sends each screen frame (styled runs) over IPC;
+  `renderer/cli-window.js` draws runs with Nirmala UI so Bangla is shaped, draws
+  block/line glyphs as shapes, lets text after Bangla flow into spare room, and
+  sends keys/IME/paste/mouse back as terminal input. The CLI's own title bar
+  buttons min/max/close/drag the window. Bangla takes two cells in the window
+  only (consoles keep one).
+- Classic console: ⏰ ✓ ✗ ⚠ and similar draw as plain look-alikes instead of boxes.
+- Schedules: a "started" notification as well as "done"; schedule toasts stay in
+  the notification centre; Schedules button shows how many are on (pulses while
+  one runs) and workspaces with a schedule get a ⏰ with the next run; the list
+  refreshes every 20 s and on focus; runs start on time (exact timer for the
+  next run within 30 s).
+- Tests: `test/cli-window-test.cjs` (real CLI child in window mode: frames,
+  Bangla typing and width, resize), schedules-test additions.
+- Tasks (todo) list: round markers (open ring, pulsing current dot, green check;
+  the check no longer shows on open steps), the list folds to its strip 2.5 s
+  after every step is done, and the chat keeps only the newest "Plan" row of a run.
+- CLI: `vibe chat` reuses the folder's newest empty chat instead of adding a new
+  empty "New session" on every start.
+- Subagents: the request carries each tool name once (`core/agent/loop.js`
+  dedupes; a subagent's catalog repeated the built-ins and the opencode gateway
+  answered HTTP 400 "duplicate tool name 'read'"). Rows, the subagent view and
+  the list show the agent asked for (explore) instead of the old profile name
+  (general); the subagent view no longer shows its result twice.
+- Tests: `test/subagent-tools-test.cjs`.
+- Subagent system: each agent gets its own tool list (`tools` in agent files,
+  "mcp__*" prefixes; explore = read-only tools; an action denied everywhere is
+  not offered; general = every parent tool incl. MCP/connectors/media) through
+  the loop's new `toolCatalog`; the subagent tool lists the available agents and
+  when to use them; several subagent calls in one reply run side by side;
+  `context: "fork"` passes the conversation so far (words only); `model` picks a
+  model for one helper; looking at a helper (status/result) never asks; several
+  background helpers continue the parent once, after the last one is done, and a
+  result the agent already read is not attached again (no repeated answer).
+- Chat rows: internal tool names read as words (Subagent status, Shell output,
+  Browser tabs open…), reads say "first 5 lines" / "lines 40–80" instead of
+  offset=/limit=, a List/Find card without a folder says "project folder".
+- Tests: `test/subagent-system-test.cjs`.

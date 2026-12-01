@@ -1286,6 +1286,12 @@ const subagentResult = {
     if (!r) return `No subagent found with id: ${a.subagentId}. Use the id returned by the subagent tool.`
     if (r.status === "running") return `Subagent "${r.id}" is still running. Do not poll; its completion event and clickable row will deliver the result automatically.`
     if (r.status === "error") return `Subagent "${r.id}" failed: ${r.error || "unknown error"}`
+    // The agent has read it now: it is not attached again later (that started a
+    // second run that repeated the same answer).
+    try {
+      const child = r.childSessionId && typeof engine.getSession === "function" ? engine.getSession(r.childSessionId) : null
+      if (child && !child.subagentResultDeliveredAt) { child.subagentResultDeliveredAt = Date.now(); engine.store.save(child) }
+    } catch {}
     return r.result || "(no text produced)"
   },
 }

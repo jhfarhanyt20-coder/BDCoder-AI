@@ -92,6 +92,65 @@ function selectTools(type, list) {
   return all.filter((t) => allowed.has(t.name))
 }
 
+// Tools behind each permission action: an agent that denies the whole action
+// (and allows none of it back) is not offered those tools at all.
+const ACTION_TOOLS = { bash: ["bash", "shellInput"], edit: ["edit", "multiedit", "apply_patch"], write: ["write"] }
+
+/** Does a tool name match an entry of an agent's tools list ("mcp__*" = prefix). */
+function toolMatches(name, pattern) {
+  const p = String(pattern || "")
+  return p.endsWith("*") ? name.startsWith(p.slice(0, -1)) : name === p
+}
+
+/**
+ * The tool list of one helper:
+ *   - an agent definition with `tools` gets exactly those;
+ *   - otherwise a legacy type (web, read, write, bash, mcp, plugin) keeps its set;
+ *   - otherwise (general, or a definition without `tools`) every tool the
+ *     parent has, including MCP, connector and media tools;
+ *   - tools of an action the agent denies everywhere are left out.
+ */
+function agentCatalog(agent, all) {
+  const def = agent.definition || null
+  let list
+  if (def && Array.isArray(def.tools) && def.tools.length) list = all.filter((t) => def.tools.some((p) => toolMatches(t.name, p)))
+  else if (agent.type && agent.type !== "general" && PROFILES[agent.type]) list = selectTools(agent.type, all)
+  else list = all
+  const rules = Array.isArray(def && def.permissions) ? def.permissions : []
+  const denied = new Set()
+  for (const [action, names] of Object.entries(ACTION_TOOLS)) {
+    const own = rules.filter((r) => r && r.action === action)
+    const blocked = own.some((r) => r.effect === "deny" && (r.resource === "**" || r.resource === "*"))
+    const anyAllowed = own.some((r) => r.effect === "allow" || r.effect === "ask")
+    if (blocked && !anyAllowed) for (const n of names) denied.add(n)
+  }
+  return list.filter((t) => !denied.has(t.name))
+}
+
+/**
+ * The main conversation so far, words only (no tool calls or output), newest
+ * kept when it is long: what a "fork" helper reads before its task.
+ */
+function conversationDigest(messages, max = 8000) {
+  const lines = []
+  for (const m of Array.isArray(messages) ? messages : []) {
+    if (!m || (m.role !== "user" && m.role !== "assistant")) continue
+    const text = (Array.isArray(m.parts) ? m.parts : [])
+      .filter((p) => p && p.type === "text" && typeof p.text === "string" && !p.synthetic && !p.subagentTask)
+      .map((p) => p.text.trim()).filter(Boolean).join("\n")
+    if (!text) continue
+    lines.push(`${m.role === "user" ? "User" : "Assistant"}: ${text.length > 1500 ? text.slice(0, 1500) + " …" : text}`)
+  }
+  if (!lines.length) return ""
+  let out = ""
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const next = lines[i] + "\n\n" + out
+    if (next.length > max) break
+    out = next
+  }
+  return "Context: the main conversation so far, for reference (your task follows after it).\n\n" + out.trim()
+}
+
 class SubAgentManager {
   constructor(engine, { maxParallel = 4 } = {}) {
     this.engine = engine
@@ -179,7 +238,7 @@ class SubAgentManager {
   }
 
   /** Create a subagent inside a session. Returns its public descriptor. */
-  create({ sessionId, name, type = "general", agent: requestedAgent, task, maxSteps, profile, background = true, parentToolCallId = "", workspace = "auto" } = {}) {
+  create({ sessionId, name, type = "general", agent: requestedAgent, task, maxSteps, profile, model, context = "fresh", background = true, parentToolCallId = "", workspace = "auto" } = {}) {
     const parent = this.engine.store.get(sessionId)
     if (!parent) throw new Error("Session not found: " + sessionId)
     if (parent.kind === "subagent") throw new Error("Subagents cannot spawn nested subagents.")
@@ -188,7 +247,14 @@ class SubAgentManager {
     const definition = typeof this.engine.getAgent === "function" ? this.engine.getAgent(agentId, parent.dir) : null
     const legacyType = PROFILES[type] ? type : PROFILES[agentId] ? agentId : "general"
     if (!definition && !PROFILES[legacyType]) throw new Error("Unknown subagent type/agent: " + agentId)
-    const subProfile = profile || definition?.model || parent.profile
+    // model: the parent may pick a model for this one helper ("provider/model").
+    const wantedModel = typeof model === "string" && model.trim() ? model.trim() : ""
+    if (wantedModel && typeof this.engine._profileTarget === "function" && !/^group[:/]|^fallback$/.test(wantedModel)) {
+      let known = null
+      try { known = this.engine._profileTarget(wantedModel) } catch {}
+      if (!known) throw new Error(`Unknown model "${wantedModel}". Use a provider/model the user has set up, or leave model out to use the current one.`)
+    }
+    const subProfile = profile || wantedModel || definition?.model || parent.profile
 
     const id = newId("subagent")
     const ctl = new AbortController()
@@ -228,7 +294,13 @@ class SubAgentManager {
     if (wsNote) child.crewWorkspaceNote = wsNote
     // The task is a real child-session message: the detail view can show it and
     // the model receives the same durable prompt after resume/restart.
-    child.messages.push({ role: "user", parts: [{ type: "text", text: String(task || ""), subagentTask: true }] })
+    // context "fork": the helper also gets the main conversation so far (the
+    // words only, no tool output), so the parent need not repeat everything.
+    const forkText = context === "fork" ? conversationDigest(parent.messages) : ""
+    child.subagentContext = forkText ? "fork" : "fresh"
+    const taskParts = [{ type: "text", text: String(task || ""), subagentTask: true }]
+    if (forkText) taskParts.unshift({ type: "text", text: forkText, subagentContext: true })
+    child.messages.push({ role: "user", parts: taskParts })
     this.engine.store.save(child)
 
     const record = {
@@ -421,7 +493,7 @@ class SubAgentManager {
     agent.progress.push(clean)
     if (agent.progress.length > 500) agent.progress.splice(0, agent.progress.length - 500)
     try {
-      this.engine._emit(agent.sessionId, { ...ev, subagentId: agent.id, subagentSessionId: agent.childSessionId, subagentName: agent.name, agentType: agent.type, subagentBackground: agent.background, parentToolCallId: agent.parentToolCallId })
+      this.engine._emit(agent.sessionId, { ...ev, subagentId: agent.id, subagentSessionId: agent.childSessionId, subagentName: agent.name, agentType: agent.type, agentId: agent.agentId, subagentBackground: agent.background, parentToolCallId: agent.parentToolCallId })
     } catch {}
   }
 
@@ -472,7 +544,8 @@ class SubAgentManager {
         for (const t of [...builtin, ...ext]) if (t && t.name) seen.set(t.name, t)
         // Hard depth=1: no child catalog ever contains the spawn tool. Children
         // also never own the user's attention: questions belong to the parent.
-        return selectTools(agent.type, [...seen.values()]).filter((tool) => tool.name !== "subagent" && tool.name !== "question")
+        // Crew review/merge tools belong to the parent that started the helpers.
+        return agentCatalog(agent, [...seen.values()]).filter((tool) => tool.name !== "subagent" && tool.name !== "question" && !/^crew/.test(tool.name))
       }
       const system = buildSystem({
         agentName: agent.name,
@@ -516,7 +589,9 @@ class SubAgentManager {
         agentName: agent.name,
         extraSystem: system,
         maxSteps: agent.maxSteps,
-        extraTools,
+        // The helper's own, complete tool list (not built-ins + extras), so a
+        // read-only agent never even sees edit, write or shell tools.
+        toolCatalog: extraTools,
         waitExtraTools: null,
         isOrphan: () => agent.ctl.signal.aborted,
         engine: this.engine,
@@ -581,4 +656,4 @@ function lastAssistantText(session) {
   return ""
 }
 
-module.exports = { SubAgentManager, PROFILES, selectTools }
+module.exports = { SubAgentManager, PROFILES, selectTools, agentCatalog, conversationDigest }

@@ -176,12 +176,26 @@ const TOOL_ROW_LABEL = {
   bash: "Shell", shell: "Shell", terminal: "Shell", exec: "Shell", command: "Shell",
   webfetch: "Fetch", websearch: "Web search", question: "Ask",
   task: "Subagent", subagent: "Subagent", skill: "Skill", todowrite: "Plan",
+  // Internal names (camelCase, dots, underscores) read as plain words.
+  subagentStatus: "Subagent status", subagentResult: "Subagent result", subagentStop: "Stop subagent",
+  shellList: "Shells", shellOutput: "Shell output", shellInput: "Shell input",
+  crewChanges: "Review changes", crewMerge: "Merge changes", crewDiscard: "Discard changes",
+  apply_patch: "Patch", multiedit: "Edit", diagnostics: "Diagnostics", playbook: "Playbook", memory: "Memory",
+  video_generate: "Video", audio_speech: "Speech", audio_transcribe: "Transcribe",
+}
+
+/** "browser.tabs.open" / "facebook_create_post" / "shellOutput" -> "Browser tabs open" / "Facebook create post" / "Shell output". */
+function plainToolName(name) {
+  const words = String(name || "").replace(/^mcp__([^_]+)__/, "$1 ").replace(/([a-z0-9])([A-Z])/g, "$1 $2").split(/[\s._-]+/).filter(Boolean)
+  if (!words.length) return "Tool"
+  const text = words.join(" ").toLowerCase()
+  return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
 /** The name to show for a tool row ("Read", "Search", "Shell", ...). */
 function toolRowLabel(name) {
   if (!name) return "Tool"
-  return TOOL_ROW_LABEL[name] || TOOL_META[name]?.label || name
+  return TOOL_ROW_LABEL[name] || TOOL_META[name]?.label || plainToolName(name)
 }
 
 /** The agent's own plan (todowrite) — the next thing it says it will do. */
@@ -285,6 +299,14 @@ function relPath(p) {
   return s.split("\\").join("/")
 }
 
+/** Which lines a read covers, in words: "first 5 lines", "lines 40–80", "from line 40". */
+function readRange(input = {}) {
+  const off = Number(input.offset), lim = Number(input.limit)
+  const from = Number.isFinite(off) && off > 0 ? Math.floor(off) : 0
+  if (Number.isFinite(lim) && lim > 0) return from > 1 ? `lines ${from}–${from + Math.floor(lim) - 1}` : `first ${Math.floor(lim)} line${lim === 1 ? "" : "s"}`
+  return from > 1 ? `from line ${from}` : ""
+}
+
 function toolSubtitle(name, input = {}) {
   if (/^facebook_/.test(String(name))) {
     return [input.page && `page ${input.page}`, input.ad_account, input.id, input.name, input.status, input.message && String(input.message).slice(0, 60), input.method && input.path ? `${input.method} ${input.path}` : ""].filter(Boolean).join(" · ").slice(0, 160)
@@ -294,10 +316,10 @@ function toolSubtitle(name, input = {}) {
   }
   switch (name) {
     case "read":
-      return [relPath(input.filePath ?? input.path ?? ""), input.offset != null ? `offset=${input.offset}` : "", input.limit != null ? `limit=${input.limit}` : ""].filter(Boolean).join(" ")
+      return [relPath(input.filePath ?? input.path ?? ""), readRange(input)].filter(Boolean).join(" · ")
     case "list":
     case "glob":
-      return relPath(input.path ?? "") || input.pattern || ""
+      return relPath(input.path ?? "") || input.pattern || "project folder"
     case "grep":
       return `${input.pattern ?? ""} ${relPath(input.path ?? "")}`.trim()
     case "shell":
@@ -383,6 +405,13 @@ function toolAct(key, name, input = {}) {
   if (!el.dataset.timelineItem) {
     el.classList.toggle("open", !timelinePreferences[category].collapse)
     appendTimeline(el, category)
+  }
+  // Each plan update used to add one more "Plan 1/3 … 2/3 … 3/3" row: keep only
+  // the newest plan row of a run in view (the Tasks list shows the steps).
+  if (name === "todowrite" && !el.dataset.planRow) {
+    el.dataset.planRow = "1"
+    const box = el.parentElement
+    if (box) for (const old of box.querySelectorAll(':scope > .act[data-plan-row="1"]')) if (old !== el) old.classList.add("plan-superseded")
   }
   return el
 }
