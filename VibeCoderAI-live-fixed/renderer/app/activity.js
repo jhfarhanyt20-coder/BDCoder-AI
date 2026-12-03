@@ -498,7 +498,19 @@ async function refreshPermissionRequests() {
       (Array.isArray(p.resources) ? p.resources.join(", ") : p.resource) || ""
     // One-shot actions (e.g. browser JS, or an origin that is not known yet)
     // must not offer a blanket "Always allow".
-    if (p.neverPersist) {
+    const site = String(p.action || "").startsWith("browser") && !p.neverPersist && !p.critical
+      ? /^(navigate|click|fill|press|scroll) (\S+)$/.exec(String((Array.isArray(p.resources) ? p.resources[0] : p.resource) || ""))
+      : null
+    if (site) {
+      // one approval per site for the whole chat
+      const once = el.querySelector('[data-d="once"]')
+      if (once) once.textContent = "Allow this site"
+      el.querySelector('[data-d="always"]')?.remove()
+      const note = document.createElement("div")
+      note.className = "perm-remember"
+      note.textContent = `BDCoder can open pages, click and type on ${site[2]} for the rest of this chat. Payments, deleting and passwords still ask.`
+      el.querySelector(".perm-actions")?.after(note)
+    } else if (p.neverPersist) {
       const always = el.querySelector('[data-d="always"]')
       if (always) always.remove()
     } else if (Array.isArray(p.remembers) && p.remembers.some((r) => String(r).endsWith(" …"))) {
@@ -540,7 +552,10 @@ async function refreshPermissionRequests() {
     })
     $("messages").appendChild(el)
     permEls.set(p.id, el)
-    scrollChat()
+    // the agent is waiting for this answer: always bring the card into view
+    // (it used to stay hidden below the fold and the run looked stuck)
+    scrollChat(true)
+    requestAnimationFrame(() => { try { el.scrollIntoView({ block: "nearest" }) } catch {} })
 
     // Full Access mode -> auto approve everything, except risky Computer Use
     // actions (send, delete, install, pay...), which always need a click.
@@ -650,6 +665,8 @@ function questionCardEl(form) {
           if (val.input) val.input.value = ""
           val.custom = null
           updateFoot()
+          // a quick card (e.g. "New session?") is answered by the click itself
+          if (f.quick === true && typeof el.vcQuickSubmit === "function") el.vcQuickSubmit()
         }
         wrap.appendChild(b)
       }
@@ -749,6 +766,10 @@ function questionCardEl(form) {
     hint.textContent = ""
   }
 
+  if (fields.length === 1 && fields[0].quick === true) {
+    el.classList.add("q-quick")
+    el.vcQuickSubmit = () => submit.onclick()
+  }
   submit.onclick = async () => {
     const answer = readAnswer()
     if (!Object.keys(answer).length) {

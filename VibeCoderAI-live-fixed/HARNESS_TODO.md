@@ -926,3 +926,37 @@ locally with build/installer.nsh before tagging.
   Browser tabs open…), reads say "first 5 lines" / "lines 40–80" instead of
   offset=/limit=, a List/Find card without a folder says "project folder".
 - Tests: `test/subagent-system-test.cjs`.
+
+## 24. Release 0.3.33 — full browser hands, folder sidebar, new-session offer
+
+- **Agent browser like a person**: `browser.click_at` (x/y from the latest
+  screenshot or a snapshot's (x,y)), `browser.type` (keyboard insert at the
+  focus: code cells, editors, rich text), `browser.press` takes combos
+  (Ctrl+Enter, Shift+Enter). `browser.snapshot` walks open shadow roots and
+  same-origin iframes and keeps refs by element (`window.__vibeRefMap`), and
+  reports the page title/URL. `browser.tabs.open` reuses a tab already showing
+  the page (`newTab` for a second copy). `browser.evaluate` is described as the
+  last resort. Live check (DeepSeek): Colab new notebook → Runtime → T4 GPU →
+  `!nvidia-smi` and torch cells ran, "True Tesla T4".
+- **One approval per site**: allowing one browser action on a host lets the
+  agent navigate/click/fill/press/scroll there for the rest of the chat (card:
+  "Allow this site"). Risky clicks, scripts and passwords still ask. Reading the
+  agent's own browser (wait, snapshot, screenshot, tab list) never asks.
+- **Sign-in safety**: the agent never fills sign-in fields (email/username on a
+  sign-in page) nor types in sign-in windows with Computer Use; `computer_launch`
+  refuses web URLs unless the user asked for their desktop browser
+  (`desktopBrowser`). Logins made in the in-app browser stay saved.
+- **Sidebar**: chats sit under their folder (collapsible groups, other folders
+  show their newest chats), Pinned block on top, Ctrl/Shift+click to pick
+  several chats and delete them from the right-click menu (one confirm).
+  Fixed: rebuilding the folder list no longer loses the chat list.
+- **New-session offer** (`new_session` tool, app and CLI): one-click card "New
+  session / Do it here"; a picked new session runs the brief in a new chat of the
+  same folder and leaves a note (with Open) in the first chat when done.
+- Composer: drag-and-drop files/images and paste screenshots (`dropAttachments`,
+  paths read in the preload). Chat no longer lifts into the spare space while a
+  run works; a permission card always scrolls into view.
+- Settings: Browser Use page shows the built-in browser (Playwright card hidden,
+  dead third-party card removed, honest web-search line); App Updates is the last
+  tab.
+- Tests: `side-session-test`, `signin-guard-test`, `browser-site-approval-test`.

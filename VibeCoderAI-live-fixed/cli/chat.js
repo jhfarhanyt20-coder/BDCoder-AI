@@ -231,6 +231,8 @@ async function runChat({ vibe, dir, profile, flags = {}, agent, session: initial
   const off = vibe.event.subscribe((event) => {
     if (!owned.has(event.sessionId)) return
     const pending = enqueue(event)
+    // a chat moved into its own session shows up in the list right away
+    if (event.type === "side.created" || event.type === "side.finished") Promise.resolve().then(() => refresh()).catch(() => {})
     if (event.type === "subagent.end" && event.status === "done") {
       // Delivery is event-driven, not a status poll or a synthetic user prompt.
       autoCrew = autoCrew.then(async () => {

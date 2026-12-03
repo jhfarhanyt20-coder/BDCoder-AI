@@ -438,7 +438,6 @@
         <div class="nav-scroll">
           <div class="nav-group">Basics</div>
           <button class="nav-item active" data-page="general"><span class="ic">⚙</span> General</button>
-          <button class="nav-item" data-page="app-updates"><span class="ic">⬆</span> App Updates</button>
           <button class="nav-item" data-page="appearance"><span class="ic">🌗</span> Appearance</button>
           <button class="nav-item" data-page="model-settings"><span class="ic">🧠</span> Model settings</button>
           <button class="nav-item" data-page="browser-use"><span class="ic">🌐</span> Browser Use</button>
@@ -460,6 +459,9 @@
           <div class="nav-group">Data and statistics</div>
           <button class="nav-item" data-page="usage"><span class="ic">📈</span> Usage</button>
           <button class="nav-item" data-page="privacy"><span class="ic">🔒</span> Privacy</button>
+
+          <div class="nav-group">About</div>
+          <button class="nav-item" data-page="app-updates"><span class="ic">⬆</span> App Updates</button>
         </div>
 
         <div class="nav-bottom">
@@ -905,7 +907,17 @@
         <div class="s-page" data-page="browser-use" hidden>          <div class="s-head-row">
             <div>
               <h1 class="s-title">Browser Use</h1>
-              <p class="s-sub">What the agent can do in a browser. The built-in web tools work right away; browser control is one click away.</p>
+              <p class="s-sub">What the agent can do on the web. Everything here is built in and works right away, nothing to install.</p>
+            </div>
+          </div>
+
+          <div class="s-card">
+            <div class="s-row">
+              <div class="s-col">
+                <div class="s-name">Built-in browser</div>
+                <div class="s-desc">The browser in the side panel. The agent opens pages and tabs, clicks, fills forms, scrolls, reads the page and takes screenshots. You see every step and can take over at any time.</div>
+              </div>
+              <span class="cfg-tag">always on</span>
             </div>
           </div>
 
@@ -920,13 +932,14 @@
             <div class="s-row">
               <div class="s-col">
                 <div class="s-name">Search the web</div>
-                <div class="s-desc">Built-in. The agent searches the internet and reads the results.</div>
+                <div class="s-desc">There is no separate search tool: the agent opens a search page in the built-in browser (or fetches it) and reads the results.</div>
               </div>
-              <span class="cfg-tag">always on</span>
+              <span class="cfg-tag">through the browser</span>
             </div>
           </div>
 
-          <div class="s-card">
+          <!-- Playwright duplicates the built-in browser: hidden here, still available through Marketplace / MCP Servers. -->
+          <div class="s-card" id="browser-mcp-card" hidden>
             <div class="s-row s-row-top">
               <div class="s-col">
                 <div class="s-name">Browser control (Playwright)</div>
@@ -936,15 +949,6 @@
             </div>
           </div>
 
-          <div class="s-card">
-            <div class="s-row">
-              <div class="s-col">
-                <div class="s-name">Third-party desktop browser</div>
-                <div class="s-desc">Some desktop apps ship their own browser plugin. It only works inside that app, so BDCoder AI does not offer it here.</div>
-              </div>
-              <span class="cfg-tag">not available here</span>
-            </div>
-          </div>
         </div>
         <div class="s-page" data-page="computer-use" hidden>
           <h1 class="s-title">Computer Use</h1>
@@ -1691,5 +1695,6 @@ Review my latest changes for bugs and unclear names. Focus on: $ARGUMENTS</pre>
     <script src="app/account.js"></script>
     <script src="app/startup.js"></script>
     <script src="schedules.js"></script>
+    <script src="sidebar-groups.js"></script>
 </body>
 </html>

@@ -41,7 +41,8 @@ function normalizeQuestions(input) {
       .filter(Boolean)
       .slice(0, MAX_OPTIONS)
     const multiple = source.multiple === true || source.type === "multiselect" || source.type === "multi"
-    return { header, question, multiple, options }
+    // quick: one click on an option answers (no typed answer, no Answer button)
+    return { header, question, multiple, options, ...(source.quick === true && !multiple && options.length ? { quick: true } : {}) }
   })
 }
 
@@ -54,7 +55,8 @@ function formPayload(sessionID, id, questions) {
     type: q.multiple ? "multiselect" : "string",
     options: q.options.map((o) => ({ label: o.label, value: o.label, ...(o.description ? { description: o.description } : {}) })),
     // Always offer "type your own answer", like the question tool in OpenCode.
-    custom: true,
+    custom: q.quick !== true,
+    ...(q.quick === true ? { quick: true } : {}),
   }))
   return {
     id,

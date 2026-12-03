@@ -111,6 +111,19 @@ class BrowserManager {
   }
 
   async createTab(options = {}) {
+    if (options.reuse !== false && options.url && options.url !== "about:blank") {
+      try {
+        const want = new URL(String(options.url))
+        const same = (u) => { try { const h = new URL(String(u)); return h.origin === want.origin && h.pathname.replace(/\/+$/, "") === want.pathname.replace(/\/+$/, "") } catch { return false } }
+        const tabs = await this.listTabs()
+        const hit = tabs.find((t) => same(t.url))
+        if (hit) {
+          await this._getTab(hit.id)
+          const tab = this.tabs.get(hit.id)
+          if (tab) { tab.reused = true; return tab }
+        }
+      } catch {}
+    }
     const id = `agent_${Date.now().toString(36)}_${this.nextId++}`
     const row = await this._request("createTab", { id, url: String(options.url || "about:blank") })
     if (!row || !row.id || !Number(row.contentsId)) throw new Error("In-app browser tab was created but its page is not attached yet")
@@ -209,6 +222,9 @@ class BrowserManager {
     const image = size.width > 1440 && typeof captured.resize === "function"
       ? captured.resize({ width: 1440 })
       : captured
+    const shotSize = image?.getSize?.() || size
+    tab.shotScale = shotSize.width ? size.width / shotSize.width : 1
+    tab.shotSize = shotSize
     const buffer = typeof image.toJPEG === "function" ? image.toJPEG(76) : image.toPNG()
     if (!buffer || !buffer.length) throw new Error("The browser returned an empty screenshot.")
     if (buffer.length > 3 * 1024 * 1024) throw new Error("The screenshot is larger than 3 MB even after compression. Reduce the page size and retry.")
@@ -218,7 +234,7 @@ class BrowserManager {
     try { title = contents.getTitle() || title } catch {}
     tab.url = url
     tab.title = title
-    return { buffer, tabID: tab.id, url, title, mime: typeof image.toJPEG === "function" ? "image/jpeg" : "image/png" }
+    return { buffer, tabID: tab.id, url, title, width: shotSize.width, height: shotSize.height, mime: typeof image.toJPEG === "function" ? "image/jpeg" : "image/png" }
   }
 
   async screenshot(tabID, options = {}) {
@@ -311,31 +327,61 @@ class BrowserManager {
     // V-03: each snapshot is a new generation. The model must pass back the
     // generation it saw; a stale ref is rejected before we ever touch the page.
     tab.generation = (tab.generation || 0) + 1
+    // Pages built from web components (Colab, many Google apps) keep their
+    // buttons inside shadow roots and iframes: walk those too, remember every
+    // ref by the element itself (querySelector cannot reach into a shadow
+    // root) and give each control its on-screen centre for browser.click_at.
     const nodes = await contents.executeJavaScript(`(() => {
       const nodes = [];
-      const selectors = 'a,button,input,textarea,select,[role="button"],[role="link"],[role="textbox"],[tabindex],[contenteditable="true"]';
-      for (const el of document.querySelectorAll('[data-vibe-ref]')) el.removeAttribute('data-vibe-ref');
+      const selectors = 'a,button,input,textarea,select,summary,[role="button"],[role="link"],[role="textbox"],[role="menuitem"],[role="tab"],[role="checkbox"],[role="option"],[role="combobox"],[tabindex],[contenteditable="true"],[contenteditable=""]';
+      const refMap = new Map();
+      window.__vibeRefMap = refMap;
       window.__vibeNextRef = 1;
-      for (const el of document.querySelectorAll(selectors)) {
-        if (!(el instanceof HTMLElement)) continue;
-        const style = getComputedStyle(el);
-        if (style.display === 'none' || style.visibility === 'hidden' || el.hidden || el.getAttribute('aria-hidden') === 'true') continue;
-        const ref = 'e' + (window.__vibeNextRef++);
-        el.setAttribute('data-vibe-ref', ref);
+      const roots = [];
+      (function collect(root, ox, oy) {
+        roots.push({ root, ox, oy });
+        const all = root.querySelectorAll ? root.querySelectorAll('*') : [];
+        for (const el of all) {
+          if (el.hasAttribute && el.hasAttribute('data-vibe-ref')) el.removeAttribute('data-vibe-ref');
+          if (el.shadowRoot) collect(el.shadowRoot, ox, oy);
+          if (el.tagName === 'IFRAME') { try { const d = el.contentDocument; if (d && d.body) { const r = el.getBoundingClientRect(); collect(d, ox + r.left, oy + r.top) } } catch (e) {} }
+        }
+      })(document, 0, 0);
+      const offsets = new Map();
+      for (const { root, ox, oy } of roots) {
+        for (const el of root.querySelectorAll(selectors)) {
+          if (!el.getBoundingClientRect) continue;
+          const view = el.ownerDocument.defaultView || window;
+          const style = view.getComputedStyle(el);
+          if (style.display === 'none' || style.visibility === 'hidden' || el.hidden || el.getAttribute('aria-hidden') === 'true') continue;
+          const r = el.getBoundingClientRect();
+          if (r.width < 1 || r.height < 1) continue;
+          const ref = 'e' + (window.__vibeNextRef++);
+          el.setAttribute('data-vibe-ref', ref);
+          refMap.set(ref, el);
+          offsets.set(el, { x: Math.round(ox + r.left + r.width / 2), y: Math.round(oy + r.top + r.height / 2) });
+        }
       }
       const seen = new Set();
+      function label(node) {
+        const own = node.getAttribute('aria-label') || node.getAttribute('title') || node.getAttribute('alt') || node.getAttribute('placeholder') || '';
+        const text = own || node.innerText || node.textContent || (node.shadowRoot ? node.shadowRoot.textContent : '') || '';
+        return String(text).replace(/\\s+/g, ' ').trim().slice(0, 140);
+      }
       function walk(node, level) {
-        if (!node || level > ${depth} || seen.has(node) || !(node instanceof Element)) return;
+        if (!node || level > ${depth} || seen.has(node) || !node.tagName) return;
         seen.add(node);
         const tag = node.tagName.toLowerCase();
         const ref = node.getAttribute('data-vibe-ref') || '';
         const role = node.getAttribute('role') || tag;
-        const rawName = node.getAttribute('aria-label') || node.getAttribute('alt') || node.innerText || node.textContent || '';
-        const name = String(rawName).replace(/\\s+/g, ' ').trim().slice(0, 140);
-        const value = ('value' in node ? node.value : node.getAttribute('value')) || '';
-        if (level === 0 || ref || name || ['main','nav','form','header','footer'].includes(tag)) {
-          nodes.push({ level, role, name, value: String(value).slice(0, 120), ref, tag });
+        const name = ref || level === 0 ? label(node) : String(node.getAttribute('aria-label') || '').trim().slice(0, 140);
+        const value = ('value' in node && typeof node.value === 'string' ? node.value : node.getAttribute('value')) || '';
+        const at = ref ? offsets.get(node) : null;
+        if (level === 0 || ref || name || ['main','nav','form','header','footer','h1','h2','h3'].includes(tag)) {
+          nodes.push({ level, role, name: name || (['h1','h2','h3'].includes(tag) ? label(node) : ''), value: String(value).slice(0, 120), ref, tag, at });
         }
+        if (node.shadowRoot) for (const child of node.shadowRoot.children) walk(child, level + 1);
+        if (tag === 'iframe') { try { const d = node.contentDocument; if (d && d.body) walk(d.body, level + 1) } catch (e) {} }
         for (const child of node.children || []) walk(child, level + 1);
       }
       walk(document.body, 0);
@@ -344,7 +390,7 @@ class BrowserManager {
     const refs = new Map()
     for (const node of Array.isArray(nodes) ? nodes : []) if (node.ref) refs.set(node.ref, node)
     tab.refs = refs
-    const lines = (Array.isArray(nodes) ? nodes : []).map((node) => `${"  ".repeat(node.level)}[${node.role}] ${node.name || node.tag}${node.value ? ` = ${node.value}` : ""}${node.ref ? ` @${node.ref}` : ""}`)
+    const lines = (Array.isArray(nodes) ? nodes : []).map((node) => `${"  ".repeat(node.level)}[${node.role}] ${node.name || node.tag}${node.value ? ` = ${node.value}` : ""}${node.ref ? ` @${node.ref}` : ""}${node.at ? ` (${node.at.x},${node.at.y})` : ""}`)
     return lines.join("\n")
   }
 
@@ -359,7 +405,7 @@ class BrowserManager {
     const safeRef = JSON.stringify(String(ref))
     const urlBefore = this._pageInfo(tab, contents).url
     const result = await contents.executeJavaScript(`(() => {
-      const el = document.querySelector('[data-vibe-ref=' + ${safeRef} + ']');
+      const el = (window.__vibeRefMap && window.__vibeRefMap.get(${safeRef})) || document.querySelector('[data-vibe-ref=' + ${safeRef} + ']');
       if (!el || !el.isConnected) throw new Error('Element ref is stale; take a new snapshot');
       el.scrollIntoView({ block: 'center', inline: 'center' });
       el.click();
@@ -380,7 +426,7 @@ class BrowserManager {
     const safeText = JSON.stringify(String(text ?? ""))
     const urlBefore = this._pageInfo(tab, contents).url
     const result = await contents.executeJavaScript(`(() => {
-      const el = document.querySelector('[data-vibe-ref=' + ${safeRef} + ']');
+      const el = (window.__vibeRefMap && window.__vibeRefMap.get(${safeRef})) || document.querySelector('[data-vibe-ref=' + ${safeRef} + ']');
       if (!el || !el.isConnected) throw new Error('Element ref is stale; take a new snapshot');
       if (el.matches('input,textarea,select')) {
         const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : el.tagName === 'SELECT' ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
@@ -403,18 +449,58 @@ class BrowserManager {
     const normalized = String(key || "").trim()
     if (!normalized || normalized.length > 32) throw new Error("A valid key is required")
     const keys = { Enter: "ENTER", Escape: "ESC", Esc: "ESC", Tab: "TAB", Space: "SPACE", Backspace: "BACKSPACE", Delete: "DELETE", ArrowUp: "UP", ArrowDown: "DOWN", ArrowLeft: "LEFT", ArrowRight: "RIGHT", Home: "HOME", End: "END", PageUp: "PAGEUP", PageDown: "PAGEDOWN" }
-    const keyCode = keys[normalized] || normalized.toUpperCase()
+    const parts = normalized.split("+").map((x) => x.trim()).filter(Boolean)
+    const last = parts.pop() || normalized
+    const modMap = { ctrl: "control", control: "control", cmd: "meta", meta: "meta", shift: "shift", alt: "alt", option: "alt" }
+    const modifiers = parts.map((m) => modMap[m.toLowerCase()]).filter(Boolean)
+    const keyCode = keys[last] || keys[last[0].toUpperCase() + last.slice(1).toLowerCase()] || (last.length === 1 ? last.toUpperCase() : last.toUpperCase())
     const urlBefore = this._pageInfo(tab, contents).url
     let result
     try {
-      contents.sendInputEvent({ type: "keyDown", keyCode })
-      contents.sendInputEvent({ type: "keyUp", keyCode })
+      contents.sendInputEvent({ type: "keyDown", keyCode, modifiers })
+      if (!modifiers.length && last.length === 1) contents.sendInputEvent({ type: "char", keyCode: last, modifiers })
+      contents.sendInputEvent({ type: "keyUp", keyCode, modifiers })
       result = { pressed: normalized }
     } catch {
       const safeKey = JSON.stringify(normalized)
       result = await contents.executeJavaScript(`(() => { const t = document.activeElement || document.body; for (const type of ['keydown','keypress','keyup']) t.dispatchEvent(new KeyboardEvent(type, {key:${safeKey}, bubbles:true, cancelable:true})); return {pressed:${safeKey}} })()`)
     }
     return this._afterAction(tab, contents, urlBefore, result, { settleMs: 250 })
+  }
+
+  /**
+   * Click a point like a real mouse (x/y in the latest screenshot's pixels, or
+   * the (x,y) a snapshot printed). Works on canvases, editors and controls the
+   * page builds without normal buttons.
+   */
+  async clickAt(tabID, x, y, options = {}) {
+    const { tab, contents } = await this._getTab(tabID)
+    const scale = options.fromSnapshot ? 1 : (Number(tab.shotScale) || 1)
+    const px = Math.round(Number(x) * scale)
+    const py = Math.round(Number(y) * scale)
+    if (!Number.isFinite(px) || !Number.isFinite(py) || px < 0 || py < 0) throw new Error("x and y must be positive numbers from the latest screenshot")
+    const button = ["left", "right", "middle"].includes(options.button) ? options.button : "left"
+    const clickCount = options.double ? 2 : 1
+    const urlBefore = this._pageInfo(tab, contents).url
+    contents.sendInputEvent({ type: "mouseMove", x: px, y: py })
+    for (let i = 1; i <= clickCount; i++) {
+      contents.sendInputEvent({ type: "mouseDown", x: px, y: py, button, clickCount: i })
+      contents.sendInputEvent({ type: "mouseUp", x: px, y: py, button, clickCount: i })
+    }
+    return this._afterAction(tab, contents, urlBefore, { clickedAt: { x: px, y: py }, button, double: !!options.double }, { settleMs: 300 })
+  }
+
+  /** Type text where the focus is, like a keyboard (code editors, rich text, any field). */
+  async typeText(tabID, text) {
+    const { tab, contents } = await this._getTab(tabID)
+    const value = String(text ?? "")
+    if (!value) throw new Error("text is required")
+    if (value.length > 100000) throw new Error("Text is too long (100,000 characters at most)")
+    const urlBefore = this._pageInfo(tab, contents).url
+    const focus = await contents.executeJavaScript(`(() => { let a = document.activeElement; while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement; return a ? { tag: a.tagName.toLowerCase(), type: String(a.type || ''), editable: !!(a.isContentEditable || /^(input|textarea)$/i.test(a.tagName)), autocomplete: String(a.getAttribute && a.getAttribute('autocomplete') || '') } : null })()`).catch(() => null)
+    if (focus && (focus.type.toLowerCase() === "password" || /password|one-time-code|cc-/i.test(focus.autocomplete))) throw new Error("The focused field is a password, one-time code or card field. Nothing was typed; ask the user to type it themselves.")
+    await contents.insertText(value)
+    return this._afterAction(tab, contents, urlBefore, { typed: value.length, focus: focus ? focus.tag : "" }, { settleMs: 150 })
   }
 
   async scroll(tabID, deltaY) {

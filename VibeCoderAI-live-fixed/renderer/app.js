@@ -1394,6 +1394,7 @@ function paintBusySessions() {
   const ul = $("session-list")
   if (!ul) return
   for (const li of ul.children) li.classList.toggle("is-running", busySessions.has(li.dataset.id))
+  if (window.vcSidebar) window.vcSidebar.paintBusy()
 }
 
 function renderSessions() {
@@ -1475,6 +1476,7 @@ function renderSessions() {
     ul.appendChild(li)
   }
   if (state.sessions.length > 4) $("show-more").hidden = false
+  if (window.vcSidebar) window.vcSidebar.afterSessions()
 }
 
 /* Only the newest refresh may touch the list: two overlapping calls used to

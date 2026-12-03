@@ -161,6 +161,17 @@ function secretField(info, text) {
   return ""
 }
 
+/** Sign-in pages: the user signs in, the agent never fills who they are. */
+const SIGN_IN_PAGE = /(^|\.)accounts\.google\.|login\.(live|microsoftonline)\.com|(^|\/|\.)(sign[-_]?in|signin|log[-_]?in|login|auth|oauth2?|sso)([\/?#._-]|$)/i
+const SIGN_IN_FIELD = /\b(e-?mail|username|user ?name|user ?id|login|identifier|phone|account)\b/i
+function signInField(info, url) {
+  if (!SIGN_IN_PAGE.test(String(url || ""))) return ""
+  const type = String(info.type || "").toLowerCase()
+  const words = [info.name, info.label, info.id, info.fieldName, info.placeholder, info.title, info.autocomplete].filter(Boolean).join(" ").replace(/[_-]+/g, " ")
+  if (type === "email" || type === "tel" || /\b(username|email)\b/i.test(String(info.autocomplete || "")) || SIGN_IN_FIELD.test(words)) return "a sign-in field"
+  return ""
+}
+
 async function confirmDangerous(c, a, reason) {
   const host = hostFor(a) || "this page"
   const ok = typeof c?.askPermission === "function" && await c.askPermission({ tool: "browser", subject: `Allow the agent to ${reason} on ${host}?`, forceAsk: true, neverPersist: true, critical: true })
@@ -263,8 +274,8 @@ function createBrowserTools() {
     },
     openTab: {
       name: "browser.tabs.open",
-      description: "Open a new tab in the visible in-app browser dock at the URL. The user can watch the agent control this page.",
-      parameters: { type: "object", properties: { url: { type: "string" } }, required: [] },
+      description: "Open a page in the visible in-app browser dock. If a tab already shows that page it is reused (pass newTab=true only when you really need two copies); to go somewhere else in the same tab use browser.navigate. This is the agent's own browser: when the user says \"your browser\", \"open the browser\" or asks to sign in somewhere for you to work, use this tool, never computer_launch (that opens the user's desktop browser). The user can watch the agent control this page, and sign-ins made here stay saved for later tasks.",
+      parameters: { type: "object", properties: { url: { type: "string" }, newTab: { type: "boolean", description: "Open a second tab even if one already shows this page." } }, required: [] },
       perm: (a = {}) => {
         let host = ""
         try { host = new URL(String(a.url || "")).host } catch {}
@@ -274,9 +285,10 @@ function createBrowserTools() {
       },
       paths: () => [],
       async run(a, c) {
-        const res = await (c.engine || c.vibe)?.browserCreateTab?.({ url: a.url || "about:blank" })
+        const res = await (c.engine || c.vibe)?.browserCreateTab?.({ url: a.url || "about:blank", newTab: a.newTab === true })
         if (!res?.ok) return `Failed: ${res?.error || "No browser available. Browser tools only work inside the Electron app (npm run app)."}`
         noteHost(res.data.tabID, res.data.url || a.url)
+        if (res.data.reused) return `Reused the open tab ${res.data.tabID} (it already shows this page; no new tab).\nTitle: ${res.data.title || "(loading)"}\nURL: ${res.data.url || a.url}`
         return `Opened active browser tab: ${res.data.tabID}\nTitle: ${res.data.title || "(loading)"}\nURL: ${res.data.url || a.url || "about:blank"}`
       },
     },
@@ -390,7 +402,7 @@ function createBrowserTools() {
     },
     screenshot: {
       name: "browser.screenshot",
-      description: "Capture a screenshot of the visible in-app browser tab.",
+      description: "Capture a screenshot of the visible in-app browser tab. Look at it to see where things are; then act with browser.click_at (x/y in this image), browser.type and browser.press. Take a new one after actions to check the result.",
       parameters: { type: "object", properties: { tabID: { type: "string", description: "Optional; defaults to the active visible browser tab." }, fullPage: { type: "boolean" } }, required: [] },
       perm: () => ({ tool: "browser", subject: "screenshot" }),
       paths: () => [],
@@ -406,14 +418,14 @@ function createBrowserTools() {
         if (url && (res.data?.tabID || a.tabID)) noteTab(tabID, url)
         return {
           __vibeStructuredToolResult: "browser-screenshot",
-          text: `Captured a screenshot of ${title || "the current browser page"} (${url || tabID || "active tab"}). The screenshot is attached below; use the image to inspect visual layout and use browser.current for readable page content.`,
+          text: `Captured a screenshot of ${title || "the current browser page"} (${url || tabID || "active tab"})${res.data?.width ? `, ${res.data.width}x${res.data.height} pixels` : ""}. The screenshot is attached below. To click something you see, use browser.click_at with its x/y in this image; to write into the focused field or editor use browser.type.`,
           screenshot: { mime, data, url, title, tabID },
         }
       },
     },
     evaluate: {
       name: "browser.evaluate",
-      description: "Execute JavaScript in the selected visible in-app browser tab. Use only for the requested browser task. Output is clipped at ~20k chars; return only what you need.",
+      description: "Execute JavaScript in the selected visible in-app browser tab. Last resort, and it asks the user every time: to use a page, work like a person instead — browser.screenshot to see it, browser.click_at / browser.click to press menus and buttons, browser.type to write, browser.press for keys, then a new screenshot to check. Use this only to read data the screen does not show. Output is clipped at ~20k chars; return only what you need.",
       parameters: { type: "object", properties: { tabID: { type: "string", description: "Optional; defaults to the active visible browser tab." }, script: { type: "string" } }, required: ["script"] },
       perm: () => ({ tool: "browser", subject: "evaluate", neverPersist: true }),
       paths: () => [],
@@ -450,6 +462,7 @@ function createBrowserTools() {
         const api = c.engine || c.vibe
         const secret = secretField(await describeRef(api, a), a.text)
         if (secret) throw new Error(`Refused: ${a.ref} is ${secret === "what looks like a card or account number" ? "being filled with " + secret : secret}. The agent never fills passwords, one-time codes or card numbers. Nothing was filled. Ask the user to type it themselves in the browser.`)
+        if (signInField(await describeRef(api, a), pageOf(a))) throw new Error(`Refused: ${a.ref} is a sign-in field (email, username or phone on a sign-in page). The agent never signs in for the user and never guesses an account. Nothing was filled. Ask the user to sign in themselves in the browser panel, wait for them to say it is done, then continue — the sign-in stays saved for later tasks.`)
         const res = await api?.browserFill?.({ tabID: a.tabID, ref: a.ref, text: a.text, generation: a.generation })
         if (!res?.ok) throw new Error(res?.error || "Failed to fill")
         return actionReport(`Filled ${a.ref}`, a, res, hostBefore)
@@ -457,7 +470,7 @@ function createBrowserTools() {
     },
     press: {
       name: "browser.press",
-      description: "Press a keyboard key in the selected visible in-app browser tab. Reports the page URL/title after the key press.",
+      description: "Press a key or shortcut in the selected visible in-app browser tab, e.g. Enter, Tab, Escape, Ctrl+Enter, Shift+Enter (run a notebook cell), Ctrl+A, Ctrl+S. Reports the page URL/title after the key press.",
       parameters: { type: "object", properties: { tabID: { type: "string", description: "Optional; defaults to the active visible browser tab." }, key: { type: "string" } }, required: ["key"] },
       perm: (a = {}) => actionPerm("press", a),
       paths: () => [],
@@ -466,6 +479,37 @@ function createBrowserTools() {
         const res = await (c.engine || c.vibe)?.browserPress?.({ tabID: a.tabID, key: a.key })
         if (!res?.ok) throw new Error(res?.error || "Failed to press")
         return actionReport(`Pressed ${a.key}`, a, res, hostBefore)
+      },
+    },
+    clickAt: {
+      name: "browser.click_at",
+      description: "Click a point in the visible in-app browser like a real mouse: x/y in pixels of the latest browser.screenshot (or the (x,y) printed after an element in browser.snapshot, with fromSnapshot=true). Use it for anything a ref click cannot reach: canvas apps, code editors, menus, web components. Click a field or editor first, then browser.type.",
+      parameters: { type: "object", properties: { tabID: { type: "string", description: "Optional; defaults to the active visible browser tab." }, x: { type: "number" }, y: { type: "number" }, button: { type: "string", enum: ["left", "right", "middle"] }, double: { type: "boolean" }, fromSnapshot: { type: "boolean", description: "x/y came from a browser.snapshot line, not a screenshot." } }, required: ["x", "y"] },
+      perm: (a = {}) => actionPerm("click", a),
+      paths: () => [],
+      async run(a, c) {
+        const hostBefore = hostFor(a)
+        const api = c.engine || c.vibe
+        if (SENSITIVE_PAGE.test(pageOf(a)) && /\b(pay|payment|checkout|purchase|delete|transfer)\b/i.test(pageOf(a))) await confirmDangerous(c, a, `click at (${a.x}, ${a.y})`)
+        const res = await api?.browserClickAt?.({ tabID: a.tabID, x: a.x, y: a.y, button: a.button, double: a.double === true, fromSnapshot: a.fromSnapshot === true })
+        if (!res?.ok) throw new Error(res?.error || "Failed to click")
+        return actionReport(`Clicked at (${a.x}, ${a.y})${a.double ? " twice" : ""}`, a, res, hostBefore) + "\nTake browser.screenshot to see what changed."
+      },
+    },
+    type: {
+      name: "browser.type",
+      description: "Type text where the focus is in the visible in-app browser, like a keyboard: code cells and editors (Colab, Jupyter, online IDEs), rich text boxes, chat boxes, any field. Click the place first (browser.click_at or browser.click), then type. Several lines are fine. Use browser.press for keys like Enter, Tab or Shift+Enter. Never types into password fields or sign-in pages.",
+      parameters: { type: "object", properties: { tabID: { type: "string", description: "Optional; defaults to the active visible browser tab." }, text: { type: "string" } }, required: ["text"] },
+      perm: (a = {}) => actionPerm("fill", a),
+      paths: () => [],
+      async run(a, c) {
+        const hostBefore = hostFor(a)
+        const api = c.engine || c.vibe
+        if (SIGN_IN_PAGE.test(pageOf(a))) throw new Error("Refused: this is a sign-in page. The agent never signs in for the user. Nothing was typed. Ask the user to sign in themselves in the browser panel, then continue.")
+        if (/\b(\d[ -]?){13,19}\b/.test(String(a.text || ""))) throw new Error("Refused: the text looks like a card or account number. Nothing was typed.")
+        const res = await api?.browserType?.({ tabID: a.tabID, text: a.text })
+        if (!res?.ok) throw new Error(res?.error || "Failed to type")
+        return actionReport(`Typed ${String(a.text || "").length} characters`, a, res, hostBefore)
       },
     },
     scroll: {

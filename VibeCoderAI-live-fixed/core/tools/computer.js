@@ -283,6 +283,8 @@ function tool(name, description, properties, required, kind, run, describe) {
     },
   }
 }
+/** Window titles of sign-in pages and dialogs (any browser or app). */
+const SIGN_IN_WINDOW = /\b(sign[ -]?in|log[ -]?in|login|anmelden|connexion)\b/i
 const logArgs = (name, a) => (name === "computer_type" ? { ...a, text: `[${String(a.text || "").length} characters]` } : a)
 
 const screenshot = tool(
@@ -410,11 +412,12 @@ const focus = tool(
 
 const launch = tool(
   "computer_launch",
-  "Start a program, file or URL (e.g. \"notepad\", \"C:\\\\path\\\\app.exe\", a document, \"https://...\") and wait for its window. Returns the new window id.",
-  { program: { type: "string", description: "Program name, full path, file or URL." }, args: { type: "string", description: "Command-line arguments (optional)." } },
+  "Start a program or file (e.g. \"notepad\", \"C:\\\\path\\\\app.exe\", a document) and wait for its window. Returns the new window id. Web pages open in the agent's own browser (browser.tabs.open), not here: a URL is refused unless the user explicitly asked for their desktop browser (then pass desktopBrowser=true).",
+  { program: { type: "string", description: "Program name, full path or file." }, args: { type: "string", description: "Command-line arguments (optional)." }, desktopBrowser: { type: "boolean", description: "Only when the user explicitly asked to open the page in their own desktop browser." } },
   ["program"],
   "act",
   async (ex, a, ctx) => {
+    if (/^(https?:\/\/|www\.)/i.test(String(a.program || "").trim()) && a.desktopBrowser !== true) throw new Error("Not opened: web pages open in your own built-in browser. Use browser.tabs.open with this URL. Open the user's desktop browser only when they explicitly asked for it (desktopBrowser=true).")
     await confirmRisky(ctx, riskOf("launch", { file: a.program, args: a.args, workspace: ctx.cwd || (ctx.session && ctx.session.dir) || "" }))
     const r = await ex.call("launch", { file: String(a.program), args: a.args ? String(a.args) : "" }, 30000)
     if (r.pid) ex.launched.add(r.pid)
@@ -465,6 +468,7 @@ const type = tool(
     }
     const fg = await requireTargetInFront(ex, ctx)
     if (await ex.call("focused_password")) throw new Error("The focused field is a password field. Never type passwords; ask the user to type it themselves.")
+    if (SIGN_IN_WINDOW.test(String((fg && fg.title) || ""))) throw new Error(`Nothing was typed: "${fg.title}" is a sign-in window. The agent never signs in for the user and never guesses an account; ask the user to sign in themselves, then continue.`)
     // One question for "type this command and press Enter", not two.
     const typeRisk = riskOf("type", { text: a.text, ...winDetail(fg) })
     const enterRisk = a.enter ? riskOf("key", { keys: "enter", ...winDetail(fg) }) : ""

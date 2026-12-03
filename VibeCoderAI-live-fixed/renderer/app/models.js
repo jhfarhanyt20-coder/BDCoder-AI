@@ -418,6 +418,8 @@ async function restoreActiveProject() {
 
 function renderWorkspaces() {
   const ul = $("workspace-list")
+  // the open folder's chat list may sit inside this list: keep it alive first
+  if (window.vcSidebar) window.vcSidebar.beforeWorkspaces()
   ul.innerHTML = ""
   if (workspaces.length === 0) {
     const li = document.createElement("li")
@@ -477,23 +479,28 @@ function renderWorkspaces() {
 
     acts.append(ren, del)
     li.append(name, acts)
-    li.onclick = async () => {
-      projectDir = ws.dir
-      saveActiveProject(ws.dir)
-      $("chip-project-label").textContent = ws.name
-      $("chip-project").title = ws.dir
-      $("hero-title").textContent = `Start a new task in ${ws.name}`
-      $("project-block").hidden = false
-      $("workspace-name").textContent = ws.name
-      await vibe.setDirectory(ws.dir)
-      ensureProjectAgent(ws.dir)
-      hideBranchChip()
-      renderWorkspaces()
-      await refreshSessions()
-      resetActiveSessionForWorkspace()
-    }
+    li.onclick = () => selectWorkspace(ws)
     ul.appendChild(li)
   }
+  // folder groups: each folder's chats sit right under it, pinned chats on top
+  if (window.vcSidebar) window.vcSidebar.afterWorkspaces()
+}
+
+/** Open a workspace from the sidebar (also used by pinned chats and folder previews). */
+async function selectWorkspace(ws) {
+  projectDir = ws.dir
+  saveActiveProject(ws.dir)
+  $("chip-project-label").textContent = ws.name
+  $("chip-project").title = ws.dir
+  $("hero-title").textContent = `Start a new task in ${ws.name}`
+  $("project-block").hidden = false
+  $("workspace-name").textContent = ws.name
+  await vibe.setDirectory(ws.dir)
+  ensureProjectAgent(ws.dir)
+  hideBranchChip()
+  renderWorkspaces()
+  await refreshSessions()
+  resetActiveSessionForWorkspace()
 }
 
 async function addWorkspace({ directory, name }) {

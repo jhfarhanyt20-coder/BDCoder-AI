@@ -4,7 +4,7 @@
  * Every method is a thin IPC call to electron/backend.cjs; engine events arrive
  * on the "vibe:event" channel through onEvent().
  */
-const { contextBridge, ipcRenderer } = require("electron")
+const { contextBridge, ipcRenderer, webUtils } = require("electron")
 
 const call = (name) => (arg) => ipcRenderer.invoke("vibe:" + name, arg)
 
@@ -36,6 +36,8 @@ const api = {
   browserFill: call("browserFill"),
   browserPress: call("browserPress"),
   browserScroll: call("browserScroll"),
+  browserClickAt: call("browserClickAt"),
+  browserType: call("browserType"),
   // Main-process agent commands are routed to the visible in-app browser dock.
   browserCommandResult: (payload) => ipcRenderer.invoke("vibe:browserCommandResult", payload),
   onBrowserCommand(cb) {
@@ -49,6 +51,7 @@ const api = {
 
   // sessions
   listSessions: call("listSessions"),
+  sideNotes: call("sideNotes"),
   createSession: call("createSession"),
   getMessages: call("getMessages"),
   renameSession: call("renameSession"),
@@ -123,6 +126,15 @@ const api = {
   pickProject: call("pickProject"),
   pickAttachments: call("pickAttachments"),
   readAttachment: call("readAttachment"),
+  // Dropped files: the real path is read here from the dropped File object
+  // (a File made in the page has no path), then the backend reads the files.
+  attachDropped: (files) => {
+    const paths = []
+    for (const f of Array.from(files || [])) {
+      try { const p = webUtils && webUtils.getPathForFile ? webUtils.getPathForFile(f) : f && f.path; if (p) paths.push(p) } catch {}
+    }
+    return ipcRenderer.invoke("vibe:dropAttachments", { paths })
+  },
 
   // agents + config pages
   ensureAgent: call("ensureAgent"),

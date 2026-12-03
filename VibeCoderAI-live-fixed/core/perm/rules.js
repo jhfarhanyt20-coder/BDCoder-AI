@@ -38,6 +38,15 @@ const DEFAULT_RULES = [
   // changes nothing: no prompt. Starting or stopping one still follows the mode.
   { tool: "subagent", pattern: "status", action: "allow" },
   { tool: "subagent", pattern: "result", action: "allow" },
+  // The new-session card is itself the question: picking a button is the consent.
+  { tool: "new_session", pattern: "*", action: "allow" },
+  // Looking at the agent's own (visible) browser changes nothing: waiting for
+  // a page, reading it, a screenshot, the tab list. Opening sites, clicks,
+  // typing and scripts still follow the mode.
+  { tool: "browser", pattern: "wait", action: "allow" },
+  { tool: "browser", pattern: "snapshot", action: "allow" },
+  { tool: "browser", pattern: "screenshot", action: "allow" },
+  { tool: "browser", pattern: "list", action: "allow" },
   // Computer Use is offered only while the user keeps it on in Settings. Its
   // ordinary actions run without a prompt; risky ones (send, delete, install,
   // pay...) always ask through a critical, never-saved prompt.

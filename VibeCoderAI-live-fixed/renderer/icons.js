@@ -25,6 +25,7 @@
     chart: '<path d="M4 20V4M4 20h16"/><path d="m7.5 15 4-4.5 3 3L20 7"/>',
     lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
+    pin: '<path d="M9 3.5h6l-1 5 3.5 3.5h-11L10 8.5l-1-5Z"/><path d="M12 12v8.5"/>',
     panelRight: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M14.5 4v16"/>',
     changes: '<path d="M12 4v7M8.5 7.5h7"/><path d="M8.5 16h7"/><rect x="4" y="2.5" width="16" height="19" rx="2.5"/>',
     filter: '<path d="M4 5h16l-6 7.5V19l-4-1.8v-4.7L4 5Z"/>',
@@ -173,6 +174,7 @@
   function decorate() {
     if (!window.VcIcons) return
     document.querySelectorAll("#session-list .ws-acts button:not(.has-vc-icon), #workspace-list .ws-acts button:not(.has-vc-icon)").forEach((b) => {
+      if (b.classList.contains("sg-pin")) { window.VcIcons.set(b, b.dataset.unpin ? "trash" : "pin"); return }
       const del = b.classList.contains("del") || /delete|remove/i.test(b.title || "")
       window.VcIcons.set(b, del ? "trash" : "pencil")
     })

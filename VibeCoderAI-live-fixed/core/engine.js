@@ -1,4 +1,6 @@
 "use strict"
+// Browser actions one site approval covers (see replyPermission).
+const BROWSER_SITE_ACTIONS = ["navigate", "click", "fill", "press", "scroll"]
 const fs = require("fs")
 const path = require("path")
 const { SessionStore } = require("./store/sessions")
@@ -560,6 +562,7 @@ class Engine {
     }
   }
   /** decision: "once" | "always" | "deny" */
+  // (browser site prompts: any allow covers the whole site in this chat)
   replyPermission(permissionId, decision) {
     const p = this.pending.get(permissionId)
     if (!p) return false
@@ -579,6 +582,18 @@ class Engine {
           if (!dup) p.session.rules.push(rule)
         }
       } else p.session.rules.push({ tool: p.tool, pattern: exact ? p.subject : "*", exact, action: "allow" })
+      this.store.save(p.session)
+    }
+    // The browser asks once per site: allowing one action on a site (once or
+    // always) lets the agent open pages, click, type, press keys and scroll on
+    // that same site for the rest of this chat. A new site asks again; risky
+    // clicks (pay, delete...), scripts and passwords keep their own prompts.
+    const site = p.tool === "browser" && !p.neverPersist && !p.critical && decision !== "deny" ? /^(navigate|click|fill|press|scroll) (\S+)$/.exec(String(p.subject)) : null
+    if (site) {
+      for (const act of BROWSER_SITE_ACTIONS) {
+        const pattern = `${act} ${site[2]}`
+        if (!p.session.rules.some((r) => r.tool === "browser" && r.action === "allow" && r.pattern === pattern)) p.session.rules.push({ tool: "browser", pattern, exact: true, action: "allow" })
+      }
       this.store.save(p.session)
     }
     this._emit(p.inherits?.id || p.session.parentId || p.session.id, {
@@ -829,6 +844,58 @@ class Engine {
     return failed
       ? { status: "failed", sessionId: session.id, summary: failed.slice(0, 300), waited }
       : { status: "ok", sessionId: session.id, summary: (said || "Done.").slice(0, 300), waited }
+  }
+
+  /* ---- side sessions (a separate task moved into its own new chat) ---- */
+  /**
+   * The user chose "New session" on the agent's offer: open a new chat in the
+   * same folder with the same model and access, give it the brief and let it
+   * run on its own. The parent chat gets a note when it ends.
+   */
+  startSideSession({ parentId, title, brief, profile } = {}) {
+    const parent = this.store.get(parentId)
+    if (!parent) throw new Error("The current chat was not found.")
+    const task = String(brief || "").trim()
+    if (!task) throw new Error("The new session needs a brief: what to do and what done looks like.")
+    const name = String(title || "").replace(/\s+/g, " ").trim().slice(0, 80) || "New session"
+    const session = this.createSession({ dir: parent.dir, profile: profile || parent.profile, title: name })
+    session.sideOf = { id: parent.id, title: parent.title || "" }
+    if (parent.fullAccess === true) session.fullAccess = true
+    if (parent.agent) session.agent = parent.agent
+    this.store.save(session)
+    this._emit(session.id, { type: "side.started", parentId: parent.id, title: name, directory: session.dir })
+    this._emit(parent.id, { type: "side.created", childId: session.id, title: name, directory: session.dir })
+    const run = (async () => {
+      let text = ""
+      let failed = ""
+      let reason = ""
+      try {
+        for await (const ev of this.prompt(session.id, task, { summaryModel: "session" })) {
+          if (!ev || ev.sessionId !== session.id) continue
+          if (ev.type === "text.delta") text = (text + String(ev.delta || "")).slice(-4000)
+          else if (ev.type === "tool.start") text = ""
+          else if (ev.type === "error") failed = String(ev.message || "The run failed.")
+          else if (ev.type === "done") reason = String(ev.reason || "")
+        }
+      } catch (e) {
+        failed = String((e && e.message) || e)
+      }
+      if (!failed && reason === "interrupted") failed = "Stopped before it finished."
+      if (!failed && reason === "error") failed = "The run failed."
+      const summary = (failed || text.replace(/\s+/g, " ").trim() || "Done.").slice(0, 400)
+      const status = failed ? "failed" : "ok"
+      try {
+        const p = this.store.get(parent.id)
+        if (p) {
+          p.sideNotes = [...(Array.isArray(p.sideNotes) ? p.sideNotes : []), { id: session.id, title: name, status, summary, at: Date.now() }].slice(-20)
+          this.store.save(p)
+        }
+      } catch {}
+      this._emit(parent.id, { type: "side.finished", childId: session.id, title: name, status, summary })
+      return { status, summary }
+    })()
+    run.catch(() => {})
+    return { id: session.id, title: name, directory: session.dir }
   }
 
   /* ---- shell jobs (background commands) ---- */
@@ -1593,10 +1660,10 @@ class Engine {
     try { return { ok: true, data: { tabs: await bm.listTabs() } } }
     catch (e) { return { ok: false, error: String(e?.message || e) } }
   }
-  async browserCreateTab({ url } = {}) {
+  async browserCreateTab({ url, newTab = false } = {}) {
     const bm = this._browserManager()
     if (!bm) return this._noBrowser()
-    try { const tab = await bm.createTab({ url }); return { ok: true, data: { tabID: tab.id, url: tab.url, title: tab.title || "", active: tab.active !== false } } }
+    try { const tab = await bm.createTab({ url, reuse: newTab !== true }); return { ok: true, data: { tabID: tab.id, url: tab.url, title: tab.title || "", active: tab.active !== false, reused: !!tab.reused } } }
     catch (e) { return { ok: false, error: String(e?.message || e) } }
   }
   async browserCloseTab({ tabID } = {}) {
@@ -1628,7 +1695,7 @@ class Engine {
       const shot = typeof bm.captureScreenshot === "function"
         ? await bm.captureScreenshot(tabID, { fullPage })
         : { buffer: await bm.screenshot(tabID, { fullPage }), tabID: String(tabID || ""), url: "", title: "", mime: "image/png" }
-      return { ok: true, data: { data: shot.buffer.toString("base64"), mime: shot.mime || "image/png", tabID: shot.tabID, url: shot.url, title: shot.title } }
+      return { ok: true, data: { data: shot.buffer.toString("base64"), mime: shot.mime || "image/png", tabID: shot.tabID, url: shot.url, title: shot.title, width: shot.width || 0, height: shot.height || 0 } }
     } catch (e) { return { ok: false, error: String(e?.message || e) } }
   }
   async browserEvaluate({ tabID, script } = {}) {
@@ -1651,7 +1718,9 @@ class Engine {
     try {
       const snapshot = await bm.snapshot(tabID, { depth })
       const tab = bm.tabs && (tabID ? bm.tabs.get(String(tabID)) : [...(bm.tabs || new Map()).values()].find((t) => t.active))
-      return { ok: true, data: { snapshot, generation: tab?.generation || 0, refCount: (tab?.refs && tab.refs.size) || 0 } }
+      let url = tab?.url || "", title = tab?.title || ""
+      try { const wc = tab && bm.getWebContents && bm.getWebContents(tab.contentsId); if (wc) { url = wc.getURL() || url; title = wc.getTitle() || title } } catch {}
+      return { ok: true, data: { snapshot, generation: tab?.generation || 0, refCount: (tab?.refs && tab.refs.size) || 0, url, title } }
     } catch (e) { return { ok: false, error: String(e?.message || e) } }
   }
   async browserClick({ tabID, ref, generation } = {}) {
@@ -1670,6 +1739,20 @@ class Engine {
     const bm = this._browserManager()
     if (!bm) return this._noBrowser()
     try { const result = await bm.press(tabID, key); return { ok: true, data: { result } } }
+    catch (e) { return { ok: false, error: String(e?.message || e) } }
+  }
+  async browserClickAt({ tabID, x, y, button, double = false, fromSnapshot = false } = {}) {
+    const bm = this._browserManager()
+    if (!bm) return this._noBrowser()
+    if (typeof bm.clickAt !== "function") return { ok: false, error: "This browser cannot click by position." }
+    try { const result = await bm.clickAt(tabID, x, y, { button, double, fromSnapshot }); return { ok: true, data: { result } } }
+    catch (e) { return { ok: false, error: String(e?.message || e) } }
+  }
+  async browserType({ tabID, text } = {}) {
+    const bm = this._browserManager()
+    if (!bm) return this._noBrowser()
+    if (typeof bm.typeText !== "function") return { ok: false, error: "This browser cannot type." }
+    try { const result = await bm.typeText(tabID, text); return { ok: true, data: { result } } }
     catch (e) { return { ok: false, error: String(e?.message || e) } }
   }
   async browserScroll({ tabID, deltaY } = {}) {

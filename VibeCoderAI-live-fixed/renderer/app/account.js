@@ -884,6 +884,77 @@ $("btn-attach").onclick = async () => {
   addAttachments(items)
 }
 
+/* ---------- drag-and-drop and paste into the composer ---------- */
+const DROP_MAX = 10 * 1024 * 1024
+function fileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader()
+    r.onload = () => resolve(String(r.result || ""))
+    r.onerror = () => reject(r.error || new Error("Could not read the file"))
+    r.readAsDataURL(file)
+  })
+}
+/** Files from a drop or a paste: real files by path, loose images (a browser drag, a screenshot paste) inline. */
+async function attachFileList(files) {
+  const list = Array.from(files || []).filter(Boolean)
+  if (!list.length) return
+  const items = []
+  const problems = []
+  let byPath = []
+  if (typeof vibe.attachDropped === "function") {
+    try {
+      const res = await vibe.attachDropped(list)
+      byPath = res && res.ok !== false ? (Array.isArray(res) ? res : Array.isArray(res.data) ? res.data : []) : []
+    } catch {}
+  }
+  for (const r of byPath) {
+    if (r && r.error) problems.push(`${r.name}: ${r.error}`)
+    else if (r) items.push(r)
+  }
+  if (!byPath.length) {
+    // no real paths (dragged out of a web page, or pasted): only images can come in this way
+    for (const f of list) {
+      if (!/^image\/(png|jpeg|webp|gif|bmp)$/i.test(f.type || "")) { problems.push(`${f.name || "file"}: drop it from a folder to attach it`); continue }
+      if (f.size > DROP_MAX) { problems.push(`${f.name || "image"}: images must be 10 MB or smaller`); continue }
+      try {
+        const dataUrl = await fileAsDataUrl(f)
+        items.push({ kind: "image", dataUrl, mime: f.type, name: f.name || `pasted-${Date.now()}.png`, path: `inline:${Date.now()}-${items.length}` })
+      } catch (e) { problems.push(`${f.name || "image"}: ${e.message || e}`) }
+    }
+  }
+  if (items.length) addAttachments(items)
+  if (problems.length) showError("Some files were not attached", problems.join(" · "), { key: "attach" })
+  else hideError("attach")
+}
+;(() => {
+  const composer = $("composer")
+  if (!composer) return
+  const hasFiles = (e) => !!e.dataTransfer && [...(e.dataTransfer.types || [])].includes("Files")
+  let depth = 0
+  const zone = $("main") || composer
+  zone.addEventListener("dragenter", (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth++; composer.classList.add("drop-over") })
+  zone.addEventListener("dragover", (e) => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy" })
+  zone.addEventListener("dragleave", (e) => { if (!hasFiles(e)) return; depth = Math.max(0, depth - 1); if (!depth) composer.classList.remove("drop-over") })
+  zone.addEventListener("drop", (e) => {
+    if (!hasFiles(e)) return
+    e.preventDefault()
+    depth = 0
+    composer.classList.remove("drop-over")
+    attachFileList(e.dataTransfer.files)
+    $("input").focus()
+  })
+  // a drop anywhere else must never open the file in the window
+  window.addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault() })
+  window.addEventListener("drop", (e) => { if (hasFiles(e)) e.preventDefault() })
+  // paste a screenshot (or copied files) straight into the message box
+  $("input").addEventListener("paste", (e) => {
+    const files = e.clipboardData ? [...e.clipboardData.files] : []
+    if (!files.length) return
+    e.preventDefault()
+    attachFileList(files)
+  })
+})()
+
 /* ---------- top buttons (visual for now) ---------- */
 for (const [id, msg] of [
   ["btn-devices", "Devices: coming soon"],

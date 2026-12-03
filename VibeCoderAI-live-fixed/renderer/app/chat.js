@@ -20,7 +20,10 @@ function glideStep() {
   chatGlide = 0
   const el = $("messages")
   if (!chatFollowing) return
-  const max = el.scrollHeight - el.clientHeight
+  // the steady spare space below the last line is not content: never glide into it
+  // (gliding into it lifted the chat, and it dropped back when the space closed)
+  const spare = window.vibeChatSteady && typeof window.vibeChatSteady.gap === "function" ? window.vibeChatSteady.gap() : 0
+  const max = Math.max(0, el.scrollHeight - el.clientHeight - spare)
   const dist = max - el.scrollTop
   if (dist <= 0.5) { window.vibeChatGliding = false; return }
   window.vibeChatGliding = true
@@ -1132,6 +1135,7 @@ function openSession(id) {
     (li) => li.dataset.id === id,
   )
   item?.classList.add("active")
+  if (window.vcSidebar) window.vcSidebar.markActive(id)
   renderSessionHistory(id)
   refreshSubagentIndex(id)
   refreshForms()

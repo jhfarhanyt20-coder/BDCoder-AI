@@ -549,6 +549,15 @@ function onEngineEvent(ev) {
       emitUI("schedule.started", sid, data)
       break
     }
+    case "side.started": {
+      // A chat the user moved out of another one streams like a normal prompt.
+      if (sid) {
+        runState.set(sid, { assistantMessageID: `asst_${Date.now().toString(36)}`, ordinal: 0, text: "", reasoningStarted: false, failed: null, source: "side" })
+        emitUI("session.execution.started", sid, { source: "side", parentId: ev.parentId })
+      }
+      emitUI("side.started", sid, data)
+      break
+    }
     case "text.delta": {
       if (!sid) break
       const state = runState.get(sid) || { assistantMessageID: `asst_${Date.now().toString(36)}`, ordinal: 0, text: "", reasoningStarted: false, failed: null }
@@ -962,6 +971,8 @@ const handlers = {
     return { sessions: rows, totalTokens: rows.reduce((n, r) => n + r.tokens, 0), totalCost: rows.reduce((n, r) => n + (r.estimatedCost || 0), 0), unknownCost: rows.some((r) => r.estimatedCost === null), using: id ? { ...sessions[0].usage } : undefined }
   },
   clearSessionRules: async (a = {}) => { const id = idOf(a); if (id) { const s = requireSession(id); s.rules = []; engine.store.save(s) }; return { cleared: true } },
+  // notes left by chats this chat moved into their own session
+  sideNotes: async (a = {}) => { try { const s = engine.getSession(a.sessionID || a.sessionId); return Array.isArray(s && s.sideNotes) ? s.sideNotes : [] } catch { return [] } },
   listSessions: async (a = {}) => engine.listSessions({ dir: a.all ? undefined : (a.directory || a.dir || currentDirectory) }),
   createSession: async (a = {}) => {
     const directory = safeResolveDirectory(a.directory || a.dir || currentDirectory)
@@ -1321,6 +1332,24 @@ const handlers = {
     return result.filePaths || []
   },
   readAttachment: async (a = {}) => readAttachmentData(typeof a === "string" ? a : a.path),
+  // Files the user dropped on the composer. The paths come from the preload
+  // (webUtils.getPathForFile on a real drop), so a drop counts like a pick.
+  dropAttachments: async (a = {}) => {
+    const list = Array.isArray(a) ? a : Array.isArray(a.paths) ? a.paths : []
+    const out = []
+    for (const p of list.slice(0, 20)) {
+      const full = path.resolve(String(p || ""))
+      try {
+        if (!fs.existsSync(full) || !fs.statSync(full).isFile()) { out.push({ path: full, name: path.basename(full), error: "Folders cannot be attached; drop files." }); continue }
+        pickedAttachmentPaths.add(full)
+        out.push(readAttachmentData(full))
+      } catch (e) {
+        pickedAttachmentPaths.delete(full)
+        out.push({ path: full, name: path.basename(full), error: String((e && e.message) || e) })
+      }
+    }
+    return out
+  },
   ensureAgent: async () => ({ agents: [{ id: "vibecoderai", name: "BDCoder AI", enabled: !disabledAgents.has("vibecoderai") }], active: activeAgent }),
   switchAgent: async (a = {}) => { const name = String(a.name || a.id || "BDCoder AI"); if (!name.trim()) throw new Error("Agent name is required"); activeAgent = name; engine.agentName = name; persistUIState(); return { active: name } },
   listAgents: async () => ({ agents: [{ id: "vibecoderai", name: "BDCoder AI", enabled: !disabledAgents.has("vibecoderai") }] }),
@@ -1541,6 +1570,8 @@ const handlers = {
   browserFill: async (a = {}) => normalizeResult(await engine.browserFill(a)),
   browserPress: async (a = {}) => normalizeResult(await engine.browserPress(a)),
   browserScroll: async (a = {}) => normalizeResult(await engine.browserScroll(a)),
+  browserClickAt: async (a = {}) => normalizeResult(await engine.browserClickAt(a)),
+  browserType: async (a = {}) => normalizeResult(await engine.browserType(a)),
   // ---- Desktop auto-update status + preferences (read-only / safe) ----
   appUpdateStatus: async () => {
     if (!updater.enabled()) {
@@ -1556,11 +1587,11 @@ const handlers = {
 }
 
 const preloadNames = [
-  "info","setMode","windowTheme","windowMinimize","windowMaximize","windowClose","trustList","trustRevoke","getAllUsage","clearSessionRules","browserCreateTab","browserCloseTab","browserListTabs","browserCurrent","browserNavigate","browserScreenshot","browserEvaluate","browserSnapshot","browserClick","browserFill","browserPress","browserScroll",
-  "listSessions","createSession","getMessages","renameSession","deleteSession","revertSession","undoSession","listSnapshots","listStepSnapshots","previewSnapshot","undoStepSession","redoSession","listRedo","getTrail","prompt","queuePrompt","resumeRun","interrupt","compactSession","getCompactionSettings","setCompactionSettings",
+  "info","setMode","windowTheme","windowMinimize","windowMaximize","windowClose","trustList","trustRevoke","getAllUsage","clearSessionRules","browserCreateTab","browserCloseTab","browserListTabs","browserCurrent","browserNavigate","browserScreenshot","browserEvaluate","browserSnapshot","browserClick","browserFill","browserPress","browserScroll","browserClickAt","browserType",
+  "listSessions","sideNotes","createSession","getMessages","renameSession","deleteSession","revertSession","undoSession","listSnapshots","listStepSnapshots","previewSnapshot","undoStepSession","redoSession","listRedo","getTrail","prompt","queuePrompt","resumeRun","interrupt","compactSession","getCompactionSettings","setCompactionSettings",
   "listShells","shellOutput","shellInput","backgroundSession","backgroundShell","cancelShell","setPermissions","listPermissionRequests","replyPermission","listForms","replyForm","cancelForm",
   "listModels","listAllModels","listModelLimits","setModel","providerCatalog","providerList","providerSave","providerRemove","providerDraftSave","providerDraftLoad","providerDraftRemove","providerDisabled","providerKey","providerModels","providerModel","providerMeta","fallbackGet","fallbackSave","fallbackReset",
-  "cwd","setDirectory","getDirectory","gitBranch","pickProject","pickAttachments","readAttachment","ensureAgent","switchAgent","listAgents","setAgentDisabled","mcpList","mcpAdd","mcpRemove","subagentCreate","subagentList","subagentStatus","subagentResult","subagentDetails","subagentResume","subagentStop","crewChanges","crewMerge","crewDiscard","subagentToggle","computerUseGet","computerUseSet","commandsList","hooksList","openSettingsFolder","connectorsList","connectorConnect","connectorCancel","connectorDisconnect","schedulesList","scheduleSave","scheduleDelete","scheduleToggle","scheduleRun","scheduleHistory","schedulePick",
+  "cwd","setDirectory","getDirectory","gitBranch","pickProject","pickAttachments","readAttachment","dropAttachments","ensureAgent","switchAgent","listAgents","setAgentDisabled","mcpList","mcpAdd","mcpRemove","subagentCreate","subagentList","subagentStatus","subagentResult","subagentDetails","subagentResume","subagentStop","crewChanges","crewMerge","crewDiscard","subagentToggle","computerUseGet","computerUseSet","commandsList","hooksList","openSettingsFolder","connectorsList","connectorConnect","connectorCancel","connectorDisconnect","schedulesList","scheduleSave","scheduleDelete","scheduleToggle","scheduleRun","scheduleHistory","schedulePick",
   "pluginList","pluginAdd","pluginRemove","builtins","installBuiltinPlugin","removeBuiltinPlugin","marketplace","installSkill","removeSkill","installCustomSkill","removeCustomSkill","importGitHubSkills","registryAdd","registryRemove","memoryPath","memoryList","memoryAdd","memoryRemove","openMemoryFile","todoList","todoSave","cliInfo","cliInstallTested","cliUpdateCheck","authStatus","authConnect","authDisconnect","upgradeInfo","startUpgrade","ownerScan","ownerVerify","notify","openExternal","restartEvents","logError","openErrorLog","appUpdateStatus","appUpdateSetPrefs","codeTree","codeRead","codeWrite"
 ]
 

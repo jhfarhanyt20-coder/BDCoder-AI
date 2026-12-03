@@ -395,6 +395,14 @@ function createRenderer(opts = {}) {
         }
         break
       }
+      case "side.created":
+        line(c.cyan("↗ ") + c.bold(`Moved to a new session: ${ev.title || ""}`) + c.dim(`  ${ev.childId || ""}`))
+        note("  it works on its own; a note comes here when it is done (/sessions to open it)")
+        break
+      case "side.finished":
+        line((ev.status === "failed" ? c.yellow("⚠ ") : c.green("✓ ")) + c.bold(`${ev.status === "failed" ? "New session stopped" : "New session finished"}: ${ev.title || ""}`))
+        if (ev.summary) note("  " + clip(ev.summary, 200))
+        break
       case "question.replied":
         note("  answered")
         break
