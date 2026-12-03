@@ -929,6 +929,9 @@ locally with build/installer.nsh before tagging.
 
 ## 24. Release 0.3.33 — full browser hands, folder sidebar, new-session offer
 
+Released and verified 2026-12-04: tag v0.3.33, CI green, assets BDCoderAI-0.3.33.exe,
+.exe.blockmap, latest.yml (version 0.3.33) and BDCoder-CLI-0.3.33.tgz. Website news updated to 0.3.33.
+
 - **Agent browser like a person**: `browser.click_at` (x/y from the latest
   screenshot or a snapshot's (x,y)), `browser.type` (keyboard insert at the
   focus: code cells, editors, rich text), `browser.press` takes combos
