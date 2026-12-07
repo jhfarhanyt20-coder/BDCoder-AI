@@ -82,7 +82,7 @@ const BUILTIN = [
     mode: "subagent",
     system: "You are an exploration agent. Search and read code or web sources, then report findings. Do not edit files and do not run commands.",
     // Only these tools are offered to it: it never sees edit, write or shell tools.
-    tools: ["read", "list", "grep", "glob", "diagnostics", "webfetch", "todowrite", "skill", "playbook", "memory"],
+    tools: ["read", "list", "grep", "glob", "diagnostics", "webfetch", "websearch", "notebook_read", "todowrite", "skill", "playbook", "memory"],
     permissions: [
       { action: "edit", resource: "**", effect: "deny" },
       { action: "write", resource: "**", effect: "deny" },

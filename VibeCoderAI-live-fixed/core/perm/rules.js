@@ -57,6 +57,8 @@ const DEFAULT_RULES = [
   { tool: "facebook", pattern: "read**", action: "allow" },
   // Reading BDCoder's own product guide is always free.
   { tool: "vibecoder_help", pattern: "*", action: "allow" },
+  // Web search only reads public search results: no prompt.
+  { tool: "websearch", pattern: "*", action: "allow" },
   // the agent's own scratch folder (./.vibe-scratch): creating, editing and
   // reading files inside it never asks - it is the agent's private workspace.
   // Only FILE tools get this: the old any-tool rule also matched bash (any

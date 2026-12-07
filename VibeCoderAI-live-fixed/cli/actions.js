@@ -7,7 +7,7 @@ const { THEMES, configureTheme, safeText, providerName } = require("./theme")
 const settings = require("./settings")
 const { publicData } = require("../core/control")
 
-const COMMANDS = ["help", "chat", "run", "resume", "serve", "attach", "trust", "models", "provider", "fallback", "profile", "auth", "sessions", "session", "compact", "undo", "redo", "steps", "diff", "usage", "skills", "playbooks", "agents", "recipes", "mcp", "plugins", "extensions", "tools", "doctor", "memory", "config", "access", "computer", "connectors", "schedule", "permissions", "locks", "forms", "crew", "shells", "shell", "trail", "todos", "browser", "marketplace", "registry", "theme", "init", "completion"]
+const COMMANDS = ["help", "chat", "run", "resume", "serve", "attach", "trust", "models", "provider", "fallback", "profile", "auth", "sessions", "session", "compact", "undo", "redo", "steps", "diff", "usage", "skills", "playbooks", "agents", "recipes", "mcp", "plugins", "extensions", "tools", "doctor", "memory", "config", "access", "computer", "search", "connectors", "schedule", "permissions", "locks", "forms", "crew", "shells", "shell", "trail", "todos", "browser", "marketplace", "registry", "theme", "init", "completion"]
 const HELP = `vibe - BDCoder coding agent CLI
 
   vibe / vibe chat             interactive agent, pickers and multiline composer
@@ -37,6 +37,8 @@ const HELP = `vibe - BDCoder coding agent CLI
   vibe usage                  tokens, reasoning, cache and cost
   vibe theme [name]            terminal colors
   vibe computer [on|off]      Computer Use: screen, mouse, keyboard (default on)
+  vibe search "<query>"       web search: --count <n> --site <domain> --recency day|week|month|year
+                               subcommands: status, backend <name>, key <name>, key rm <name>
   vibe connectors [github|facebook connect|status|disconnect]  sign in for the agent
   vibe schedule               run a task by itself at a set time (list/add/edit/
                                show/history/run/enable/disable/remove)
@@ -62,6 +64,8 @@ Examples
   vibe shell output <shell-id> --session <session-id>
   vibe config set compaction.keep.tokens 12000
   vibe session export <session-id> --output chat.json
+  vibe search "node 22 release notes" --count 5 --recency month
+  vibe search backend brave    (then: vibe search key brave)
   vibe schedule add --name "Daily check" --prompt "Run the tests" --daily 09:00
   vibe schedule add --name "Post" --kind facebook_post --page <page-id> --message "Hi" --weekly mon,wed --time 18:30 --approve
 
@@ -628,6 +632,56 @@ If it did not open: ${st.pending.verificationUri}
         if (engine) engine.computerUse = { ...(engine.computerUse || {}), enabled: sub === "on" && process.platform === "win32", askRisky: true }
         show({ computerUse: sub === "on", saved: true }, () => log(sub === "on" ? "Computer Use turned on." : "Computer Use turned off. The agent will not use the mouse, keyboard or screen."))
       }
+      break
+    }
+    case "search": {
+      // Same web search the agent uses (core/tools/websearch.js) and the same
+      // settings as Settings → Browser Use in the app.
+      const ws = require("../core/tools/websearch")
+      const home = ctx.home
+      const statusText = (st) => [
+        `Web search: ${st.activeLabel}` + (st.picked !== st.active ? ` (picked ${ws.BACKENDS[st.picked].label}, which has no key yet)` : ""),
+        ...st.backends.map((b) => `  ${b.id === st.active ? "*" : " "} ${b.id.padEnd(11)} ${b.label}${b.needsKey ? (b.hasKey ? "  key saved" : "  no key") : "  no key needed"}`),
+        "Change it: vibe search backend <name>   Add a key: vibe search key <name>",
+      ].join(String.fromCharCode(10))
+      if (sub === "status") { show(ws.status(home), (v) => log(statusText(v))); break }
+      if (sub === "backend") {
+        if (!rest[0]) { show(ws.status(home), (v) => log(statusText(v))); break }
+        ws.setBackend(rest[0], home)
+        show(ws.status(home), (v) => log(statusText(v)))
+        break
+      }
+      if (sub === "key") {
+        const removing = ["rm", "remove"].includes(rest[0])
+        const which = removing ? rest[1] : rest[0]
+        const def = ws.BACKENDS[ws.normBackend(which)]
+        if (!def || !def.needsKey) throw new Error("usage: vibe search key <brave|tavily|serper|exa>  or  vibe search key rm <name>")
+        if (removing) { ws.setKey(def.id, "", home); show({ removed: true, backend: def.id }, () => log(`${def.label} key removed.`)); break }
+        const key = input
+          ? await input.read(`${def.label} API key: `, { secret: true, interrupt: true })
+          : fileTextInput(4096)
+        const clean = String(key || "").trim()
+        if (!clean) throw new Error("No key saved: the input was empty or cancelled.")
+        ws.setKey(def.id, clean, home)
+        if (ws.loadSettings(home).backend === "duckduckgo") ws.setBackend(def.id, home)
+        show({ saved: true, backend: def.id }, () => log(`Saved. Web search now uses ${ws.status(home).activeLabel}.`))
+        break
+      }
+      const words = [sub, ...rest].filter((w) => w != null)
+      const q = { count: flags.limit }
+      const terms = []
+      for (let i = 0; i < words.length; i++) {
+        const w = String(words[i])
+        const m = /^--?(count|n|site|recency)(?:=(.*))?$/.exec(w)
+        if (!m) { terms.push(w); continue }
+        const value = m[2] !== undefined ? m[2] : words[++i]
+        if (value === undefined) throw new Error(`${w} needs a value.`)
+        q[m[1] === "n" ? "count" : m[1]] = value
+      }
+      q.query = terms.join(" ")
+      if (!q.query.trim()) throw new Error('usage: vibe search "<query>" [--count n] [--site domain] [--recency day|week|month|year]')
+      const res = await ws.search(q, { home })
+      show(res, (v) => log(ws.format(v)))
       break
     }
     case "mcp": {

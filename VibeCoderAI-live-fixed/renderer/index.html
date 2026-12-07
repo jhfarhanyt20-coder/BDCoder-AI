@@ -929,12 +929,31 @@
               </div>
               <span class="cfg-tag">always on</span>
             </div>
-            <div class="s-row">
+            <div class="s-row s-row-top" id="websearch-card">
               <div class="s-col">
                 <div class="s-name">Search the web</div>
-                <div class="s-desc">There is no separate search tool: the agent opens a search page in the built-in browser (or fetches it) and reads the results.</div>
+                <div class="s-desc" id="websearch-desc">Built-in. The agent searches the web and gets a short list of results (title, link, snippet). DuckDuckGo works without a key; add a key to use Brave Search, Tavily, Serper or Exa.</div>
+                <div class="s-desc" id="websearch-note" hidden></div>
               </div>
-              <span class="cfg-tag">through the browser</span>
+              <span class="cfg-tag" id="websearch-active">DuckDuckGo</span>
+            </div>
+            <div class="s-row" id="websearch-controls">
+              <div class="s-col">
+                <label class="s-desc" for="websearch-backend">Search service</label>
+                <select class="s-input s-select-compact" id="websearch-backend">
+                  <option value="duckduckgo">DuckDuckGo (no key)</option>
+                  <option value="brave">Brave Search</option>
+                  <option value="tavily">Tavily</option>
+                  <option value="serper">Serper</option>
+                  <option value="exa">Exa</option>
+                </select>
+              </div>
+              <div class="s-col" id="websearch-key-col" hidden>
+                <label class="s-desc" for="websearch-key">API key <span id="websearch-key-state"></span></label>
+                <input class="s-input mono" id="websearch-key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the key" />
+              </div>
+              <button class="save-btn" id="btn-websearch-save" type="button">Save</button>
+              <button class="danger-btn" id="btn-websearch-remove" type="button" hidden>Remove key</button>
             </div>
           </div>
 

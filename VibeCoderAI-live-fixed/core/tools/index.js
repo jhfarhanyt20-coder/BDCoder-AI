@@ -19,6 +19,8 @@ const { isSecretFile, redactText } = require("../harness/guard")
 const { hasDynamicShell } = require("../perm/builtin")
 const snapshots = require("../store/snapshots")
 const { diagnose, inspect: inspectDiagnostics, format: formatDiagnostics } = require("./diagnostics")
+const { websearch } = require("./websearch")
+const { notebook_read, notebook_edit, notebook_run } = require("./notebook")
 
 /** Up to `max` existing files whose names look like `abs` (same folder first, then a short walk). */
 function similarPaths(abs, cwd, max = 4) {
@@ -1733,7 +1735,7 @@ const apply_patch = {
   },
 }
 
-const ALL = [read, write, edit, multiedit, apply_patch, list, bash, shellList, shellOutput, shellInput, diagnostics, grep, glob, todowrite, question, webfetch, playbook, skill, memory, subagentResult, subagentStatus, subagentStop, newSession]
+const ALL = [read, write, edit, multiedit, apply_patch, list, bash, shellList, shellOutput, shellInput, diagnostics, grep, glob, todowrite, question, webfetch, websearch, playbook, skill, memory, subagentResult, subagentStatus, subagentStop, newSession, notebook_read, notebook_edit, notebook_run]
 
 // Browser tools (optional - require electron backend)
 try {
