@@ -1118,3 +1118,6 @@ html[data-theme] li.sg-picked, html[data-theme] .session-list li.sg-picked { bac
 .sg-menu button { text-align: left; padding: 7px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font: inherit; font-size: calc(13px * var(--fs-scale, 1)); cursor: pointer; }
 .sg-menu button:hover { background: var(--hover); color: var(--text-strong); }
 .sg-menu button.danger { color: var(--danger, #e5534b); }
+
+/* Plan mode chosen in the permission menu */
+html[data-theme] .mode-pill.plan-on { color: var(--text); border-color: var(--accent); background: var(--accent-soft); }

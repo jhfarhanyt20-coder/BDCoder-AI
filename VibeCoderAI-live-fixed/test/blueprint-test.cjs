@@ -106,6 +106,9 @@ assert.strictEqual(forms.formPayload("s", "f", q).fields[0].detail, q[0].detail)
 
     // app: chip in the composer, IPC, live event; CLI: /plan, status label, plan text
     assert.match(read("renderer/index.html"), /id="btn-plan"/)
+    // plan mode is chosen in the permission menu (not a separate button)
+    assert.match(read("renderer/index.html"), /data-access="plan"/)
+    assert.ok(read("renderer/app/account.js").includes('if (item.dataset.access === "plan") return togglePlanMode(true)'))
     assert.match(read("renderer/app/account.js"), /function togglePlanMode/)
     assert.match(read("renderer/app/live-events.js"), /type === "plan\.mode"/)
     assert.match(read("renderer/app/activity.js"), /q-detail/)

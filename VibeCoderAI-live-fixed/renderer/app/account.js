@@ -653,6 +653,7 @@ function setAccess(key) {
     it.classList.toggle("selected", it.dataset.access === key),
   )
   applyPermissionMode()
+  if (typeof planChipOn !== "undefined" && planChipOn) renderPlanChip(true)
 }
 
 /* ---------- Blueprint (plan mode) chip ---------- */
@@ -662,10 +663,25 @@ let planChipOn = false
 function renderPlanChip(on) {
   planChipOn = on === true
   const b = $("btn-plan")
-  if (!b) return
-  b.classList.toggle("on", planChipOn)
-  b.setAttribute("aria-pressed", planChipOn ? "true" : "false")
-  $("plan-label").textContent = planChipOn ? "Plan mode" : "Plan"
+  if (b) {
+    b.classList.toggle("on", planChipOn)
+    b.setAttribute("aria-pressed", planChipOn ? "true" : "false")
+    $("plan-label").textContent = planChipOn ? "Plan mode" : "Plan"
+  }
+  // Plan mode is one of the permission modes in the menu: while it is on the
+  // pill says so; the access mode underneath is kept for when it is turned off.
+  const pill = $("btn-access")
+  if (pill) {
+    const m = ACCESS_META[pillState.access] || ACCESS_META.ask
+    $("access-label").textContent = planChipOn ? "Plan mode" : m.label
+    pill.classList.toggle("plan-on", planChipOn)
+    pill.classList.toggle("orange", !planChipOn && m.orange)
+    const ic = pill.querySelector(".ic")
+    if (ic) ic.textContent = planChipOn ? "📐" : "🛡"
+  }
+  document.querySelectorAll("#access-menu .drop-item").forEach((it) =>
+    it.classList.toggle("selected", planChipOn ? it.dataset.access === "plan" : it.dataset.access === pillState.access),
+  )
 }
 async function refreshPlanChip(sessionID = state.activeSessionID) {
   if (!sessionID || !vibe.planMode) return renderPlanChip(false)
@@ -673,13 +689,14 @@ async function refreshPlanChip(sessionID = state.activeSessionID) {
   if (sessionID !== state.activeSessionID) return
   renderPlanChip(!!(r && r.ok && (r.data?.planMode ?? r.planMode)))
 }
-async function togglePlanMode() {
+async function togglePlanMode(force) {
   let sessionID = state.activeSessionID
+  const want = typeof force === "boolean" ? force : !planChipOn
+  if (want === planChipOn) return renderPlanChip(want)
   if (!sessionID) {
-    // no chat yet: the chip still turns on and applies to the next chat
-    return renderPlanChip(!planChipOn)
+    // no chat yet: the mode still turns on and applies to the next chat
+    return renderPlanChip(want)
   }
-  const want = !planChipOn
   const r = await vibe.planMode({ sessionID, on: want })
   if (r && r.ok === false) return showError("Could not switch plan mode", r.error || "Unknown error", { key: "plan-mode" })
   hideError("plan-mode")
@@ -717,7 +734,12 @@ function wireMenu(btnID, menuID, onPick) {
   })
 }
 
-wireMenu("btn-access", "access-menu", (item) => setAccess(item.dataset.access))
+wireMenu("btn-access", "access-menu", (item) => {
+  // "Plan mode" sits in the same menu; any other choice leaves plan mode
+  if (item.dataset.access === "plan") return togglePlanMode(true)
+  setAccess(item.dataset.access)
+  if (planChipOn) togglePlanMode(false)
+})
 wireMenu("btn-thinking", "thinking-menu", (item) => setThinking(item.dataset.think))
 $("btn-ctx").onclick = async (e) => {
   e.stopPropagation()
