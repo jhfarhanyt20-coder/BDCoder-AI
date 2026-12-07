@@ -3,6 +3,7 @@
  * User config: <VIBE_HOME>/config.json (optional; every key has a safe default).
  *
  * {
+ *   "configVersion": 1,         // layout version; see core/config-migrate.js (missing = written by 0.3.33 or older)
  *   "compaction": {
  *     "auto": true,             // false = no automatic compaction; /compact and overflow recovery still work
  *     "keep": { "tokens": 0 },  // recent history to keep after a checkpoint; 0 = automatic (today's min(20000, 20%))
@@ -14,11 +15,14 @@
  * }
  *
  * The file is read on demand (a few hundred bytes) so an edit takes effect on the
- * next prompt without restarting the app.
+ * next prompt without restarting the app. Loading upgrades old files once
+ * (with a config.json.bak-v<N> backup), keeps unknown fields, and reports bad
+ * values instead of crashing: see core/config-migrate.js.
  */
 const fs = require("fs")
 const path = require("path")
 const { homeDir } = require("./util")
+const migrate = require("./config-migrate")
 
 const DEFAULTS = {
   compaction: {
@@ -54,12 +58,34 @@ function configFile(home) {
   return path.join(home || homeDir(), "config.json")
 }
 
+/**
+ * Full load: migrated document (unknown fields kept), the normalized known
+ * settings and the list of problems found. Never throws.
+ * options.write = false only reports; nothing on disk changes.
+ */
+function loadConfig(home, options = {}) {
+  const result = migrate.loadConfigFile(configFile(home), options)
+  return { ...result, config: { compaction: normalizeCompaction(result.doc && result.doc.compaction) } }
+}
+
+/** Problems in config.json as readable lines, for `vibe config check` and the app banner. */
+function checkConfig(home, options = {}) {
+  const result = loadConfig(home, options)
+  return {
+    file: result.file,
+    exists: result.exists,
+    configVersion: result.exists && !result.broken && result.doc.configVersion !== undefined ? result.doc.configVersion : null,
+    currentVersion: migrate.CONFIG_VERSION,
+    migrated: result.migrated,
+    broken: result.broken,
+    problems: result.problems,
+    messages: migrate.formatProblems(result.problems),
+    ok: result.problems.length === 0,
+  }
+}
+
 function readConfig(home) {
-  let raw = {}
-  try {
-    raw = JSON.parse(fs.readFileSync(configFile(home), "utf8"))
-  } catch {}
-  return { compaction: normalizeCompaction(raw && raw.compaction) }
+  return loadConfig(home).config
 }
 
 const compactionConfig = (home) => readConfig(home).compaction
@@ -72,10 +98,9 @@ const compactionConfig = (home) => readConfig(home).compaction
  */
 function updateCompaction(home, patch) {
   const file = configFile(home)
-  let raw = {}
-  try {
-    raw = JSON.parse(fs.readFileSync(file, "utf8"))
-  } catch {}
+  // Migrates an old file first (backup kept); a broken file is copied aside
+  // before it is replaced, so nothing the user wrote is lost.
+  let raw = migrate.loadConfigFile(file).doc
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) raw = {}
   const previous = raw.compaction && typeof raw.compaction === "object" && !Array.isArray(raw.compaction)
     ? raw.compaction
@@ -91,6 +116,7 @@ function updateCompaction(home, patch) {
   }
   const normalized = normalizeCompaction(merged)
   const next = {
+    configVersion: migrate.CONFIG_VERSION,
     ...raw,
     compaction: {
       ...previous,
@@ -108,4 +134,4 @@ function updateCompaction(home, patch) {
   return normalized
 }
 
-module.exports = { DEFAULTS, configFile, readConfig, compactionConfig, updateCompaction, normalizeCompaction }
+module.exports = { DEFAULTS, CONFIG_VERSION: migrate.CONFIG_VERSION, configFile, loadConfig, checkConfig, readConfig, compactionConfig, updateCompaction, normalizeCompaction }

@@ -1,0 +1,4 @@
+{
+  "compaction": {
+    "auto": false,
+  }
