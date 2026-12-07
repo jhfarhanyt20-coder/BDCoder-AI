@@ -632,7 +632,7 @@ async function runCommand(ctx, argv) {
       else log(`A browser tab opens for ${label}. Sign in there and allow BDCoder.
 If it did not open: ${st.pending.verificationUri}
 `)
-      try { if (process.platform === "win32") require("node:child_process").spawn("explorer.exe", [st.pending.verificationUri], { detached: true, stdio: "ignore" }).unref() } catch {}
+      try { require("../core/platform").openExternal(st.pending.verificationUri) } catch {}
       log(c.dim(`Waiting for you to finish on ${label}… (Ctrl+C to cancel)`))
       while (st.pending && !st.connected) {
         await new Promise((r) => setTimeout(r, st.pending.mode === "web" ? 2000 : 5000))

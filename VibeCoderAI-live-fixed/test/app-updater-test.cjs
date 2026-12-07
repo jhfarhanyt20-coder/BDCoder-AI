@@ -6,6 +6,9 @@
 // task requires that GitHub credentials/repo are configured for that).
 const assert = require("node:assert/strict")
 const Module = require("node:module")
+// These tests drive the Windows electron-updater path on every OS (the macOS /
+// Linux manual path is covered in test/platform-test.cjs).
+process.env.VIBE_UPDATER_MODE = "auto"
 
 let passed = 0
 let failed = false

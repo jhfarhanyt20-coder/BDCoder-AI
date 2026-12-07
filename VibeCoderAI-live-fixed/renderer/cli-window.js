@@ -14,7 +14,8 @@
   const keys = document.getElementById("keys")
   const ctx = canvas.getContext("2d", { alpha: false })
   const FONT_SIZE = 15
-  const FAMILY = '"Cascadia Mono", Consolas, "Nirmala UI", "Segoe UI Emoji", "Segoe UI Symbol", monospace'
+  // Windows fonts first (unchanged), then macOS / Linux monospace and Bangla fonts.
+  const FAMILY = '"Cascadia Mono", Consolas, "Nirmala UI", "Segoe UI Emoji", "Segoe UI Symbol", Menlo, "SF Mono", "DejaVu Sans Mono", "Liberation Mono", "Noto Sans Bengali", "Kohinoor Bangla", "Bangla Sangam MN", "Lohit Bengali", "Apple Color Emoji", "Noto Color Emoji", monospace'
   let cellW = 9, cellH = 20, baseline = 15
   let frame = null
   let blinkOn = true

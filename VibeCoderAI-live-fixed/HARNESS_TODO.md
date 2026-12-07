@@ -993,3 +993,17 @@ Local commits on master, not pushed, not tagged; release only on the user's word
   Not done (optional): asking a cheap model to score calls the rules cannot place;
   those still ask.
 - Tests: `test/blueprint-test.cjs`, `test/auto-access-test.cjs` (in `npm test`).
+
+## 26. macOS and Linux (unreleased)
+
+- `core/platform.js`: shell (bash, `/bin/sh` fallback), kill, PATH lookup, npm
+  shims, links, app data folders, Bangla fonts, Ctrl/Cmd labels, Computer Use
+  gating. Windows behaviour unchanged. Details: `docs/PLATFORMS.md`.
+- Updater: Windows keeps electron-updater + `latest.yml`; macOS / Linux check the
+  GitHub latest-release API and Update Now opens the release page (no in-app
+  install path there yet). `VIBE_UPDATER_MODE` overrides (tests).
+- Electron: macOS app/Edit/Window menu, `build/icon.png` (512 px) off Windows.
+- Packaging: `build.mac` (dmg + zip, x64 + arm64, unsigned), `build.linux`
+  (AppImage + deb, x64); `.github/workflows/build-mac-linux.yml` runs `npm test`
+  and builds on macos-latest + ubuntu-latest, artifacts only, never releases.
+- Tests: `test/platform-test.cjs` (in `npm test`).

@@ -50,6 +50,7 @@ const path = require("path")
 const { spawn } = require("child_process")
 const { StringDecoder } = require("string_decoder")
 const { newId, homeDir } = require("./util")
+const platform = require("./platform")
 
 // PowerShell 5.1 serializes its own error/warning records as CLIXML when the
 // script arrives through -EncodedCommand. Native tool output stays plain text.
@@ -317,7 +318,8 @@ function createShell({ sessionID, command, cwd, background = false, env, emit, t
       fs.writeFileSync(scriptFile, "\uFEFF" + powershellScript, "utf8")
       args = ["-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", scriptFile]
     }
-    child = spawn(win ? "powershell.exe" : "bash", args, {
+    // macOS / Linux: bash, or /bin/sh where bash is missing (core/platform.js).
+    child = spawn(win ? "powershell.exe" : platform.posixShell().command, args, {
       cwd: job.cwd,
       // A background job must survive an interrupt of the agent run. On POSIX a
       // detached process group also lets us kill the whole tree.

@@ -704,8 +704,11 @@ function applyComputerUseUi(enabled, supported = true) {
   t.setAttribute("aria-checked", enabled ? "true" : "false")
   if (!supported) {
     t.classList.add("disabled")
+    t.classList.remove("on")
+    t.setAttribute("aria-checked", "false")
+    t.setAttribute("aria-disabled", "true")
     const d = $("computer-use-desc")
-    if (d) d.textContent = "Computer Use works on Windows."
+    if (d) d.textContent = "Computer Use works on Windows only. On macOS and Linux its tools are not offered to the agent; everything else works as usual."
   }
 }
 async function loadComputerUse() {

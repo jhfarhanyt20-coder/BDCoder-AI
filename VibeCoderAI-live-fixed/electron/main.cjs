@@ -33,8 +33,10 @@ function isUncFileUrl(url) {
 /* The native menu bar (File/Edit/View/Window) is not wanted - the app has its own
    UI. Copy/paste keeps working through the right-click menu and Ctrl+C/Ctrl+V
    (editable fields handle those in Chromium itself; plain chat selections get a
-   Ctrl+C handler in the renderer). */
-Menu.setApplicationMenu(null)
+   Ctrl+C handler in the renderer). On macOS, Cmd+C / Cmd+V / Cmd+Q only work
+   through the menu bar, so macOS keeps the standard app, Edit and Window menus. */
+if (process.platform === "darwin") Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: "appMenu" }, { role: "editMenu" }, { role: "windowMenu" }]))
+else Menu.setApplicationMenu(null)
 
 /** Right-click: Cut/Copy/Paste inside the composer, Copy for chat selections, Open link for links. */
 function attachContextMenu(win) {
@@ -69,7 +71,9 @@ function attachContextMenu(win) {
 
 function appIcon() {
   // packaged: extraResources copies build/icon.ico into <resources>/; dev: repo build/
-  const cands = [path.join(process.resourcesPath || "", "build", "icon.ico"), path.join(__dirname, "..", "build", "icon.ico")]
+  // macOS / Linux cannot load .ico: they use the 512 px PNG (build/icon.png).
+  const file = process.platform === "win32" ? "icon.ico" : "icon.png"
+  const cands = [path.join(process.resourcesPath || "", "build", file), path.join(__dirname, "..", "build", file), path.join(__dirname, "..", "build", "icon.ico")]
   return cands.find((x) => x && require("fs").existsSync(x))
 }
 
@@ -114,6 +118,7 @@ function createTray() {
     let img = file ? nativeImage.createFromPath(file) : null
     if (!img || img.isEmpty()) return null
     if (process.platform === "win32") img = img.resize({ width: 16, height: 16 })
+    else img = img.resize({ width: 18, height: 18 }) // macOS menu bar / Linux tray: the 512 px PNG would be huge
     tray = new Tray(img)
     tray.setToolTip("BDCoder AI")
     tray.setContextMenu(Menu.buildFromTemplate([

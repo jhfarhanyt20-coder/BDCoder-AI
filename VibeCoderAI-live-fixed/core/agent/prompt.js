@@ -241,7 +241,7 @@ function buildSystem({
     "",
     "# Environment",
     `- Working directory: ${cwd}`,
-    `- Platform: ${process.platform}${process.platform === "win32" ? " (shell: PowerShell)" : ""}`,
+    `- Platform: ${process.platform}${process.platform === "win32" ? " (shell: PowerShell)" : ` (shell: ${require("../platform").shellName()})`}`,
     `- Date: ${new Date().toISOString().slice(0, 10)}`,
     `- Git repository: ${git.repo ? "yes" + (git.branch ? ` (branch: ${git.branch})` : "") : "no"}`,
   )

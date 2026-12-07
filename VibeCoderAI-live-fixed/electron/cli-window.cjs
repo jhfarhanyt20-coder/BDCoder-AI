@@ -8,7 +8,8 @@
  * Why: Windows consoles cannot draw Bangla. Here the CLI runs as a child
  * process with the same code and settings as in a console (cli/host.js); it
  * sends each screen frame to this window, which draws it with the system's
- * Bangla font (Nirmala UI) and sends keys and mouse back as terminal input.
+ * Bangla font (Nirmala UI on Windows, Noto Sans Bengali / Kohinoor Bangla
+ * elsewhere) and sends keys and mouse back as terminal input.
  * The CLI draws its own title bar; this window is frameless and only moves,
  * minimizes, maximizes and closes when the CLI asks.
  */
@@ -22,7 +23,8 @@ const ROOT = path.join(__dirname, "..")
 const CLI = path.join(ROOT, "cli", "vibe.js")
 
 function iconPath() {
-  for (const p of [path.join(process.resourcesPath || "", "build", "icon.ico"), path.join(ROOT, "build", "icon.ico")]) {
+  const file = process.platform === "win32" ? "icon.ico" : "icon.png" // macOS / Linux cannot load .ico
+  for (const p of [path.join(process.resourcesPath || "", "build", file), path.join(ROOT, "build", file), path.join(ROOT, "build", "icon.ico")]) {
     try { if (p && fs.existsSync(p)) return p } catch {}
   }
   return undefined
@@ -39,7 +41,9 @@ function startCliWindow(argv = process.argv) {
   // Own data folder: never locks or touches the desktop app's window data.
   try { app.setPath("userData", path.join(app.getPath("appData"), "vibe-core-cli")) } catch {}
   try { app.setAppUserModelId("BDCoder.CLI") } catch {}
-  Menu.setApplicationMenu(null)
+  // macOS needs its app menu for Cmd+Q and the like; the CLI window draws its own keys.
+  if (process.platform === "darwin") Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: "appMenu" }, { role: "windowMenu" }]))
+  else Menu.setApplicationMenu(null)
 
   let win = null
   let child = null

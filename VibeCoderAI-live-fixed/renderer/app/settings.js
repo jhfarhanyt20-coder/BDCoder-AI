@@ -285,7 +285,7 @@ function renderAppUpdateStatus() {
   if (s.enabled) {
     switch (s.state) {
       case "checking": statusText = "Checking for the latest stable release…"; break
-      case "update-available": statusText = `Update available: ${fmtVersion(s.payload?.version)} — click Update Now`; break
+      case "update-available": statusText = s.payload?.manual ? `Update available: ${fmtVersion(s.payload?.version)} — Update Now opens the download page (macOS / Linux install by hand for now)` : `Update available: ${fmtVersion(s.payload?.version)} — click Update Now`; break
       case "update-not-available": statusText = "You're on the latest stable release."; break
       case "downloading": statusText = "Downloading update…"; break
       case "downloaded":
