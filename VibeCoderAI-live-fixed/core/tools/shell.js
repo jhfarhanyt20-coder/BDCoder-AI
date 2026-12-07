@@ -1,0 +1,431 @@
+"use strict"
+/** Shell tools: bash and the background shell jobs (shellList, shellOutput, shellInput). */
+const fs = require("fs")
+const path = require("path")
+const { homeDir } = require("../util")
+const jobs = require("../jobs")
+const { redactText } = require("../harness/guard")
+const { hasDynamicShell } = require("../perm/builtin")
+const { clip } = require("./common")
+
+
+/**
+ * After a failed command on Windows PowerShell 5.1: one short line per
+ * bash-only habit that appears in the command, so the next try works.
+ */
+function shellHint(command, output) {
+  if (process.platform !== "win32") return ""
+  const cmd = String(command)
+  const tips = []
+  if (/\|\|/.test(cmd)) tips.push('use "a; if (-not $?) { b }" instead of "||"')
+  if (/(^|[;&|]\s*)export\s+\w+=/.test(cmd) || /(^|[;&|]\s*)[A-Z_][A-Z0-9_]*=\S+\s+\w/.test(cmd)) tips.push('set variables with $env:NAME = "value"; (not export or NAME=value cmd)')
+  if (/\/dev\/null/.test(cmd)) tips.push("use $null instead of /dev/null")
+  if (/<<\s*['"]?\w+/.test(cmd)) tips.push("here-docs (<<EOF) do not exist; write the text to a file with the write tool first")
+  if (/(^|[\s;|&(])head\s+-n?\s*\d|(^|[\s;|&(])head\b/.test(cmd)) tips.push("use Select-Object -First N instead of head")
+  if (/(^|[\s;|&(])tail\b/.test(cmd)) tips.push("use Select-Object -Last N (or Get-Content -Tail N) instead of tail")
+  if (/(^|[\s;|&(])grep\b/.test(cmd)) tips.push("use Select-String (or the grep tool) instead of grep")
+  if (/(^|[\s;|&(])touch\b/.test(cmd)) tips.push("create files with the write tool or New-Item -ItemType File")
+  if (/(^|[\s;|&(])which\b/.test(cmd)) tips.push("use (Get-Command name).Source instead of which")
+  if (/(^|[\s;|&(])(sed|awk)\b/.test(cmd)) tips.push("edit files with the edit tool instead of sed/awk")
+  if (/(^|[\s;|&(])rm\s+-rf?\b/.test(cmd)) tips.push("use Remove-Item -Recurse -Force path instead of rm -rf")
+  if (/(^|[\s;|&(])mkdir\s+-p\b/.test(cmd)) tips.push("use New-Item -ItemType Directory -Force path instead of mkdir -p")
+  if (inlineScript(cmd)) tips.push("PowerShell changes the quotes and backslashes inside python -c / node -e code; write the code to a file in ./.vibe-scratch with the write tool and run that file instead")
+  if (/\\WindowsApps\\/i.test(cmd) && /access is denied/i.test(String(output))) tips.push("programs inside C:\\Program Files\\WindowsApps cannot be started directly; copy the program's folder into ./.vibe-scratch and run the copy")
+  if (!tips.length && /is not recognized as (the name of )?a cmdlet|is not recognized as an internal or external command/i.test(String(output))) {
+    tips.push("that program is not installed or not on PATH; check with (Get-Command name) or use another tool")
+  }
+  return tips.length ? `\nHint (Windows PowerShell 5.1): ${tips.join("; ")}.` : ""
+}
+
+/** python -c / node -e with quotes or backslashes in the code: PowerShell 5.1 mangles those. */
+function inlineScript(command) {
+  const m = /(?:^|[\s;|&(])(?:python3?|py|node)(?:\.exe)?\s+(?:-[A-Za-z]+\s+)*-(?:c|e)\s+(.+)/i.exec(String(command || ""))
+  if (!m) return false
+  const code = m[1]
+  return /\\/.test(code) || (code.match(/"/g) || []).length > 2 || /'[^']*"|"[^"]*'/.test(code)
+}
+
+/** Files a command sends its own output to (*> f, > f, 2>> f, Out-File f, Tee-Object f, Start-Transcript f). */
+function redirectTargets(command, cwd) {
+  const cmd = String(command || "")
+  const found = []
+  const add = (raw) => {
+    let p = String(raw || "").trim().replace(/^['"]|['"]$/g, "")
+    if (!p || /^\$null$/i.test(p) || /^&\d$/.test(p) || p.startsWith("$") || p.startsWith("-")) return
+    if (/^nul$/i.test(p) || p === "/dev/null") return
+    try { p = path.resolve(cwd || process.cwd(), p) } catch { return }
+    if (!found.includes(p)) found.push(p)
+  }
+  const target = String.raw`("[^"]+"|'[^']+'|[^\s;|&()<>]+)`
+  for (const m of cmd.matchAll(new RegExp(String.raw`(?:^|[^-=<>&\w])(?:\*|[1-6])?>>?(?!&)\s*` + target, "g"))) add(m[1])
+  for (const m of cmd.matchAll(new RegExp(String.raw`\b(?:Out-File|Tee-Object|Start-Transcript|Set-Content|Add-Content)\b(?:\s+-(?:FilePath|Path|LiteralPath))?\s+` + target, "gi"))) add(m[1])
+  return found
+}
+
+/** The last part of a log file, decoded (PowerShell 5.1 writes *> files as UTF-16). */
+function fileTail(file, max = 4000) {
+  const st = fs.statSync(file)
+  const len = Math.min(st.size, max * 2)
+  const buf = Buffer.alloc(len)
+  const head = Buffer.alloc(2)
+  const fd = fs.openSync(file, "r")
+  try {
+    fs.readSync(fd, buf, 0, len, st.size - len)
+    fs.readSync(fd, head, 0, 2, 0)
+  } finally { fs.closeSync(fd) }
+  let zeros = 0
+  for (let i = 1; i < buf.length; i += 2) if (buf[i] === 0) zeros++
+  const utf16 = (head[0] === 0xff && head[1] === 0xfe) || (len > 8 && zeros > len / 4)
+  let text = utf16 ? buf.subarray((st.size - len) % 2 ? 1 : 0).toString("utf16le") : buf.toString("utf8")
+  text = text.replace(/^﻿/, "").replace(/\r\n/g, "\n")
+  return { size: st.size, mtime: st.mtimeMs, text: text.length > max ? text.slice(-max) : text }
+}
+
+/** Where a command's redirected output really goes, with that file's latest lines. */
+function redirectNote(shell) {
+  if (!shell || !shell.command) return ""
+  const notes = []
+  for (const file of redirectTargets(shell.command, shell.cwd).slice(0, 3)) {
+    try {
+      if (!fs.existsSync(file)) { notes.push(`This command sends its output to ${file} (not created yet).`); continue }
+      if (!fs.statSync(file).isFile()) continue
+      const t = fileTail(file)
+      const ago = Math.max(0, Math.round((Date.now() - t.mtime) / 1000))
+      const lines = t.text.trimEnd().split("\n").slice(-20).join("\n")
+      notes.push(`This command sends its output to ${file} (${t.size} bytes, last written ${ago}s ago), so the live stream stays empty.` + (lines ? ` Latest lines of that file:\n${lines}` : " The file is still empty."))
+    } catch {}
+  }
+  return notes.join("\n\n")
+}
+
+/** Running shells that still use ./.vibe-scratch when a command is about to delete it. */
+function scratchDeleteConflict(command, sessionID) {
+  const cmd = String(command || "")
+  if (!/vibe-scratch/i.test(cmd) || !/(?:Remove-Item|\brm\b|\brmdir\b|\brd\b|\bdel\b|\berase\b|\bri\b)/i.test(cmd)) return null
+  const busy = jobs.list(sessionID).filter((j) => j.status === "running" && /vibe-scratch/i.test(String(j.command || "")))
+  return busy.length ? busy : null
+}
+
+const bash = {
+  name: "bash",
+  description:
+    "Execute a shell command and return its output. " +
+    (process.platform === "win32"
+      ? "Commands run on Windows using PowerShell with UTF-8 output. Use `;` as a command separator (`&&` is supported at top level; avoid `||`, `<<EOF` and other bash-only syntax). For CMD-only built-ins or batch syntax, explicitly use `cmd.exe /d /s /c \"your command\"`. For anything multi-step or script-like, write the script to a file in `./.vibe-scratch/` with the write tool and run it (`python file.py`) instead of chaining shell commands. Avoid `python -c \"...\"` and `node -e` when the code has quotes or backslashes: PowerShell changes them. Do not redirect a background command's output to a file (`*>`, `>`); let it stream so shellOutput can show it. " +
+        "PowerShell aliases: `curl` = Invoke-WebRequest, `ls` = Get-ChildItem, `cat` = Get-Content, `rm` = Remove-Item. " +
+        "Use the full cmdlet names when you need certainty. The result includes stdout, stderr, and the real process exit status; inspect all of them before deciding a build or command succeeded. "
+      : "") +
+    "Quote file paths containing spaces or special characters. " +
+    "Prefer dedicated tools over shell commands when possible. " +
+    "When output is large, the full result is saved to a file and a truncated preview is returned. " +
+    "Rely on automatic truncation unless filtering the output is more useful. " +
+    "Commands accept an optional timeout; background commands have no timeout by default. " +
+    "Background commands return immediately, and you will be notified when they complete.",
+  parameters: {
+    type: "object",
+    properties: {
+      command: { type: "string", description: "Shell command string to execute" },
+      timeout: {
+        type: "integer",
+        description: "Timeout in milliseconds. Set to 0 to disable the timeout. Defaults to 120000 for foreground commands. Background commands have no timeout by default.",
+      },
+      background: {
+        type: "boolean",
+        description:
+          "Run the command in the background and return immediately (useful for dev servers and long-running builds). " +
+          "You do not need to use '&' at the end of the command when using this parameter. " +
+          "You will be notified when it completes. DO NOT poll for completion.",
+      },
+      description: { type: "string", description: "Short human description of what this does" },
+    },
+    required: ["command"],
+  },
+  perm: (a) => {
+    const command = String(a.command || "")
+    // Dynamic command substitution can hide a second command after an
+    // allow-listed prefix. Ask even when a loose allow rule matches.
+    // PowerShell sub-expressions / script blocks (`(calc)`, `@(..)`, `& {..}`),
+    // Start-Process and nested shells (`cmd /c`, `powershell -enc`) count too.
+    // The loop carries this flag into every split segment.
+    const dynamic = /\$\(|`|\$\{|(?:^|[\s;|])iex(?:\s|$)|Invoke-Expression/i.test(command) || hasDynamicShell(command)
+    return { tool: "bash", subject: command, ...(dynamic ? { forceAsk: true } : {}) }
+  },
+  paths: () => [],
+  run(a, c) {
+    const busyScratch = scratchDeleteConflict(a.command, c.session && c.session.id)
+    if (busyScratch) {
+      return `Not run: this deletes ./.vibe-scratch while a running shell still uses it:\n${busyScratch.map(describeShell).join("\n")}\nWait for it to finish (or stop it with the user's OK), read its results, then clean up.`
+    }
+    const background = a.background === true
+    const latestUserIntent = [...(c.session?.messages || [])].reverse().map((message) => {
+      if (message?.role !== "user") return ""
+      return (message.parts || []).filter((part) => part?.type === "text" && !part.agentOnly).map((part) => part.text || "").join("\n").trim()
+    }).find(Boolean) || ""
+    const intent = (latestUserIntent || a.description || a.command || "Run the requested background command").slice(0, 2000)
+    const durableCompletion = !!(c.engine && typeof c.engine.recordShellResult === "function")
+    // Every temporary file an agent command creates belongs in the task's scratch
+    // folder, never the system temp: when `./.vibe-scratch/` exists its `tmp/`
+    // subfolder becomes TMP/TEMP/TMPDIR for the child shell. Without a scratch
+    // folder the normal OS temp is used (quick questions leave no folder behind).
+    const env = { AGENT: "1", VIBE_AGENT: "1" }
+    try {
+      const scratch = path.join(c.cwd || process.cwd(), ".vibe-scratch")
+      if (fs.existsSync(scratch)) {
+        const tmp = path.join(scratch, "tmp")
+        fs.mkdirSync(tmp, { recursive: true })
+        Object.assign(env, { VIBE_SCRATCH: scratch, TMP: tmp, TEMP: tmp, TMPDIR: tmp })
+      }
+    } catch {}
+    const h = jobs.createShell({
+      sessionID: c.session && c.session.id,
+      command: a.command,
+      cwd: c.cwd,
+      background,
+      env,
+      emit: c.emit,
+      toolCallId: c.toolCallId,
+      description: a.description,
+      intent,
+      onSettled: durableCompletion
+        ? (info, output) => c.engine.recordShellResult(c.session?.id, info, output)
+        : null,
+      onWaiting: durableCompletion && typeof c.engine.recordShellWaiting === "function"
+        ? (info, prompt, output) => c.engine.recordShellWaiting(c.session?.id, info, prompt, output)
+        : null,
+      onProgress: durableCompletion && typeof c.engine.recordShellProgress === "function"
+        ? (info, output) => c.engine.recordShellProgress(c.session?.id, info, output)
+        : null,
+    })
+    const ms = a.timeout === 0 ? 0 : Math.min(a.timeout || 120000, 600000)
+    // Every shell is announced when it starts (background or blocking), so the
+    // UI can show it and offer "Move to background" while it runs.
+    if (c.emit) c.emit({ type: "shell.started", shell: { ...h.info(), background } })
+    const bgNotice =
+      "You will be notified automatically when the command finishes. The notification will include the command's output. " +
+      "Unless the user explicitly asks otherwise, DO NOT poll for completion, even if you need the final result to continue. " +
+      "Repeatedly sleeping and reading or searching the output file is polling, not useful work. " +
+      "You may read the current output if it lets you do useful work now, but do not repeatedly check it while waiting for the command to finish. " +
+      "Keep working on anything that does not depend on the result. " +
+      "If you have nothing else to do, end your response; you will be resumed automatically when the command finishes. " +
+      "The terminal stream belongs to you: use shellOutput / shellList to inspect it yourself, and never ask the user to copy terminal output."
+    const backgroundText = (why) => {
+      const live = h.info()
+      const read = jobs.readOutput(h.id, { max: 12000 })
+      const tail = read && read.text ? read.text.trimEnd() : ""
+      const waiting = live.waitingForInput
+        ? `The process is waiting for input. Use shellInput with this shell ID. Never enter passwords, API keys or verification codes yourself - ask the user.`
+        : ""
+      return `${why ? why + "\n\n" : ""}` +
+        `Command moved to the background (shell ID: ${h.id}).\nOutput is streaming to: ${h.file}\n\n` +
+        (tail ? `Live output so far:\n${tail}\n\n` : "") +
+        (redirectNote(live) ? `${redirectNote(live)}\n\n` : "") +
+        (waiting ? `${waiting}\n\n` : "") +
+        bgNotice
+    }
+
+    return new Promise((resolve) => {
+      let settled = false
+      let note = ""
+      let timer = null
+      const finish = (out) => {
+        if (settled) return
+        settled = true
+        if (timer) clearTimeout(timer)
+        if (c.signal) c.signal.removeEventListener("abort", onAbort)
+        resolve(out)
+      }
+      const onAbort = () => {
+        note = "\n[interrupted by user]"
+        h.cancel()
+      }
+      if (!background && c.signal) c.signal.addEventListener("abort", onAbort, { once: true })
+
+      // One completion path for both foreground and background jobs. A
+      // backgrounded job keeps emitting after this tool call has returned.
+      h.done.then((info) => {
+        if (!info.backgrounded || !durableCompletion) c.emit({ type: "shell.ended", shell: info })
+        if (info.backgrounded) {
+          // Engine-backed runs deliver this from recordShellResult(), outside
+          // the old run queue. Direct/library tool calls retain the fallback.
+          if (!durableCompletion) c.emit({ type: "shell.completed", shell: info, output: jobs.output(h.id, 30000) || "" })
+          return
+        }
+        const code = info.status === "completed" ? 0 : info.exit != null ? info.exit : "?"
+        // lightweight audit trail (rotating): what ran, where, how it ended
+        try {
+          const f = path.join(homeDir(), "audit.log")
+          try {
+            if (fs.existsSync(f) && fs.statSync(f).size > 256 * 1024) fs.writeFileSync(f, "")
+          } catch {}
+          fs.appendFileSync(f, `[${new Date().toISOString()}] ${c.cwd} :: ${redactText(String(a.command).replace(/\s+/g, " ").slice(0, 300))} :: exit ${code}${note ? " (killed)" : ""}\n`, { encoding: "utf8", mode: 0o600 })
+        } catch {}
+        const statusLine =
+          info.status === "completed" ? "" : info.exit != null && info.exit !== 0 ? `\n[exit code ${info.exit}. Not always an error: some programs use non-zero codes for warnings or partial results, so read the output above before deciding]` : note ? "" : info.signal ? `\n[process ended by signal ${info.signal}]` : "\n[the command did not finish normally]"
+        let text = jobs.output(h.id) || ""
+        // jobs keeps the last 30k chars: say so, and where the full log is.
+        let head = ""
+        try {
+          const logFile = info.file || h.file
+          const size = logFile && fs.existsSync(logFile) ? fs.statSync(logFile).size : Number(info.size) || 0
+          if (size > 30000 && text.length >= 29000) head = `[earlier output omitted; full log: ${logFile}. Use grep or read on that file to see it.]\n`
+        } catch {}
+        const empty = !text.trim() && !note && info.status === "completed" ? "(no output; the command succeeded with exit code 0)" : ""
+        const hint = info.status !== "completed" && !note ? shellHint(String(a.command || ""), text) : ""
+        finish(head + clip(text) + empty + note + statusLine + hint)
+      })
+
+      // The job was moved to the background (explicitly or by timeout).
+      h.backgrounded.then(() => {
+        if (settled) return
+        if (c.signal) c.signal.removeEventListener("abort", onAbort)
+        if (c.emit) c.emit({ type: "shell.backgrounded", shell: h.info() })
+        finish(backgroundText(note.trim()))
+      })
+
+      if (background) {
+        h.background()
+        return
+      }
+      if (ms > 0) {
+        timer = setTimeout(() => {
+          if (settled) return
+          note = `[still running after ${ms} ms - moved to the background]`
+          h.background()
+        }, ms)
+        if (timer.unref) timer.unref()
+      }
+    })
+  },
+}
+
+const shellInput = {
+  name: "shellInput",
+  description:
+    "Send text, Enter, or EOF to a running shell job that is waiting for input. " +
+    "Use the shell ID returned by bash. This is live stdin over a safe pipe, not a full terminal emulator; " +
+    "do not use it to poll for output.",
+  parameters: {
+    type: "object",
+    properties: {
+      shellId: { type: "string", description: "Running shell ID (for example sh_abc123)" },
+      text: { type: "string", description: "Text to send. May be empty when sending Enter or EOF." },
+      enter: { type: "boolean", description: "Append a newline (press Enter). Defaults to true." },
+      eof: { type: "boolean", description: "Close stdin after this send (Ctrl+D / end of input)." },
+    },
+    required: ["shellId"],
+  },
+  // The prompt shows WHAT will be typed (secret-looking values redacted,
+  // truncated), and the approval is never saved: an "always" for
+  // `input sh_x` used to let every later keystroke into that job through unseen.
+  perm: (a) => ({ tool: "bash", subject: shellInputSubject(a), neverPersist: true }),
+  paths: () => [],
+  run(a, c) {
+    if (!c.engine || typeof c.engine.shellInput !== "function") throw new Error("Live shell input is unavailable in this context.")
+    // Never type a secret for the user: a job stopped at a password / code
+    // prompt gets only Enter/EOF from the agent; the user answers it themselves.
+    if (a.text && secretPromptWaiting(a.shellId)) throw new Error(`Not sent: ${a.shellId} is waiting for a password, passphrase or verification code. Never enter secrets yourself - ask the user to type it into the shell.`)
+    const result = c.engine.shellInput(c.session && c.session.id, a.shellId, a.text || "", { newline: a.enter !== false, eof: a.eof === true })
+    return `Sent ${result.bytes} byte${result.bytes === 1 ? "" : "s"} to ${a.shellId}${result.eof ? " and closed stdin" : ""}.`
+  },
+}
+
+// The last line of the prompt names a secret ("Enter passphrase for key 'x':").
+const SECRET_PROMPT = /\b(?:password|passphrase|passcode|pin|verification code|one[- ]time (?:code|password)|otp|2fa|mfa|api[- ]?key|token|secret)\b[^\n]*[:?]\s*$/i
+function secretPromptWaiting(shellId) {
+  try {
+    const job = jobs.get(shellId)
+    const last = String((job && job.waitingPrompt) || "").trimEnd().split("\n").pop()
+    return !!(job && job.waitingForInput && SECRET_PROMPT.test(last))
+  } catch {
+    return false
+  }
+}
+
+/** `input sh_1: "y" + Enter` - visible, redacted and bounded. */
+function shellInputSubject(a) {
+  const raw = String((a && a.text) || "")
+  const max = 120
+  let shown = redactText(raw)
+  if (shown.length > max) shown = `${shown.slice(0, max)}… (${raw.length} chars)`
+  const keys = [a && a.enter === false ? "" : "Enter", a && a.eof === true ? "EOF" : ""].filter(Boolean)
+  // JSON.stringify makes newlines / control characters visible (\n, \u0003).
+  const what = raw ? JSON.stringify(shown) : "(no text)"
+  return `input ${a && a.shellId}: ${what}${keys.length ? ` + ${keys.join(" + ")}` : ""}`
+}
+
+function describeShell(shell) {
+  const elapsed = shell?.started ? Math.max(0, Math.round((Date.now() - shell.started) / 1000)) : 0
+  const when = elapsed ? `${Math.floor(elapsed / 60)}m ${elapsed % 60}s` : "just now"
+  const state = shell?.status === "running"
+    ? `running${shell.backgrounded ? ", background" : ""}${shell.waitingForInput ? ", waiting for input" : ""}`
+    : `${shell?.status || "unknown"}${shell?.exit !== undefined ? `, exit ${shell.exit}` : ""}`
+  return `${shell?.id || "?"} - ${state} - ${when} - ${shell?.command || "(unknown command)"}`
+}
+
+const shellList = {
+  name: "shellList",
+  description:
+    "List the shell jobs of this session (running first, then recently finished). " +
+    "Each row shows the shell ID, live state, elapsed time and exact command. " +
+    "Use it before shellOutput/shellInput when you do not know the shell ID, and whenever the user asks what is running.",
+  parameters: {
+    type: "object",
+    properties: {
+      includeFinished: { type: "boolean", description: "Include recently finished jobs (default true)." },
+    },
+  },
+  perm: () => ({ tool: "read", subject: "shell:list" }),
+  paths: () => [],
+  run(a, c) {
+    if (!c.engine || typeof c.engine.listShells !== "function") throw new Error("Shell jobs are unavailable in this context.")
+    let list = c.engine.listShells(c.session && c.session.id) || []
+    if (a.includeFinished === false) list = list.filter((shell) => shell.status === "running")
+    if (!list.length) return "No shell jobs for this session."
+    list = [...list].sort((x, y) => {
+      if (x.status === "running" && y.status !== "running") return -1
+      if (y.status === "running" && x.status !== "running") return 1
+      return (y.started || 0) - (x.started || 0)
+    })
+    return list.map(describeShell).join("\n")
+  },
+}
+
+const shellOutput = {
+  name: "shellOutput",
+  description:
+    "Read the live output and exact status of a shell job started by bash. " +
+    "This is the same terminal stream the user sees, captured automatically: never ask the user to copy terminal output. " +
+    "Use it when a background job is slow or looks stuck, before answering questions about it, and to follow a long build. " +
+    "For incremental reads pass the returned `next` byte offset as sinceBytes. " +
+    "This is a read, not a poll loop: call it when you need the current state, then wait for the completion notice.",
+  parameters: {
+    type: "object",
+    properties: {
+      shellId: { type: "string", description: "Shell ID from bash or shellList" },
+      max: { type: "integer", description: "Maximum characters to return (default 12000, max 30000)" },
+      sinceBytes: { type: "integer", description: "Only return output after this byte offset (from a previous read's next value)" },
+    },
+    required: ["shellId"],
+  },
+  perm: (a) => ({ tool: "read", subject: `shell:${a.shellId}` }),
+  paths: () => [],
+  run(a, c) {
+    if (!c.engine || typeof c.engine.readShellOutput !== "function") throw new Error("Shell output is unavailable in this context.")
+    const result = c.engine.readShellOutput(c.session && c.session.id, a.shellId, {
+      max: a.max,
+      since: a.sinceBytes,
+    })
+    const header = [
+      `Shell: ${describeShell(result.shell)}`,
+      `Bytes: ${result.bytes}${a.sinceBytes != null ? ` (read from ${a.sinceBytes})` : ""}`,
+      `Next: shellOutput({ shellId: "${a.shellId}", sinceBytes: ${result.offset} })`,
+      result.shell?.waitingForInput ? "This process is waiting for input. Use shellInput; never enter secrets." : "",
+    ].filter(Boolean).join("\n")
+    const body = result.text ? result.text : "(no new output)"
+    const truncated = result.truncated ? "\n[... more output available; call again with the Next offset]" : ""
+    const redirected = redirectNote(result.shell)
+    return `${header}\n\n${body}${truncated}${redirected ? `\n\n${redirected}` : ""}`
+  },
+}
+
+module.exports = { bash, shellList, shellOutput, shellInput, inlineScript, redirectTargets, redirectNote, fileTail, shellHint, scratchDeleteConflict }

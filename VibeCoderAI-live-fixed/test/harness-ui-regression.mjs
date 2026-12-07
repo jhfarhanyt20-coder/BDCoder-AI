@@ -142,7 +142,7 @@ assert.match(css, /\.rewind-menu/)
 assert.match(css, /\.harness-note\.locked/)
 assert.match(preload, /shellInput: call\("shellInput"\)/)
 assert.match(backend, /shellInput: async/)
-const toolsSrc = read("core/tools/index.js")
+const toolsSrc = ["index", "shell"].map((f) => read(`core/tools/${f}.js`)).join("\n") // shell tools live in core/tools/shell.js
 assert.match(toolsSrc, /name: "shellList"/)
 assert.match(toolsSrc, /name: "shellOutput"/)
 assert.match(toolsSrc, /readShellOutput/)

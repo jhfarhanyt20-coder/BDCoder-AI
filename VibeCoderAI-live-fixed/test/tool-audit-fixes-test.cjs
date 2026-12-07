@@ -8,7 +8,7 @@ const path = require("node:path")
 const tools = require("../core/tools")
 const toolargs = require("../core/agent/toolargs")
 const T = (n) => tools.ALL.find((t) => t.name === n)
-const src = fs.readFileSync(path.join(__dirname, "..", "core", "tools", "index.js"), "utf8").replace(/\r\n/g, "\n") // CI checks files out with CRLF
+const src = ["index", "common", "files", "shell", "todo", "question", "web", "playbooks", "memory", "subagent", "session"].map((f) => fs.readFileSync(path.join(__dirname, "..", "core", "tools", f + ".js"), "utf8")).join("\n").replace(/\r\n/g, "\n") // tool families live in their own files; CI checks files out with CRLF
 
 ;(async () => {
   // apply_patch: "patch" / "input" are read as patchText; an empty patch says what is missing
