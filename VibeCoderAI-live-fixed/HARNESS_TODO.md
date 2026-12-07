@@ -1046,6 +1046,8 @@ Branch only, not merged, not pushed; release only on the user's word.
 
 ## 28. Release 0.3.34 — Claude-Code-level gaps closed (phases 1-3) and fixes
 
+Released and verified 2026-12-07: tag v0.3.34, Windows release CI green, assets BDCoderAI-0.3.34.exe, .exe.blockmap, latest.yml (version 0.3.34) and BDCoder-CLI-0.3.34.tgz. Website news updated to 0.3.34. First macOS/Linux build run (artifacts only) failed: Linux = a Windows-path expectation in auto-access-test; macOS = the symlink write guard refuses paths under /var -> /private/var. Fix in progress; nothing for mac/linux is attached to releases.
+
 Contents: sections 25-27 (tool split, Blueprint plan mode in the permission menu, Auto access, websearch, notebook, config migration, Compass LSP, Index tool search, headless run/review + PR GitHub Action, Tether VS Code bridge, Vim keys, keybindings, voice input, answer styles, macOS/Linux support) plus:
 - Busy chat: a message sent while the chat works waits in the queue (no "Session is already running").
 - Repeat guard (`core/agent/repeat-guard.js`): a reply stuck in a word loop is stopped mid-stream, never saved, asked again once; looping or very long old replies are shortened before they are sent back.
