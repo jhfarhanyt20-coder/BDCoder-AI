@@ -1,0 +1,34 @@
+# Example only: copy this file to .github/workflows/ in YOUR repository.
+# It is not active in the BDCoder repository itself.
+name: BDCoder review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: bdcoder-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    # Secrets are not given to pull requests from forks; skip those instead of failing.
+    if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the review diffs against the merge base
+
+      - uses: jhfarhanyt20-coder/BDCoder-AI/action@master # pin a release tag, e.g. @v0.3.34
+        with:
+          api-key: ${{ secrets.BDCODER_API_KEY }}
+          model: anthropic/claude-sonnet-4-5
+          # base-url: https://openrouter.ai/api/v1   # any OpenAI-compatible endpoint
+          # version: latest                         # or 0.3.34, or source
+          # fail-on: high                           # fail the check on a high severity bug

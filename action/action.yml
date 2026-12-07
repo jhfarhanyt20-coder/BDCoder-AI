@@ -1,0 +1,160 @@
+name: BDCoder Review
+description: Read-only BDCoder AI review of a pull request; posts one comment with the bugs it finds.
+author: Jamil Hussain (JH Farhan), BDCoder AI
+branding:
+  icon: eye
+  color: green
+
+inputs:
+  api-key:
+    description: Model provider API key. Pass it from a repository secret, never inline.
+    required: true
+  model:
+    description: Model id or BDCoder profile (for example anthropic/claude-sonnet-4-5, or the model name your base-url serves).
+    required: true
+  base-url:
+    description: Optional OpenAI- or Anthropic-compatible API base URL. Leave empty to use the built-in provider named by model.
+    required: false
+    default: ""
+  format:
+    description: Wire format for base-url (openai-chat, openai-responses or anthropic). Guessed when empty.
+    required: false
+    default: ""
+  version:
+    description: BDCoder CLI release to install (for example 0.3.34), "latest", or "source" to pack the CLI from this action's own checkout.
+    required: false
+    default: latest
+  base:
+    description: Git ref to diff against. Default origin/<pull request base branch>.
+    required: false
+    default: ""
+  max-steps:
+    description: Most agent steps for the review.
+    required: false
+    default: "30"
+  fail-on:
+    description: Fail the job when a finding is at least this severe (high, medium, low) or never (none).
+    required: false
+    default: none
+  github-token:
+    description: Token used by gh to post the comment. Needs pull-requests write.
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  findings:
+    description: Number of findings.
+    value: ${{ steps.post.outputs.findings }}
+  worst:
+    description: Most severe finding (high, medium, low or none).
+    value: ${{ steps.post.outputs.worst }}
+  review-file:
+    description: Path of the review JSON.
+    value: ${{ steps.review.outputs.file }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: "20"
+
+    - name: Install BDCoder CLI
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        WANT: ${{ inputs.version }}
+        ACTION_DIR: ${{ github.action_path }}
+        FEED: jhfarhanyt20-coder/BDCoder-AI
+      run: |
+        set -euo pipefail
+        dir="$RUNNER_TEMP/bdcoder-cli"
+        mkdir -p "$dir"
+        if [ "$WANT" = "source" ]; then
+          node "$ACTION_DIR/../VibeCoderAI-live-fixed/scripts/package-cli.cjs" "$dir/BDCoder-CLI-source.tgz"
+        else
+          tag=""
+          if [ "$WANT" != "latest" ]; then tag="v${WANT#v}"; fi
+          if ! gh release download $tag --repo "$FEED" --pattern 'BDCoder-CLI-*.tgz' --dir "$dir" --clobber; then
+            echo "::warning::No BDCoder-CLI release asset found; packing the CLI from the action source instead."
+            node "$ACTION_DIR/../VibeCoderAI-live-fixed/scripts/package-cli.cjs" "$dir/BDCoder-CLI-source.tgz"
+          fi
+        fi
+        tgz="$(ls "$dir"/BDCoder-CLI-*.tgz | head -n 1)"
+        npm install -g --no-audit --no-fund "$tgz"
+        vibe --version
+
+    - name: Run review
+      id: review
+      shell: bash
+      env:
+        VIBE_API_KEY: ${{ inputs.api-key }}
+        VIBE_MODEL: ${{ inputs.model }}
+        VIBE_BASE_URL: ${{ inputs.base-url }}
+        VIBE_FORMAT: ${{ inputs.format }}
+        BASE: ${{ inputs.base }}
+        MAX_STEPS: ${{ inputs.max-steps }}
+        BASE_REF: ${{ github.base_ref }}
+      run: |
+        set -uo pipefail
+        export VIBE_HOME="$RUNNER_TEMP/bdcoder-home"
+        mkdir -p "$VIBE_HOME"
+        echo '{"computerUse":false}' > "$VIBE_HOME/cli.json"
+        [ -n "$VIBE_BASE_URL" ] || unset VIBE_BASE_URL
+        [ -n "$VIBE_FORMAT" ] || unset VIBE_FORMAT
+        base="$BASE"
+        if [ -z "$base" ] && [ -n "$BASE_REF" ]; then
+          git fetch --no-tags --quiet origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF" || true
+          base="origin/$BASE_REF"
+        fi
+        file="$RUNNER_TEMP/bdcoder-review.json"
+        args=(review --output json --max-steps "$MAX_STEPS")
+        if [ -n "$base" ]; then args+=(--base "$base"); fi
+        vibe "${args[@]}" > "$file" < /dev/null
+        code=$?
+        echo "file=$file" >> "$GITHUB_OUTPUT"
+        echo "code=$code" >> "$GITHUB_OUTPUT"
+        tail -n 1 "$file" || true
+
+    - name: Post comment
+      id: post
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        PR: ${{ github.event.pull_request.number }}
+        PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        REPO: ${{ github.repository }}
+        FILE: ${{ steps.review.outputs.file }}
+        ACTION_DIR: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        body="$RUNNER_TEMP/bdcoder-review.md"
+        node "$ACTION_DIR/post-review.cjs" "$FILE" "$body" >> "$GITHUB_OUTPUT"
+        if [ -z "$PR" ]; then
+          echo "Not a pull_request event: the review is in the job log only."
+          cat "$body"
+          exit 0
+        fi
+        # One comment per PR: update the earlier BDCoder comment instead of adding more.
+        id="$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq '.[] | select(.body | contains("<!-- bdcoder-review -->")) | .id' | tail -n 1)"
+        if [ -n "$id" ]; then
+          gh api -X PATCH "repos/$REPO/issues/comments/$id" -F "body=@$body" > /dev/null
+        else
+          gh pr comment "$PR" --repo "$REPO" --body-file "$body"
+        fi
+
+    - name: Check result
+      shell: bash
+      env:
+        CODE: ${{ steps.review.outputs.code }}
+        WORST: ${{ steps.post.outputs.worst }}
+        FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        set -euo pipefail
+        if [ "$CODE" != "0" ]; then echo "::error::vibe review exited with $CODE"; exit "$CODE"; fi
+        rank() { case "$1" in high) echo 3;; medium) echo 2;; low) echo 1;; *) echo 0;; esac; }
+        if [ "$FAIL_ON" != "none" ] && [ "$(rank "$WORST")" -ge "$(rank "$FAIL_ON")" ] && [ "$(rank "$WORST")" -gt 0 ]; then
+          echo "::error::BDCoder found a $WORST severity bug (fail-on: $FAIL_ON)"
+          exit 1
+        fi
