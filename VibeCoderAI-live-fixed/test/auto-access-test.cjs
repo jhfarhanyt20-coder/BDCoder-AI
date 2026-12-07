@@ -24,7 +24,7 @@ const { checkPermissions } = require("../core/agent/loop")
   allow("computer", "screenshot")
 
   // risky
-  for (const cmd of ["rm -rf build", "Remove-Item -Recurse dist", "del a.txt", "git push origin master", "git push --force", "git reset --hard HEAD~1", "git clean -fdx", "npm install lodash", "pip install requests", "curl https://example.com -o x", "Invoke-WebRequest https://x.y", "reg add HKCU\\Software\\X", "Set-ItemProperty -Path HKLM:\\X -Name a -Value 1", "Stop-Service spooler", "cat ~/.ssh/id_rsa", "type .env", "cp a.js C:/Windows/a.js", "npx create-react-app app", "echo $(whoami)", "some-unknown-tool --go", "gh pr create", "docker run x", "shutdown /s"]) asks("bash", cmd)
+  for (const cmd of ["rm -rf build", "Remove-Item -Recurse dist", "del a.txt", "git push origin master", "git push --force", "git reset --hard HEAD~1", "git clean -fdx", "npm install lodash", "pip install requests", "curl https://example.com -o x", "Invoke-WebRequest https://x.y", "reg add HKCU\\Software\\X", "Set-ItemProperty -Path HKLM:\\X -Name a -Value 1", "Stop-Service spooler", "cat ~/.ssh/id_rsa", "type .env", "cp a.js C:/Windows/a.js", "cp a.js /etc/a.js", "cp a.js /usr", "ls /etc", "cat ~/Library/Preferences/x.plist", "cp a.js /System/Library/x","npx create-react-app app", "echo $(whoami)", "some-unknown-tool --go", "gh pr create", "docker run x", "shutdown /s"]) asks("bash", cmd)
   asks("edit", path.join(os.tmpdir(), "outside.js"))
   asks("write", path.join(cwd, ".env"))
   asks("edit", path.join(cwd, ".git", "config"))

@@ -96,17 +96,27 @@ function within(root, file) {
 function scopedFile(root, relative) {
   const file = path.resolve(root, relative)
   if (!within(root, file)) throw new Error("The target escapes the selected scope.")
+  const refuse = () => new Error("Refusing to write through a symlink or junction. Use the real owning folder.")
+  // Only the scope folder and the parts inside it are checked for links: the
+  // scope folder's own ancestors may be system links (macOS /var and /tmp
+  // point to /private/...), which must not block normal writes.
+  const top = path.resolve(root)
   let cursor = file
   for (;;) {
     try {
-      if (fs.lstatSync(cursor).isSymbolicLink()) throw new Error("Refusing to write through a symlink or junction. Use the real owning folder.")
+      if (fs.lstatSync(cursor).isSymbolicLink()) throw refuse()
     } catch (error) {
       if (error.code !== "ENOENT") throw error
     }
     const parent = path.dirname(cursor)
-    if (parent === cursor) break
+    if (cursor === top || parent === cursor) break
     cursor = parent
   }
+  // Then judge the real target: the deepest existing folder, resolved, must
+  // still be inside the resolved scope folder.
+  let existing = file
+  while (!fs.existsSync(existing) && path.dirname(existing) !== existing) existing = path.dirname(existing)
+  if (fs.existsSync(top) && !within(fs.realpathSync(top), fs.realpathSync(existing))) throw refuse()
   return file
 }
 

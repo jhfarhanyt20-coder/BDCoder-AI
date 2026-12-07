@@ -82,10 +82,14 @@ const SAFE_SHELL = [
 /** Absolute paths (C:\..., /home/..., ~/...) named in a command that lie outside the project. */
 function outsidePaths(cmd, cwd) {
   const found = []
-  const re = /(?:^|[\s"'=(,])((?:[A-Za-z]:[\\/]|\\\\|~[\\/]|\/(?!dev\/null\b)[\w.-]+\/)[^\s"';|&<>)]*)/g
+  // POSIX system folders count even with nothing after them (`ls /etc`, `cp x /usr`).
+  const re = /(?:^|[\s"'=(,])((?:[A-Za-z]:[\\/]|\\\\|~[\\/]|\/(?!dev\/null\b)[\w.-]+\/|\/(?:etc|usr|bin|sbin|var|opt|private|System|Library|Applications|Users|home|root|boot|proc|sys|srv|mnt|Volumes)(?=$|[\s"';|&<>)]))[^\s"';|&<>)]*)/g
   for (const m of String(cmd).matchAll(re)) {
     let p = m[1]
     if (p.startsWith("~")) p = path.join(require("os").homedir(), p.slice(2))
+    // A Windows drive or UNC path is never inside a macOS / Linux project
+    // (path.resolve would read it there as a relative name).
+    if (process.platform !== "win32" && /^(?:[A-Za-z]:[\\/]|\\\\)/.test(p)) { found.push(p); continue }
     if (!inside(cwd, p)) found.push(p)
   }
   return found
