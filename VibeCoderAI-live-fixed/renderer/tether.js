@@ -1,7 +1,7 @@
 "use strict"
 // Tether chip in the composer: "VS Code connected" while an editor is attached
 // to this app through the local bridge (core/bridge). Read-only status.
-(function () {
+;(function () {
   const chip = () => document.getElementById("tether-chip")
   function apply(status) {
     const el = chip()
