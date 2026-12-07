@@ -1138,3 +1138,19 @@ html[data-theme] .main > .bg-job .bg-job-btn {
 }
 html[data-theme] .main > .bg-job .bg-job-panel { top: auto; bottom: calc(100% + 8px); left: 0; }
 body.computer-side .main > .bg-job { width: calc(100% - 20px); }
+
+/* Running commands chip (above the composer): alive while something runs, like
+   the VS Code panel — the icon breathes in the "ok" colour and a soft band of
+   light sweeps across the chip. Nothing moves with reduced motion. */
+html[data-theme] .main > .bg-job .bg-job-btn { position: relative; overflow: hidden; isolation: isolate; }
+html[data-theme] .main > .bg-job .bg-job-ico { color: var(--ok, #3fb37f); animation: vc-run-dot 1.6s ease-in-out infinite; }
+html[data-theme] .main > .bg-job .bg-job-btn::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(100deg, transparent 0%, color-mix(in srgb, var(--ok, #3fb37f) 16%, transparent) 45%, transparent 70%);
+  transform: translateX(-100%); animation: vc-chip-sweep 2.4s ease-in-out infinite;
+}
+@keyframes vc-chip-sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme] .main > .bg-job .bg-job-ico { animation: none; }
+  html[data-theme] .main > .bg-job .bg-job-btn::after { display: none; }
+}

@@ -14,4 +14,6 @@ assert.ok(/\.main > \.bg-job \{[^}]*position: relative;[^}]*top: auto;/.test(css
 assert.ok(css.includes(".main > .bg-job .bg-job-panel { top: auto; bottom: calc(100% + 8px)"), "its list opens upward")
 assert.ok(read("renderer/theme.js").includes('localStorage.getItem("vibecoder.theme") || "amoled"'))
 assert.ok(read("renderer/app/activity.js").includes('const DEFAULT_THEME = "amoled"'))
-console.log("PASS layout defaults: shell chip fixed above the composer, AMOLED theme on first start")
+assert.ok(css.includes("@keyframes vc-chip-sweep") && /.main > .bg-job .bg-job-ico {[^}]*animation: vc-run-dot/.test(css), "chip is alive while commands run")
+assert.ok(/prefers-reduced-motion[^}]*{[^}]*.main > .bg-job .bg-job-ico { animation: none; }/.test(css), "and still with reduced motion")
+console.log("PASS layout defaults: shell chip fixed above the composer and alive while running, AMOLED theme on first start")
