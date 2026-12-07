@@ -661,6 +661,9 @@ function onEngineEvent(ev) {
       })
       else emitUI("session.execution.succeeded", sid, { reason: ev.reason || "stop", ...(state?.source ? { source: state.source } : {}) })
       runState.delete(sid)
+      // a message the user sent while this chat was busy waits in the queue:
+      // run it now that the chat is free (like a typed follow-up)
+      if (sid && ev.reason !== "interrupted") setTimeout(() => drainBusyQueue(sid), 250)
       break
     }
     case "compaction.start": emitUI("compaction.start", sid, data); emitUI("session.compaction.started", sid, data); break
@@ -933,6 +936,38 @@ function promptAttachments(input = []) {
   return { files, text: text.join("") }
 }
 
+/* Messages sent while a chat was already working (a helper result, a
+ * background command or a schedule kept it busy): they wait in the chat's
+ * queue instead of failing with "Session is already running", join the run at
+ * its next step, and any still waiting run when it ends. */
+const busyQueued = new Map() // session id -> Set of pending ids queued here
+function queueWhileBusy(id, a) {
+  const pendingID = a.pendingID || `busy_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
+  const att = a.pendingID ? { files: [], text: "" } : promptAttachments(a.files)
+  try {
+    engine.queuePrompt(id, { id: pendingID, text: String(a.text || "") + att.text, files: att.files })
+  } catch {
+    return null // the run is ending this very moment: the caller retries as a normal prompt
+  }
+  if (!a.pendingID) {
+    if (!busyQueued.has(id)) busyQueued.set(id, new Set())
+    busyQueued.get(id).add(pendingID)
+  }
+  return { started: true, queued: true, sessionID: id, pendingID }
+}
+function drainBusyQueue(id) {
+  const mine = busyQueued.get(id)
+  if (!mine || !mine.size || engine.isBusy(id)) return
+  let session
+  try { session = engine.getSession(id) } catch { busyQueued.delete(id); return }
+  const waiting = (session.pendingPrompts || []).filter((item) => mine.has(item.id))
+  for (const pid of [...mine]) if (!waiting.some((item) => item.id === pid)) mine.delete(pid)
+  const next = waiting[0]
+  if (!next) { busyQueued.delete(id); return }
+  mine.delete(next.id)
+  Promise.resolve(handlers.prompt({ sessionID: id, pendingID: next.id, text: next.text })).catch(() => {})
+}
+
 const handlers = {
   codeTree: async () => { const t = codeFiles.codeTree(currentDirectory); return { ...t, status: await codeFiles.codeGitStatus(t.root) } },
   codeRead: async (a = {}) => codeFiles.codeRead(currentDirectory, a),
@@ -1039,7 +1074,14 @@ const handlers = {
   getTrail: async (a = {}) => engine.getTrail(idOf(a), a.limit),
   prompt: async (a = {}) => {
     const id = idOf(a); requireSession(id)
-    if (engine.isBusy(id)) throw new Error("Session is already running.")
+    if (engine.isBusy(id)) {
+      const queued = queueWhileBusy(id, a)
+      if (queued) { emitUI("session.execution.started", id, { source: "queued" }); return queued }
+      // the run ended between the check and the queue: wait for it to free the chat
+      const until = Date.now() + 3000
+      while (engine.isBusy(id) && Date.now() < until) await new Promise((r) => setTimeout(r, 100))
+      if (engine.isBusy(id)) throw new Error("Session is already running.")
+    }
     const session = requireSession(id)
     await ensureProjectTrust(session.dir)
     if (a.pendingID && session.messages.some((message) => message.pendingID === a.pendingID)) {
