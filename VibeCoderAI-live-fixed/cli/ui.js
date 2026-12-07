@@ -471,6 +471,9 @@ function createRenderer(opts = {}) {
       case "notice":
         line(c.yellow("· ") + String(ev.text || ""))
         break
+      case "tools.index":
+        note(`tools: ${ev.text || `${ev.total} tools, ${ev.deferred} deferred`}`)
+        break
       case "error":
         line(c.red("Error: ") + String(ev.message || ev.error || "unknown error"))
         break

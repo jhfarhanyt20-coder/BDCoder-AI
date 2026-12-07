@@ -1518,6 +1518,15 @@ class Engine {
     return config.updateCompaction(this.home, patch)
   }
 
+  /** Index (deferred tool loading): { enabled, threshold } from config.json toolIndex. */
+  toolIndexConfig() {
+    return config.toolIndexConfig(this.home)
+  }
+
+  setToolIndexConfig(patch = {}) {
+    return config.updateToolIndex(this.home, patch)
+  }
+
   /** V-19: archive callback shared by runLoop and manual compaction. */
   _archiveFor(session) {
     return (entry) => compaction.writeArchive(this.store.dir, session.id, entry)

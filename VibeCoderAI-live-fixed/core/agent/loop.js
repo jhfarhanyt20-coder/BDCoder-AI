@@ -4,6 +4,7 @@ const profiles = require("../llm/profiles")
 const groups = require("../llm/groups")
 const { canonicalUsage, inputTotal, outputTotal, estimateCost } = require("../llm/usage")
 const tools = require("../tools")
+const toolindex = require("../tools/toolindex")
 const compaction = require("./compaction")
 const { buildSystem } = require("./prompt")
 const { isInside } = require("../tools/fsutil")
@@ -425,8 +426,19 @@ async function runLoop({ session, store, profile, apiKey, emit, signal, askPermi
     const list = typeof toolCatalog === "function" ? toolCatalog() : [...tools.ALL, ...extraTools()]
     return list.filter((t) => t && t.name && !seen.has(t.name) && seen.add(t.name))
   }
+  // Index: past the threshold, large tool families are deferred (catalog line
+  // in the system prompt, schema loaded on demand with tool_search). Off or
+  // under the threshold, the tool list is exactly what it was before.
+  const indexSettings = engine && typeof engine.toolIndexConfig === "function" ? engine.toolIndexConfig() : null
+  const indexSpecs = (state) => (state.on ? state.active.map((t) => ({ name: t.name, description: t.description, parameters: t.parameters })) : tools.specs(state.active))
   let activeTools = allTools()
-  let toolSpecs = tools.specs(activeTools)
+  let indexState = toolindex.plan(activeTools, session, indexSettings)
+  // a helper's own list may lack tool_search while it still defers tools
+  const withSearch = () => { if (indexState.on && !activeTools.some((t) => t.name === indexState.search.name)) activeTools.push(indexState.search) }
+  withSearch()
+  let toolSpecs = indexSpecs(indexState)
+  let indexSeen = ""
+  const indexCtx = { catalog: () => indexState.catalog }
   // `activeTools` is frozen for one model step. Connector/extension changes are
   // picked up at the next boundary, so the model can only call what it saw.
   const resolve = (name) => toolargs.findTool(name, activeTools, TOOL_ALIASES)
@@ -439,6 +451,7 @@ async function runLoop({ session, store, profile, apiKey, emit, signal, askPermi
     if (mapped && mapped.error) throw new Error(mapped.error)
     const tool = (mapped && mapped.tool) || found
     if (!tool) throw new Error(toolargs.unknownToolMessage(call.name, activeTools))
+    if (indexState.on && indexState.deferred.includes(tool) && !toolindex.loadedSet(session).has(tool.name)) throw new Error(toolindex.notLoadedMessage(tool.name))
     const { args, notes } = toolargs.prepareArgs(tool, mapped ? mapped.args : call.args, { finish: lastFinish })
     call.args = args
     return { tool, notes }
@@ -480,7 +493,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
       if (prepError) throw prepError
       const planNo = planRefusal(tool.name, call.args)
       if (planNo) throw new Error(planNo)
-      const ctx = { cwd: session.dir, signal, session, emit, stats: {}, engine, toolCallId: call.id, toolName: shown, askPermission, step: stepNo, visionOff: !modelSeesImages(profile) }
+      const ctx = { cwd: session.dir, signal, session, emit, stats: {}, engine, toolCallId: call.id, toolName: shown, askPermission, step: stepNo, visionOff: !modelSeesImages(profile), toolIndex: indexCtx }
       for (const p of tool.paths(call.args, ctx)) {
         if (!isInside(session.dir, p) && !(await askPermission({ tool: "external_directory", subject: p }))) {
           throw new Error(`Permission denied: ${p} is outside the workspace. Do not retry; ask the user.`)
@@ -549,7 +562,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
         "- When the task is done, stop using the computer and report what you saw: only what you verified on the screen.",
       ].join("\n")
     : "")
-  const sys = () => buildSystem({ agentName, cwd: session.dir, model: profile.model, home: engine?.home, extra: [agentSystem, extraSystem, playbookText, recipeText, computerText(), engine && typeof engine.planModeText === "function" ? engine.planModeText(session) : ""].filter(Boolean).join("\n\n") })
+  const sys = () => buildSystem({ agentName, cwd: session.dir, model: profile.model, home: engine?.home, extra: [agentSystem, extraSystem, playbookText, recipeText, computerText(), toolindex.catalogText(indexState), engine && typeof engine.planModeText === "function" ? engine.planModeText(session) : ""].filter(Boolean).join("\n\n") })
   emit({
     type: "run.start",
     agent: agentName,
@@ -667,9 +680,16 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
       }
       emit({ type: "prompts.attached", ids: [...ids] })
     }
-    const system = sys()
     activeTools = allTools()
-    toolSpecs = tools.specs(activeTools)
+    indexState = toolindex.plan(activeTools, session, indexSettings)
+    withSearch()
+    toolSpecs = indexSpecs(indexState)
+    const indexLine = indexState.on ? `${indexState.total}|${indexState.deferred.length}` : ""
+    if (indexLine !== indexSeen) {
+      indexSeen = indexLine
+      if (indexState.on) emit({ type: "tools.index", total: indexState.total, deferred: indexState.deferred.length, loaded: indexState.catalog.length - indexState.deferred.length, text: `${indexState.total} tools, ${indexState.deferred.length} deferred` })
+    }
+    const system = sys()
 
     // V-18: `compaction.auto: false` disables the pre-request checkpoint only.
     // Explicit /compact and overflow recovery still run.
@@ -864,7 +884,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
 
         const planNo = planRefusal(tool.name, c.args)
         if (planNo) throw new Error(planNo)
-        const ctx = { cwd: session.dir, signal, session, emit, stats: {}, engine, toolCallId: c.id, toolName: shown, askPermission, step: step + 1, visionOff: !modelSeesImages(profile) }
+        const ctx = { cwd: session.dir, signal, session, emit, stats: {}, engine, toolCallId: c.id, toolName: shown, askPermission, step: step + 1, visionOff: !modelSeesImages(profile), toolIndex: indexCtx }
         for (const p of tool.paths(c.args, ctx)) {
           if (!isInside(session.dir, p) && !(await askPermission({ tool: "external_directory", subject: p })))
             throw new Error(`Permission denied: ${p} is outside the workspace. Do not retry; ask the user.`)

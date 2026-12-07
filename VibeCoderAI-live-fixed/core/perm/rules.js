@@ -59,6 +59,8 @@ const DEFAULT_RULES = [
   { tool: "vibecoder_help", pattern: "*", action: "allow" },
   // Web search only reads public search results: no prompt.
   { tool: "websearch", pattern: "*", action: "allow" },
+  // Index: loading a deferred tool's schema only reads the tool list.
+  { tool: "tool_search", pattern: "*", action: "allow" },
   // the agent's own scratch folder (./.vibe-scratch): creating, editing and
   // reading files inside it never asks - it is the agent's private workspace.
   // Only FILE tools get this: the old any-tool rule also matched bash (any
