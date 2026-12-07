@@ -36,6 +36,7 @@ const SWITCHES = {
   "--attach": "attach", "--plain": "plain", "--no-color": "plain",
   "--global": "global", "--all": "all", "--reasoning": "reasoning",
   "--approve": "approve", "--wait": "wait",
+  "--no-index": "noIndex",
 }
 function parseArgs(argv) {
   const flags = {}, rest = []
@@ -111,6 +112,8 @@ async function selectSession(vibe, dir, flags, stored) {
 async function main(argv = process.argv.slice(2)) {
   const { flags, rest } = parseArgs(argv)
   const command = rest[0]
+  // Index off for this run: every tool schema is sent (config: toolIndex.enabled).
+  if (flags.noIndex) process.env.VIBE_TOOL_INDEX = "off"
   if (flags.version) return console.log(require("../package.json").version)
   if (flags.help || command === "help" || !command && !process.stdin.isTTY) return console.log(formatHelp(HELP, { color: !!process.stdout.isTTY && !flags.json }))
   const dir = path.resolve(flags.dir || process.cwd())

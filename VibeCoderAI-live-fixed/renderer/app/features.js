@@ -727,6 +727,34 @@ $("toggle-computer-use")?.addEventListener("keydown", (e) => {
 })
 void loadComputerUse().catch(() => {})
 
+/* ---------- Settings → General → Load tools on demand (Index, on by default) ---------- */
+function applyToolIndexUi(enabled, last) {
+  const t = $("toggle-tool-index")
+  if (t) { t.classList.toggle("on", !!enabled); t.setAttribute("aria-checked", enabled ? "true" : "false") }
+  const s = $("tool-index-status")
+  if (s && last && last.text) s.textContent = `Last chat: ${last.text}`
+}
+window.applyToolIndexStatus = (last) => applyToolIndexUi($("toggle-tool-index")?.classList.contains("on"), last)
+async function loadToolIndex() {
+  if (typeof vibe.toolIndexGet !== "function") return
+  const r = await vibe.toolIndexGet()
+  const d = r && r.data ? r.data : r
+  if (d && r.ok !== false) applyToolIndexUi(d.enabled !== false, d.last)
+}
+async function toggleToolIndex() {
+  const t = $("toggle-tool-index")
+  if (!t || typeof vibe.toolIndexSet !== "function") return
+  const next = !t.classList.contains("on")
+  applyToolIndexUi(next)
+  const r = await vibe.toolIndexSet({ enabled: next })
+  if (r && r.ok === false) { applyToolIndexUi(!next); showError("Could not change Load tools on demand", r.error || "", { key: "tool-index" }) }
+}
+$("toggle-tool-index")?.addEventListener("click", () => { void toggleToolIndex() })
+$("toggle-tool-index")?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); void toggleToolIndex() }
+})
+void loadToolIndex().catch(() => {})
+
 $("toggle-memory")?.addEventListener("click", () => {
   setMemoryEnabled(!memoryEnabled())
 })

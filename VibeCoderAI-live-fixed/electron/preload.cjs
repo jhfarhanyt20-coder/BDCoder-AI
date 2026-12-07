@@ -163,6 +163,8 @@ const api = {
   hooksList: call("hooksList"),
   openSettingsFolder: call("openSettingsFolder"),
   computerUseSet: call("computerUseSet"),
+  toolIndexGet: call("toolIndexGet"),
+  toolIndexSet: call("toolIndexSet"),
   webSearchStatus: call("webSearchStatus"),
   webSearchSet: call("webSearchSet"),
   connectorsList: call("connectorsList"),

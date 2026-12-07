@@ -215,6 +215,11 @@ vibe.onEvent(async (event) => {
     return
   }
 
+  if (type === "tools.index") {
+    if (typeof window.applyToolIndexStatus === "function") window.applyToolIndexStatus(data)
+    return
+  }
+
   if (type === "compaction.settings.changed") {
     applyCompactionSettings(data.compaction || data)
     return

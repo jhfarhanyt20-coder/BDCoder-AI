@@ -319,13 +319,19 @@ function createControl(engine) {
       writeJson(file, next, { private: true })
       return { removed: next.length !== entries.length, entries: next, file }
     },
-    "config.get": () => ({ file: config.configFile(home), compaction: engine.getCompactionConfig(), crew: { enabled: engine.subagentsEnabled, maxParallel: engine.crewMaxParallel } }),
+    "config.get": () => ({ file: config.configFile(home), compaction: engine.getCompactionConfig(), toolIndex: engine.toolIndexConfig(), crew: { enabled: engine.subagentsEnabled, maxParallel: engine.crewMaxParallel } }),
     "config.set": (a) => {
       const raw = readJson(config.configFile(home), {})
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("config.json must contain an object.")
+      // Index: toolIndex.enabled true|false, toolIndex.threshold <n>
+      if (/^toolIndex\.(enabled|threshold)$/.test(String(a.key || ""))) {
+        const sub = String(a.key).slice("toolIndex.".length)
+        if (sub === "enabled" && typeof a.value !== "boolean") throw new Error("toolIndex.enabled needs true or false.")
+        return { toolIndex: engine.setToolIndexConfig({ [sub]: a.value }) }
+      }
       const keys = ["auto", "background", "buffer", "maxRuns", "model", "keep.tokens"]
       const key = String(a.key || "").replace(/^compaction\./, "")
-      if (!keys.includes(key)) throw new Error("Supported settings: compaction.auto/background/buffer/maxRuns/model/keep.tokens")
+      if (!keys.includes(key)) throw new Error("Supported settings: compaction.auto/background/buffer/maxRuns/model/keep.tokens, toolIndex.enabled/threshold")
       let value = a.value
       if (["auto", "background"].includes(key) && typeof value !== "boolean") throw new Error("This setting needs true or false.")
       if (["buffer", "maxRuns", "keep.tokens"].includes(key) && (!Number.isInteger(value) || value < 0)) throw new Error("This setting needs a non-negative integer.")

@@ -54,6 +54,7 @@ Options
   --attach            --url <loopback URL>  (token from $VIBE_TOKEN)
   --yes               approve prompts, never bypass Guardrails/Locks
   --access ask|auto|full  save the CLI's permission mode (auto: safe steps run, risky ones ask)
+  --no-index          send every tool schema this run (Index off; saved: vibe config set toolIndex.enabled false)
   --json              NDJSON runs or JSON inspection; no ANSI
   --theme <name>      --plain    --reasoning    --thinking <none|low|medium|high>
   --verbose           --quiet    --all    --global    --file <path>
@@ -479,7 +480,7 @@ async function runCommand(ctx, argv) {
         })
         if (!report.ok && !ctx.inChat) process.exitCode = 1
       }
-      else throw new Error("Usage: vibe config get|set <compaction.key> <value>|check")
+      else throw new Error("Usage: vibe config get|set <compaction.key|toolIndex.enabled|toolIndex.threshold> <value>|check")
       break
     case "theme":
       if (!sub || sub === "list") show({ current: settings.loadSettings(ctx.home).theme, themes: Object.keys(THEMES) }, (r) => {

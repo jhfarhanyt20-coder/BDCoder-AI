@@ -53,6 +53,7 @@ let providerWatchTimer = null
 let vibecoderSyncOff = null
 // Settings → Computer Use. On by default; a saved "off" is kept.
 let computerUseEnabled = process.platform === "win32"
+let lastToolIndex = null // Index status of the latest run ("N tools, M deferred")
 let computerKillRegistered = false
 let providerWatcherStarted = false
 let currentDirectory = process.cwd()
@@ -684,6 +685,7 @@ function onEngineEvent(ev) {
       break
     }
     case "todo.update": emitUI("todo.updated", sid, data); break
+    case "tools.index": lastToolIndex = { total: ev.total || 0, deferred: ev.deferred || 0, text: ev.text || "" }; emitUI("tools.index", sid, data); break
     default: emitUI(ev.type || "engine.event", sid, data)
   }
 }
@@ -1408,6 +1410,9 @@ const handlers = {
     return { path: dir }
   },
   computerUseGet: async () => ({ enabled: computerUseEnabled, supported: process.platform === "win32", killSwitch: "Ctrl+Alt+Esc", logFile: path.join(home, "computer-actions.log") }),
+  // Settings → General → Load tools on demand (Index): config.json toolIndex.
+  toolIndexGet: async () => ({ ...engine.toolIndexConfig(), last: lastToolIndex }),
+  toolIndexSet: async (a = {}) => ({ ...engine.setToolIndexConfig({ enabled: !!a.enabled }), last: lastToolIndex }),
   computerUseSet: async (a = {}) => { applyComputerUse(!!a.enabled); persistUIState(); return { enabled: computerUseEnabled, supported: process.platform === "win32" } },
   // Settings → Browser Use → Search the web: the active backend and its key.
   // Keys go to auth.json encrypted like provider keys; a key is never sent back.
@@ -1612,7 +1617,7 @@ const preloadNames = [
   "listSessions","sideNotes","createSession","getMessages","renameSession","deleteSession","revertSession","undoSession","listSnapshots","listStepSnapshots","previewSnapshot","undoStepSession","redoSession","listRedo","getTrail","prompt","queuePrompt","resumeRun","interrupt","compactSession","getCompactionSettings","setCompactionSettings","configCheck",
   "listShells","shellOutput","shellInput","backgroundSession","backgroundShell","cancelShell","setPermissions","listPermissionRequests","replyPermission","listForms","replyForm","cancelForm",
   "listModels","listAllModels","listModelLimits","setModel","providerCatalog","providerList","providerSave","providerRemove","providerDraftSave","providerDraftLoad","providerDraftRemove","providerDisabled","providerKey","providerModels","providerModel","providerMeta","fallbackGet","fallbackSave","fallbackReset",
-  "cwd","setDirectory","getDirectory","gitBranch","pickProject","pickAttachments","readAttachment","dropAttachments","ensureAgent","switchAgent","listAgents","setAgentDisabled","mcpList","mcpAdd","mcpRemove","subagentCreate","subagentList","subagentStatus","subagentResult","subagentDetails","subagentResume","subagentStop","crewChanges","crewMerge","crewDiscard","subagentToggle","computerUseGet","computerUseSet","webSearchStatus","webSearchSet","commandsList","hooksList","openSettingsFolder","connectorsList","connectorConnect","connectorCancel","connectorDisconnect","schedulesList","scheduleSave","scheduleDelete","scheduleToggle","scheduleRun","scheduleHistory","schedulePick",
+  "cwd","setDirectory","getDirectory","gitBranch","pickProject","pickAttachments","readAttachment","dropAttachments","ensureAgent","switchAgent","listAgents","setAgentDisabled","mcpList","mcpAdd","mcpRemove","subagentCreate","subagentList","subagentStatus","subagentResult","subagentDetails","subagentResume","subagentStop","crewChanges","crewMerge","crewDiscard","subagentToggle","computerUseGet","computerUseSet","toolIndexGet","toolIndexSet","webSearchStatus","webSearchSet","commandsList","hooksList","openSettingsFolder","connectorsList","connectorConnect","connectorCancel","connectorDisconnect","schedulesList","scheduleSave","scheduleDelete","scheduleToggle","scheduleRun","scheduleHistory","schedulePick",
   "pluginList","pluginAdd","pluginRemove","builtins","installBuiltinPlugin","removeBuiltinPlugin","marketplace","installSkill","removeSkill","installCustomSkill","removeCustomSkill","importGitHubSkills","registryAdd","registryRemove","memoryPath","memoryList","memoryAdd","memoryRemove","openMemoryFile","todoList","todoSave","cliInfo","cliInstallTested","cliUpdateCheck","authStatus","authConnect","authDisconnect","upgradeInfo","startUpgrade","ownerScan","ownerVerify","notify","openExternal","restartEvents","logError","openErrorLog","appUpdateStatus","appUpdateSetPrefs","codeTree","codeRead","codeWrite"
 ]
 

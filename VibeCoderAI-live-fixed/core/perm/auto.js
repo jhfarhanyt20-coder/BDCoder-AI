@@ -21,6 +21,7 @@ const ok = (reason) => ({ allow: true, reason })
 const LOW_TOOLS = new Set([
   "read", "list", "grep", "glob", "todowrite", "question", "skill", "playbook",
   "vibecoder_help", "plan_enter", "plan_exit", "new_session", "webfetch", "websearch", "lsp",
+  "tool_search",
 ])
 
 function inside(dir, p) {

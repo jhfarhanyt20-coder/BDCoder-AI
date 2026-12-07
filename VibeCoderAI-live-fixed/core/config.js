@@ -11,7 +11,8 @@
  *     "maxRuns": 0,             // automatic compactions allowed per session; 0 = unlimited
  *     "model": null,            // profile id that writes the checkpoint summary; null = the session's own model
  *     "background": false       // prepare the next checkpoint before the threshold is crossed
- *   }
+ *   },
+ *   "toolIndex": { "enabled": true, "threshold": 30 }  // Index: defer big tool families past N tools
  * }
  *
  * The file is read on demand (a few hundred bytes) so an edit takes effect on the
@@ -91,6 +92,38 @@ function readConfig(home) {
 const compactionConfig = (home) => readConfig(home).compaction
 
 /**
+ * Index (deferred tool loading): config.json "toolIndex": { "enabled": true, "threshold": 30 }.
+ * Past the threshold, MCP/connector/browser/computer tools are loaded on demand
+ * with tool_search. Env VIBE_TOOL_INDEX=off (CLI --no-index) turns it off.
+ */
+function toolIndexConfig(home) {
+  const doc = migrate.loadConfigFile(configFile(home), { write: false }).doc
+  return require("./tools/toolindex").normalize(doc && doc.toolIndex)
+}
+
+/** Save a partial toolIndex update, keeping every other key. */
+function updateToolIndex(home, patch) {
+  const file = configFile(home)
+  let raw = migrate.loadConfigFile(file).doc
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) raw = {}
+  const previous = raw.toolIndex && typeof raw.toolIndex === "object" && !Array.isArray(raw.toolIndex) ? raw.toolIndex : {}
+  const change = patch && typeof patch === "object" && !Array.isArray(patch) ? patch : {}
+  const next = { ...previous }
+  if (typeof change.enabled === "boolean") next.enabled = change.enabled
+  if (change.threshold !== undefined) {
+    const n = Number(change.threshold)
+    if (!Number.isInteger(n) || n < 1) throw new Error("toolIndex.threshold needs a whole number of 1 or more.")
+    next.threshold = n
+  }
+  const doc = { configVersion: migrate.CONFIG_VERSION, ...raw, toolIndex: next }
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const temp = `${file}.${process.pid}.tmp`
+  fs.writeFileSync(temp, JSON.stringify(doc, null, 2), { mode: 0o600 })
+  fs.renameSync(temp, file)
+  return require("./tools/toolindex").normalize(next, {})
+}
+
+/**
  * Persist a partial compaction update without discarding unrelated config keys.
  * The desktop UI uses this so non-technical users never need to edit JSON by
  * hand. The write is atomic: readers see either the old or the complete new
@@ -134,4 +167,4 @@ function updateCompaction(home, patch) {
   return normalized
 }
 
-module.exports = { DEFAULTS, CONFIG_VERSION: migrate.CONFIG_VERSION, configFile, loadConfig, checkConfig, readConfig, compactionConfig, updateCompaction, normalizeCompaction }
+module.exports = { DEFAULTS, CONFIG_VERSION: migrate.CONFIG_VERSION, configFile, loadConfig, checkConfig, readConfig, compactionConfig, updateCompaction, normalizeCompaction, toolIndexConfig, updateToolIndex }

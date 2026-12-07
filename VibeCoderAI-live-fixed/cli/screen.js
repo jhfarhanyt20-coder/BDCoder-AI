@@ -277,6 +277,8 @@ class TerminalScreen {
       this.addBlock({ kind: "activity", text: ev.type === "shell.waiting" ? `Shell needs input: ${clean(ev.prompt)}` : `Shell ${ev.shell?.id || ""} ${ev.type === "shell.backgrounded" ? "running in background" : ev.shell?.status || "finished"}`, status: ev.type === "shell.waiting" ? "warning" : ev.shell?.status === "error" ? "error" : "done" })
     } else if (ev.type === "compaction.start" || ev.type === "compaction.end") {
       this.addBlock({ kind: "activity", text: ev.type === "compaction.start" ? "Compacting context" : ev.summarized === false ? "Compaction did not complete" : `Context compacted: ${number(ev.before)} to ${number(ev.after)} tokens`, status: ev.summarized === false ? "warning" : "done" })
+    } else if (ev.type === "tools.index") {
+      this.addBlock({ kind: "activity", text: `Tools: ${clean(ev.text || `${ev.total} tools, ${ev.deferred} deferred`)}`, status: "done" })
     } else if (ev.type === "notice" || ev.type === "error") this.addBlock({ kind: ev.type === "error" ? "error" : "activity", text: clean(ev.text || ev.message || ev.error || ""), status: ev.type === "error" ? "error" : "done" })
     else if (ev.type === "done" && !ev.subagentId) {
       this.busy = false
