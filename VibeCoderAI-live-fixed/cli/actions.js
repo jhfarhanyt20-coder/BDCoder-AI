@@ -7,7 +7,7 @@ const { THEMES, configureTheme, safeText, providerName } = require("./theme")
 const settings = require("./settings")
 const { publicData } = require("../core/control")
 
-const COMMANDS = ["help", "chat", "run", "resume", "serve", "attach", "trust", "models", "provider", "fallback", "profile", "auth", "sessions", "session", "compact", "undo", "redo", "steps", "diff", "usage", "skills", "playbooks", "agents", "recipes", "mcp", "plugins", "extensions", "tools", "doctor", "memory", "config", "access", "computer", "search", "connectors", "schedule", "permissions", "locks", "forms", "crew", "shells", "shell", "trail", "todos", "browser", "marketplace", "registry", "theme", "init", "completion"]
+const COMMANDS = ["help", "chat", "run", "resume", "serve", "attach", "trust", "models", "provider", "fallback", "profile", "auth", "sessions", "session", "compact", "undo", "redo", "steps", "diff", "usage", "skills", "playbooks", "agents", "recipes", "mcp", "plugins", "extensions", "tools", "doctor", "memory", "config", "access", "computer", "search", "lsp", "connectors", "schedule", "permissions", "locks", "forms", "crew", "shells", "shell", "trail", "todos", "browser", "marketplace", "registry", "theme", "init", "completion"]
 const HELP = `vibe - BDCoder coding agent CLI
 
   vibe / vibe chat             interactive agent, pickers and multiline composer
@@ -39,6 +39,9 @@ const HELP = `vibe - BDCoder coding agent CLI
   vibe computer [on|off]      Computer Use: screen, mouse, keyboard (default on)
   vibe search "<query>"       web search: --count <n> --site <domain> --recency day|week|month|year
                                subcommands: status, backend <name>, key <name>, key rm <name>
+  vibe lsp <op> <file>:<line>:<col>  Compass code intelligence: definition, references,
+                               hover, document_symbols, diagnostics, workspace_symbols <query>
+                               (or --symbol style: vibe lsp references src/a.ts myFunc); vibe lsp status
   vibe connectors [github|facebook connect|status|disconnect]  sign in for the agent
   vibe schedule               run a task by itself at a set time (list/add/edit/
                                show/history/run/enable/disable/remove)
@@ -646,6 +649,32 @@ If it did not open: ${st.pending.verificationUri}
         if (engine) engine.computerUse = { ...(engine.computerUse || {}), enabled: sub === "on" && process.platform === "win32", askRisky: true }
         show({ computerUse: sub === "on", saved: true }, () => log(sub === "on" ? "Computer Use turned on." : "Computer Use turned off. The agent will not use the mouse, keyboard or screen."))
       }
+      break
+    }
+    case "lsp": {
+      // Compass: the same lsp tool the agent uses (core/tools/lsp.js).
+      const compass = require("../core/tools/lsp")
+      const manager = require("../core/lsp/manager")
+      const statusText = (st) => [
+        manager.statusLine(),
+        ...st.servers.map((s) => `  ${s.installed ? "+" : "-"} ${s.language.padEnd(22)} ${s.id.padEnd(28)} ${s.installed ? s.path : "not installed: " + s.install}`),
+      ].join(String.fromCharCode(10))
+      if (!sub || sub === "status") { show(manager.status(), (v) => log(statusText(v))); break }
+      const usage = "usage: vibe lsp <definition|references|hover|document_symbols|diagnostics> <file>[:<line>:<col>] [symbol]  or  vibe lsp workspace_symbols <query> [file]"
+      const op = String(sub).toLowerCase().replace(/-/g, "_")
+      if (!compass.OPS.includes(op)) throw new Error(usage)
+      const args = { operation: op, limit: flags.limit || undefined }
+      if (op === "workspace_symbols") {
+        if (!rest[0]) throw new Error(usage)
+        args.query = rest[0]
+        if (rest[1]) args.file = rest[1]
+      } else {
+        if (!rest[0]) throw new Error(usage)
+        args.file = rest[0]
+        if (rest[1]) args.symbol = rest[1]
+      }
+      const text = await compass.runOp(args, { cwd: dir || process.cwd() })
+      show({ operation: op, result: text, servers: manager.status().running }, (v) => { log(v.result); log(c.dim(manager.statusLine())) })
       break
     }
     case "search": {

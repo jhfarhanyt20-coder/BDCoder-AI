@@ -512,7 +512,7 @@ test("diagnostics: project TypeScript reports a targeted semantic type error", a
     assert.ok(report.diagnostics.some((item) => item.code === 2322), JSON.stringify(report))
     const tool = byName("diagnostics")
     assert.equal(tool.perm({ path: file }, { cwd: project }).tool, "bash", "project compiler execution must remain Guardrail-protected")
-    const output = tool.run({ path: file }, { cwd: project })
+    const output = await tool.run({ path: file }, { cwd: project })
     assert.match(output, /TS2322/)
   } finally {
     fs.rmSync(project, { recursive: true, force: true })

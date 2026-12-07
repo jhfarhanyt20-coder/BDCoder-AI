@@ -773,8 +773,8 @@ vibe.onEvent(async (event) => {
     const job = runningJobs.get(key)
     const target = toolSubtitle(name, input).replace(/\s+/g, " ").trim()
     if (job) {
-      job.kind = toolRowLabel(name)
-      job.title = `${toolRowLabel(name)}${target ? ": " + target : ""}`
+      job.kind = toolRowLabel(name, input)
+      job.title = `${toolRowLabel(name, input)}${target ? ": " + target : ""}`
     }
     renderBgJob()
   }

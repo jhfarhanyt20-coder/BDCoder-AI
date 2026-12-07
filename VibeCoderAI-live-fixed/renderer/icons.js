@@ -69,7 +69,7 @@
   const TOOLS = {
     read: "file", list: "folder", glob: "folder", grep: "search",
     shell: "terminal", bash: "terminal", terminal: "terminal", exec: "terminal", command: "terminal",
-    edit: "pencil", write: "filePlus", patch: "diff", webfetch: "globe", websearch: "globe",
+    edit: "pencil", write: "filePlus", patch: "diff", webfetch: "globe", websearch: "globe", lsp: "search",
     task: "bot", subagent: "bot", skill: "spark", todowrite: "list",
     computer_screenshot: "camera", computer_zoom: "search", computer_steps: "pointer",computer_ui: "scan", computer_windows: "windows", computer_focus: "windows",
     computer_launch: "rocket", computer_click: "pointer", computer_type: "type", computer_key: "key",

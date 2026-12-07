@@ -12,7 +12,7 @@ const { ACCESS_MODES, normalizeAccess, syncSessionAccess } = require("./access")
 const { homeDir } = require("../core/util")
 const { redactText } = require("../core/harness/guard")
 
-const LOCAL_COMMANDS = ["help", "model", "models", "fallback", "agent", "new", "sessions", "use", "rename", "delete", "compact", "undo", "redo", "steps", "step", "diff", "history", "export", "usage", "skills", "skill", "playbooks", "agents", "recipes", "recipe", "memory", "mcp", "plugins", "extensions", "tools", "doctor", "config", "theme", "access", "plan", "computer", "connectors", "provider", "permissions", "locks", "forms", "crew", "shells", "shell", "trail", "todos", "browser", "marketplace", "registry", "auth", "profile", "reasoning", "thinking", "verbose", "yes", "dir", "clear", "exit", "quit"]
+const LOCAL_COMMANDS = ["help", "model", "models", "fallback", "agent", "new", "sessions", "use", "rename", "delete", "compact", "undo", "redo", "steps", "step", "diff", "history", "export", "usage", "skills", "skill", "playbooks", "agents", "recipes", "recipe", "memory", "mcp", "plugins", "extensions", "tools", "doctor", "config", "theme", "access", "plan", "computer", "lsp", "connectors", "provider", "permissions", "locks", "forms", "crew", "shells", "shell", "trail", "todos", "browser", "marketplace", "registry", "auth", "profile", "reasoning", "thinking", "verbose", "yes", "dir", "clear", "exit", "quit"]
 const HELP = `BDCoder chat
 
   /model [id]       pick/switch model    /agent [id]     pick/switch persona
@@ -36,6 +36,7 @@ const HELP = `BDCoder chat
   /plan [on|off]    plan mode: read and plan first, run after you approve
   /yes              toggle saved Full Access (hard Locks still apply)
   /computer [on|off] Computer Use: screen, mouse and keyboard (Ctrl+Alt+Esc stops)
+  /lsp <op> <file>:<line>:<col>  Compass: definition, references, hover, symbols, diagnostics; /lsp status
   /connectors       GitHub/Facebook sign-in (/connectors facebook connect)
   /dir              working folder       /clear          clear terminal only
   /exit             leave chat
