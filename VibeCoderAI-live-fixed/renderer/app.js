@@ -1121,7 +1121,23 @@ function applyCompactionSettings(value) {
   renderCompactionModels()
 }
 
+// config.json problems (bad values, broken JSON, newer file) are shown once per app start.
+let configWarningShown = false
+async function showConfigWarningOnce() {
+  if (configWarningShown || typeof vibe.configCheck !== "function") return
+  configWarningShown = true
+  try {
+    const res = await vibe.configCheck()
+    const report = res && res.ok !== false ? res.data || res : null
+    const lines = report && Array.isArray(report.messages) ? report.messages : []
+    if (!lines.length) return
+    const detail = [...lines, "", `File: ${report.file || "config.json"}`, "Check it with: vibe config check"].join("\n")
+    showError("Settings file problem", detail, { key: "config-check", tone: "warning" })
+  } catch {}
+}
+
 async function loadCompactionSettings({ silent = false } = {}) {
+  showConfigWarningOnce()
   if (typeof vibe.getCompactionSettings !== "function") return
   try {
     const res = await vibe.getCompactionSettings()

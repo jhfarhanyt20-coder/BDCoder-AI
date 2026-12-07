@@ -76,6 +76,7 @@ const api = {
   compactSession: call("compactSession"),
   getCompactionSettings: call("getCompactionSettings"),
   setCompactionSettings: call("setCompactionSettings"),
+  configCheck: call("configCheck"),
 
   // background shell jobs
   listShells: call("listShells"),

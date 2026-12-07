@@ -1,0 +1,12 @@
+{
+  "compaction": {
+    "auto": false,
+    "keep": { "tokens": 30000, "note": "kept by hand" },
+    "buffer": "4096",
+    "maxRuns": 3,
+    "model": "  summary-profile  ",
+    "background": true,
+    "futureKnob": "stay"
+  },
+  "someOtherTool": { "enabled": true, "list": [1, 2, 3] }
+}

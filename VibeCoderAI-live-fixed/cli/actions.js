@@ -462,7 +462,21 @@ async function runCommand(ctx, argv) {
     case "config":
       if (!sub || sub === "get" || sub === "show") print(await call("config.get"))
       else if (sub === "set") print(await call("config.set", { key: rest[0], value: valueOf(rest.slice(1).join(" ")) }))
-      else throw new Error("Usage: vibe config get|set <compaction.key> <value>")
+      else if (sub === "check") {
+        // Read-only: reports problems in config.json and never rewrites it.
+        const report = require("../core/config").checkConfig(ctx.home || require("../core/util").homeDir(), { write: false })
+        show(report, (r) => {
+          log(c.dim(r.file))
+          if (!r.exists) log("No config.json yet: every setting uses its default.")
+          else if (r.broken) log("config.json could not be read.")
+          else log(`Config version ${r.configVersion === null ? "none (older file)" : r.configVersion}; this app uses ${r.currentVersion}.`)
+          if (r.migrated) log(`It will be upgraded from version ${r.migrated.from} to ${r.migrated.to} the next time it is loaded (backup: config.json.bak-v${r.migrated.from}).`)
+          if (r.ok) log("No problems found.")
+          else for (const line of r.messages) log(line)
+        })
+        if (!report.ok && !ctx.inChat) process.exitCode = 1
+      }
+      else throw new Error("Usage: vibe config get|set <compaction.key> <value>|check")
       break
     case "theme":
       if (!sub || sub === "list") show({ current: settings.loadSettings(ctx.home).theme, themes: Object.keys(THEMES) }, (r) => {
