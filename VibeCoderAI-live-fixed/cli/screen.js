@@ -541,7 +541,7 @@ class TerminalScreen {
     } else canvas.put(inputX + 3, inputY + 1, short(this.busy ? "BDCoder is working… (Ctrl+C stops)" : "Ask BDCoder to work in this project...", inputWidth - 5), { fg: "muted", bg: "surface" })
     const identity = `${this.context.agent || "Pilot"} · ${this.context.provider || "Select provider"}${this.context.model ? " · " + this.context.model : ""}`
     const accessKey = this.context.yes ? "full" : this.context.access === "auto" ? "auto" : "ask"
-    const mode = (this.context.plan ? (inputWidth < 58 ? "Plan · " : "Plan mode · ") : "") + (inputWidth < 58 ? { full: "Full", auto: "Auto", ask: "Ask" }[accessKey] : { full: "Full Access", auto: "Auto", ask: "Ask before changes" }[accessKey])
+    const mode = (this.context.tether ? (inputWidth < 58 ? "IDE · " : `${this.context.tether} · `) : "") + (this.context.plan ? (inputWidth < 58 ? "Plan · " : "Plan mode · ") : "") + (inputWidth < 58 ? { full: "Full", auto: "Auto", ask: "Ask" }[accessKey] : { full: "Full Access", auto: "Auto", ask: "Ask before changes" }[accessKey])
     const percent = this.context.percent == null ? "" : inputWidth < 58 ? `  ${this.context.percent}%` : `  ${this.context.percent}% context`
     canvas.put(inputX + 3, inputY + inputHeight - 1, short(identity, inputWidth - mode.length - percent.length - 7), { fg: "accent", bg: "surface" })
     const accessX = inputX + Math.max(3, inputWidth - mode.length - percent.length - 2)

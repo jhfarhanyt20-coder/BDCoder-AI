@@ -13,6 +13,10 @@ function expandFileMentions(text, dir) {
   let total = 0
   const next = String(text || "").replace(/(^|\s)@(?:"([^"]+)"|'([^']+)'|([^\s]+))/g, (match, lead, double, single, plain) => {
     const relative = double || single || plain
+    // Tether mentions (@selection, @diagnostics, @file:12, @file:10-20) are
+    // expanded by the engine (core/bridge/context.js), not attached here.
+    if (/^(selection|diagnostics)[,.;:!?)]*$/.test(relative)) return match
+    if (/^.+:\d+(?:-\d+)?[,.;:!?)]*$/.test(relative) && !fs.existsSync(path.resolve(dir, relative))) return match
     const file = path.resolve(dir, relative)
     // @mentions must not bypass the read tool's workspace jail or its .env
     // guard. Explicit tool reads still ask normally.

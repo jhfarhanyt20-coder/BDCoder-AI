@@ -24,6 +24,9 @@ const api = {
   clearSessionRules: call("clearSessionRules"),
   // Blueprint (plan mode) of a chat: {sessionID} reads it, {sessionID, on} sets it
   planMode: call("planMode"),
+  // Tether (VS Code bridge)
+  tetherStatus: call("tetherStatus"),
+  tetherAttach: call("tetherAttach"),
 
   // browser control
   browserCreateTab: call("browserCreateTab"),

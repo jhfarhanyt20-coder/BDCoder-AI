@@ -1,0 +1,48 @@
+{
+  "name": "bdcoder-tether",
+  "displayName": "BDCoder Tether",
+  "description": "Connects VS Code to BDCoder AI: send your selection as context, open files from the agent and accept or reject its edits in the diff view.",
+  "version": "0.1.0",
+  "publisher": "jhfarhanyt20-coder",
+  "license": "UNLICENSED",
+  "author": { "name": "Jamil Hussain" },
+  "repository": { "type": "git", "url": "https://github.com/jhfarhanyt20-coder/BDCoder-AI" },
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Other"],
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "commands": [
+      { "command": "bdcoder.openInBDCoder", "title": "Open in BDCoder", "category": "BDCoder" },
+      { "command": "bdcoder.sendSelection", "title": "Send selection", "category": "BDCoder" },
+      { "command": "bdcoder.acceptChange", "title": "Accept change", "category": "BDCoder", "icon": "$(check)" },
+      { "command": "bdcoder.rejectChange", "title": "Reject change", "category": "BDCoder", "icon": "$(close)" },
+      { "command": "bdcoder.reconnect", "title": "Reconnect", "category": "BDCoder" }
+    ],
+    "menus": {
+      "editor/title": [
+        { "command": "bdcoder.acceptChange", "when": "bdcoder.diffOpen && resourceScheme == bdcoder-tether", "group": "navigation@1" },
+        { "command": "bdcoder.rejectChange", "when": "bdcoder.diffOpen && resourceScheme == bdcoder-tether", "group": "navigation@2" }
+      ],
+      "editor/context": [
+        { "command": "bdcoder.sendSelection", "when": "editorHasSelection", "group": "bdcoder@1" },
+        { "command": "bdcoder.openInBDCoder", "group": "bdcoder@2" }
+      ],
+      "commandPalette": [
+        { "command": "bdcoder.acceptChange", "when": "bdcoder.diffOpen" },
+        { "command": "bdcoder.rejectChange", "when": "bdcoder.diffOpen" }
+      ]
+    },
+    "configuration": {
+      "title": "BDCoder Tether",
+      "properties": {
+        "bdcoder.home": { "type": "string", "default": "", "description": "BDCoder data folder (default: VIBE_HOME or ~/.vibe). The bridge lock files live in its ide/ folder." },
+        "bdcoder.shareSelection": { "type": "boolean", "default": true, "description": "Keep BDCoder told about the current selection, so @selection works in BDCoder without a command." }
+      }
+    }
+  },
+  "scripts": {
+    "sync": "node scripts/build-vsix.cjs --sync-only",
+    "package": "node scripts/build-vsix.cjs"
+  }
+}

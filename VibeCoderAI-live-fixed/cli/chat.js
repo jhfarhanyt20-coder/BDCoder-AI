@@ -12,7 +12,7 @@ const { ACCESS_MODES, normalizeAccess, syncSessionAccess } = require("./access")
 const { homeDir } = require("../core/util")
 const { redactText } = require("../core/harness/guard")
 
-const LOCAL_COMMANDS = ["help", "model", "models", "fallback", "agent", "new", "sessions", "use", "rename", "delete", "compact", "undo", "redo", "steps", "step", "diff", "history", "export", "usage", "skills", "skill", "playbooks", "agents", "recipes", "recipe", "memory", "mcp", "plugins", "extensions", "tools", "doctor", "config", "theme", "access", "plan", "computer", "lsp", "connectors", "provider", "permissions", "locks", "forms", "crew", "shells", "shell", "trail", "todos", "browser", "marketplace", "registry", "auth", "profile", "reasoning", "thinking", "verbose", "yes", "dir", "clear", "exit", "quit"]
+const LOCAL_COMMANDS = ["help", "model", "models", "fallback", "agent", "new", "sessions", "use", "rename", "delete", "compact", "undo", "redo", "steps", "step", "diff", "history", "export", "usage", "skills", "skill", "playbooks", "agents", "recipes", "recipe", "memory", "mcp", "plugins", "extensions", "tools", "doctor", "config", "theme", "access", "plan", "computer", "lsp", "ide", "connectors", "provider", "permissions", "locks", "forms", "crew", "shells", "shell", "trail", "todos", "browser", "marketplace", "registry", "auth", "profile", "reasoning", "thinking", "verbose", "yes", "dir", "clear", "exit", "quit"]
 const HELP = `BDCoder chat
 
   /model [id]       pick/switch model    /agent [id]     pick/switch persona
@@ -37,6 +37,7 @@ const HELP = `BDCoder chat
   /yes              toggle saved Full Access (hard Locks still apply)
   /computer [on|off] Computer Use: screen, mouse and keyboard (Ctrl+Alt+Esc stops)
   /lsp <op> <file>:<line>:<col>  Compass: definition, references, hover, symbols, diagnostics; /lsp status
+  /ide [attach <id>] VS Code (Tether): connected editors; @selection, @file:12 in messages
   /connectors       GitHub/Facebook sign-in (/connectors facebook connect)
   /dir              working folder       /clear          clear terminal only
   /exit             leave chat
@@ -233,7 +234,26 @@ async function runChat({ vibe, dir, profile, flags = {}, agent, session: initial
   const background = () => vibe.control.call("shells.background", { sessionId: session.id }).then((rows) => log(c.dim(`${rows.length || 0} shell(s) backgrounded`))).catch((error) => log(c.red(error.message)))
   input.on("SIGINT", interrupted)
   input.on("background", background)
+  // Tether: VS Code finds this chat through <home>/ide/<port>.json; the status
+  // line shows "VS Code connected" while an editor is attached.
+  let tetherLabel = ""
+  const showTether = (st) => {
+    const label = (st && st.label) || ""
+    if (label === tetherLabel) return
+    tetherLabel = label
+    if (screen) screen.setContext({ tether: label })
+    else if (label) log(c.dim(`Tether: ${label}. Use @selection in a message.`))
+  }
+  if (vibe.engine && typeof vibe.engine.startTether === "function") vibe.engine.startTether({ workspaces: [dir] }).then(showTether).catch(() => {})
+  else vibe.control.call("tether.status").then(showTether).catch(() => {})
   const off = vibe.event.subscribe((event) => {
+    if (event && typeof event.type === "string" && event.type.startsWith("tether.") && event.status) {
+      if (event.type === "tether.openFile" && event.file) {
+        const rel = path.relative(dir, event.file) || event.file
+        log(c.dim(`VS Code: ${rel}${event.line ? ":" + event.line : ""}. Mention it as @${rel}${event.line ? ":" + event.line : ""} or @selection.`))
+      }
+      showTether(event.status); return
+    }
     if (!owned.has(event.sessionId)) return
     const pending = enqueue(event)
     // a chat moved into its own session shows up in the list right away
@@ -569,6 +589,7 @@ async function runChat({ vibe, dir, profile, flags = {}, agent, session: initial
     input.close()
     // Only runs owned by this local CLI are stopped at an explicit exit.
     if (vibe.mode === "inproc") for (const id of owned) await stopSessionWork(vibe, id).catch(() => {})
+    if (vibe.engine && typeof vibe.engine.stopTether === "function") { try { vibe.engine.stopTether() } catch {} }
     await eventQueue
     await autoCrew
   }

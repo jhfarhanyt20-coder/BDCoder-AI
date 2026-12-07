@@ -266,6 +266,7 @@
           </div>
           <!-- Plan mode now lives in the permission menu; this button stays (hidden) for compatibility. -->
           <button class="mode-pill plan-chip" id="btn-plan" hidden title="Plan mode (Blueprint): the agent only reads and plans; nothing changes until you approve the plan" aria-pressed="false"><span class="ic">📐</span> <span id="plan-label">Plan</span></button>
+          <span class="mode-pill tether-chip" id="tether-chip" hidden role="status" title="Tether: an editor is connected. Use @selection in a message; edits can be accepted in the editor's diff view.">VS Code connected</span>
           <span class="spacer"></span>
           <div class="menu-wrap">
             <button class="mode-pill" id="btn-model" title="Model">
@@ -1730,5 +1731,6 @@ Review my latest changes for bugs and unclear names. Focus on: $ARGUMENTS</pre>
     <script src="app/startup.js"></script>
     <script src="schedules.js"></script>
     <script src="sidebar-groups.js"></script>
+    <script src="tether.js"></script>
 </body>
 </html>

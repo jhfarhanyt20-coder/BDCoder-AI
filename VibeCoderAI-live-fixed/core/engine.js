@@ -29,6 +29,7 @@ const { newId, homeDir } = require("./util")
 const schedules = require("./schedules")
 const blueprint = require("./perm/blueprint")
 const autoRisk = require("./perm/auto")
+const bridge = require("./bridge")
 // Preserve callers that bind individual Engine methods to a lightweight host;
 // real engines additionally resolve exact provider/model session keys.
 const targetProfile = (engine, id) => typeof engine._profileTarget === "function"
@@ -66,6 +67,7 @@ class Engine {
     const pruneTimer = setTimeout(() => { try { jobs.pruneOrphanOutput(this.home) } catch {} }, 15000)
     if (pruneTimer && typeof pruneTimer.unref === "function") pruneTimer.unref()
     this.pending = new Map()
+    this.tether = null // Tether editor bridge (startTether)
     // V-10: interactive questions the agent is waiting on (formID -> form).
     this.forms = new Map()
     this.runs = new Map()
@@ -631,16 +633,52 @@ class Engine {
         const remembers = !neverPersist && tool === "bash" ? (persistAs && persistAs.length ? persistAs : [String(subject)]).map(rememberLabel) : null
         this.pending.set(permissionId, { resolve, session, inherits, tool, subject, neverPersist, ...(persistAs && persistAs.length ? { persistAs } : {}), ...(remembers ? { remembers } : {}), ...(critical ? { critical: true } : {}) })
         signal.addEventListener("abort", () => this.replyPermission(permissionId, "deny"), { once: true })
-        emit({ type: "permission.ask", permissionId, tool, subject, ...(remembers ? { remembers } : {}), ...(critical ? { critical: true } : {}) })
+        // Tether: an attached editor shows the proposed edit in its diff view;
+        // Accept/Reject there answers this same prompt (the card still works).
+        const diff = this._tetherDiff(session, tool, perm)
+        if (diff) {
+          this.pending.get(permissionId).diff = diff
+          diff.promise.then((r) => { if (r && this.pending.has(permissionId)) { diff.answered = true; this.replyPermission(permissionId, r.accepted ? "once" : "deny", { via: "editor" }) } })
+        }
+        emit({ type: "permission.ask", permissionId, tool, subject, ...(remembers ? { remembers } : {}), ...(critical ? { critical: true } : {}), ...(diff ? { editorDiff: true } : {}) })
       })
     }
   }
+  // ---- Tether: editor bridge (core/bridge, ide/PROTOCOL.md) ----
+  /** Start the local editor bridge (127.0.0.1, random port, token in <home>/ide/<port>.json). */
+  async startTether({ workspaces = [] } = {}) {
+    if (process.env.VIBE_TETHER === "off") return { running: false, disabled: true, editors: [] }
+    if (!this.tether) {
+      let version = ""
+      try { version = require("../package.json").version } catch {}
+      this.tether = new bridge.TetherServer({ home: this.home, workspaces, version, onEvent: (ev) => this._emit(null, { ...ev, status: this.tether ? this.tetherStatus() : undefined }) })
+    } else this.tether.setWorkspaces([...this.tether.workspaces, ...workspaces])
+    return this.tether.start().then(() => this.tetherStatus())
+  }
+  stopTether() { if (this.tether) { try { this.tether.stop() } catch {} ; this.tether = null } return { running: false, editors: [] } }
+  tetherStatus() {
+    const st = this.tether ? this.tether.status() : { running: false, editors: [] }
+    return { ...st, label: bridge.statusLabel(st) }
+  }
+  tetherAttach(editorId) { if (!this.tether) throw new Error("Tether is not running."); return this.tether.attach(editorId) }
+  tetherOpenFile(file, line, dir) { return this.tether ? this.tether.openFile(file, line, dir) : false }
+  tetherShowMessage(text, level, dir) { return this.tether ? this.tether.showMessage(text, level, dir) : false }
+  _tetherDiff(session, tool, perm) {
+    if (!this.tether || !bridge.DIFF_TOOLS.has(tool) || !perm || typeof perm.preview !== "function") return null
+    if (!this.tether.editorFor(session && session.dir)) return null
+    let pv
+    try { pv = perm.preview() } catch { return null }
+    if (!pv || !pv.file || pv.before === pv.after) return null
+    return this.tether.openDiff({ file: pv.file, before: pv.before, after: pv.after, dir: session && session.dir, tool })
+  }
   /** decision: "once" | "always" | "deny" */
   // (browser site prompts: any allow covers the whole site in this chat)
-  replyPermission(permissionId, decision) {
+  replyPermission(permissionId, decision, meta = {}) {
     const p = this.pending.get(permissionId)
     if (!p) return false
     this.pending.delete(permissionId)
+    // Answered on the card: close the editor's diff view for it.
+    if (p.diff && !p.diff.answered) { try { p.diff.cancel() } catch {} }
     if (decision === "always" && !p.neverPersist) {
       // V-04: tools that declare neverPersist (e.g. browser.evaluate runs
       // arbitrary JS in the user's page) never save an "always" allow rule.
@@ -672,6 +710,7 @@ class Engine {
     }
     this._emit(p.inherits?.id || p.session.parentId || p.session.id, {
       type: "permission.replied", permissionId, decision, tool: p.tool,
+      ...(meta && meta.via === "editor" ? { via: "editor" } : {}),
       ...(p.session.kind === "subagent" ? { subagentId: p.session.agentId, subagentSessionId: p.session.id, subagentName: p.session.subagentName } : {}),
     })
     p.resolve(decision !== "deny")
@@ -1306,6 +1345,11 @@ class Engine {
       // but are not shown as a chat bubble.
       const parts = opts.agentOnly ? [{ type: "text", text: String(text), agentOnly: true }] : [{ type: "text", text: String(text) }]
       if (recipe) parts.push({ type: "text", text: recipe.text, agentOnly: true, recipe: recipe.id })
+      // Tether: @selection / @diagnostics / @file:line become context for the model.
+      if (!opts.agentOnly && bridge.hasMention(text)) {
+        try { parts.push(...bridge.expandMentions(text, { dir: session.dir, tether: this.tether }).parts) } catch {}
+      }
+      if (this.tether && session.dir) { try { this.tether.addWorkspace(session.dir) } catch {} }
       // A real user prompt gets a fresh live snapshot of every running shell, so
       // the agent sees the terminal state even if the user did not paste output.
       // The fresh snapshot supersedes stale automatic progress notices.

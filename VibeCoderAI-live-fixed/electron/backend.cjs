@@ -685,6 +685,7 @@ function onEngineEvent(ev) {
       break
     }
     case "todo.update": emitUI("todo.updated", sid, data); break
+    case "tether.connected": case "tether.disconnected": case "tether.active": emitUI("tether.status", null, { status: engine.tetherStatus() }); break
     case "tools.index": lastToolIndex = { total: ev.total || 0, deferred: ev.deferred || 0, text: ev.text || "" }; emitUI("tools.index", sid, data); break
     default: emitUI(ev.type || "engine.event", sid, data)
   }
@@ -973,6 +974,9 @@ const handlers = {
     const rows = sessions.map((s) => ({ id: s.id, title: s.title, tokens: (Number(s.usage?.totalInput) || 0) + (Number(s.usage?.totalOutput) || 0), inputTokens: Number(s.usage?.totalInput) || 0, outputTokens: Number(s.usage?.totalOutput) || 0, estimatedCost: s.usage?.totalCost !== undefined ? Number(s.usage.totalCost) : null }))
     return { sessions: rows, totalTokens: rows.reduce((n, r) => n + r.tokens, 0), totalCost: rows.reduce((n, r) => n + (r.estimatedCost || 0), 0), unknownCost: rows.some((r) => r.estimatedCost === null), using: id ? { ...sessions[0].usage } : undefined }
   },
+  // Tether (VS Code bridge): status for the composer chip, pick the active editor
+  tetherStatus: async () => engine.tetherStatus(),
+  tetherAttach: async (a = {}) => ({ editor: engine.tetherAttach(String(a.editorId || a.id || "")), status: engine.tetherStatus() }),
   planMode: async (a = {}) => {
     const s = requireSession(idOf(a))
     if (a.on === undefined) return { sessionId: s.id, planMode: s.planMode === true }
@@ -1306,7 +1310,7 @@ const handlers = {
 
   cwd: async () => currentDirectory,
   getDirectory: async () => ({ directory: currentDirectory, name: path.basename(currentDirectory) }),
-  setDirectory: async (a = {}) => { currentDirectory = safeResolveDirectory(typeof a === "string" ? a : a.directory || a.dir); pickedAttachmentPaths.clear(); persistUIState(); return { directory: currentDirectory, name: path.basename(currentDirectory) } },
+  setDirectory: async (a = {}) => { currentDirectory = safeResolveDirectory(typeof a === "string" ? a : a.directory || a.dir); pickedAttachmentPaths.clear(); persistUIState(); try { engine.tether?.addWorkspace(currentDirectory) } catch {}; return { directory: currentDirectory, name: path.basename(currentDirectory) } },
   gitBranch: async (a = {}) => {
     const directory = safeResolveDirectory((a && typeof a === "object" ? a.directory : a) || currentDirectory)
     try { const { stdout } = await execFileAsync("git", ["branch", "--show-current"], { cwd: directory, windowsHide: true, timeout: 5000 }); if (stdout.trim()) return { branch: stdout.trim() } } catch {}
@@ -1613,7 +1617,7 @@ const handlers = {
 }
 
 const preloadNames = [
-  "info","setMode","windowTheme","windowMinimize","windowMaximize","windowClose","trustList","trustRevoke","getAllUsage","clearSessionRules","planMode","browserCreateTab","browserCloseTab","browserListTabs","browserCurrent","browserNavigate","browserScreenshot","browserEvaluate","browserSnapshot","browserClick","browserFill","browserPress","browserScroll","browserClickAt","browserType",
+  "info","setMode","windowTheme","windowMinimize","windowMaximize","windowClose","trustList","trustRevoke","getAllUsage","clearSessionRules","planMode","tetherStatus","tetherAttach","browserCreateTab","browserCloseTab","browserListTabs","browserCurrent","browserNavigate","browserScreenshot","browserEvaluate","browserSnapshot","browserClick","browserFill","browserPress","browserScroll","browserClickAt","browserType",
   "listSessions","sideNotes","createSession","getMessages","renameSession","deleteSession","revertSession","undoSession","listSnapshots","listStepSnapshots","previewSnapshot","undoStepSession","redoSession","listRedo","getTrail","prompt","queuePrompt","resumeRun","interrupt","compactSession","getCompactionSettings","setCompactionSettings","configCheck",
   "listShells","shellOutput","shellInput","backgroundSession","backgroundShell","cancelShell","setPermissions","listPermissionRequests","replyPermission","listForms","replyForm","cancelForm",
   "listModels","listAllModels","listModelLimits","setModel","providerCatalog","providerList","providerSave","providerRemove","providerDraftSave","providerDraftLoad","providerDraftRemove","providerDisabled","providerKey","providerModels","providerModel","providerMeta","fallbackGet","fallbackSave","fallbackReset",
@@ -1685,6 +1689,8 @@ function initBackend(targetWin, { port = Number(process.env.VIBE_SERVE_PORT || 4
   // Refresh the BDCoder free models now and every 30 minutes while signed in.
   if (!vibecoderSyncOff) vibecoderSyncOff = vibecoderAccount.startAutoSync()
   if (!eventOff) eventOff = engine.on(onEngineEvent)
+  // Tether: VS Code finds this app through <home>/ide/<port>.json (VIBE_TETHER=off disables).
+  engine.startTether({ workspaces: [currentDirectory] }).catch((e) => console.error("[vibe] Tether failed to start:", e.message))
   // Schedules: check every 30 s; runs missed while the app was closed run once now.
   if (process.env.VIBE_SCHEDULES !== "0") { try { engine.startScheduler({ defaultProfile: () => selectedModel && selectedModel.startsWith("group/") ? selectedModel : selectedProfileId() }) } catch (e) { console.error("[vibe] schedules failed to start:", e.message) } }
   if (serve && !server) {
@@ -1716,6 +1722,7 @@ function shutdownBackend() {
   try { eventOff?.() } catch {}
   eventOff = null
   if (server) { try { server.close() } catch {}; server = null }
+  try { engine.stopTether() } catch {}
   for (const id of [...engine.pending.keys()]) engine.replyPermission(id, "deny")
   for (const [name, st] of engine.mcp.clients || []) {
     try { st.client?.close?.() } catch {}
