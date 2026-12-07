@@ -1,6 +1,6 @@
 {
   "name": "vibe-core",
-  "version": "0.3.33",
+  "version": "0.3.34",
   "description": "BDCoder AI engine and desktop app: own CLI, own SDK, 3 LLM formats, auto-compaction, provider fallback and a secure updater.",
   "license": "UNLICENSED",
   "author": {

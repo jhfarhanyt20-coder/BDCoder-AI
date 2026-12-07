@@ -1043,3 +1043,11 @@ Branch only, not merged, not pushed; release only on the user's word.
   (AppImage + deb, x64); `.github/workflows/build-mac-linux.yml` runs `npm test`
   and builds on macos-latest + ubuntu-latest, artifacts only, never releases.
 - Tests: `test/platform-test.cjs` (in `npm test`).
+
+## 28. Release 0.3.34 — Claude-Code-level gaps closed (phases 1-3) and fixes
+
+Contents: sections 25-27 (tool split, Blueprint plan mode in the permission menu, Auto access, websearch, notebook, config migration, Compass LSP, Index tool search, headless run/review + PR GitHub Action, Tether VS Code bridge, Vim keys, keybindings, voice input, answer styles, macOS/Linux support) plus:
+- Busy chat: a message sent while the chat works waits in the queue (no "Session is already running").
+- Repeat guard (`core/agent/repeat-guard.js`): a reply stuck in a word loop is stopped mid-stream, never saved, asked again once; looping or very long old replies are shortened before they are sent back.
+- Running-commands chip fixed right above the composer; AMOLED is the default theme on first start.
+- Live checks: Colab T4 GPU run through the agent browser (0.3.33 tools); Tether in real VS Code 1.148 (connect, diff accept, selection). Not live-checked: Reject in VS Code, voice with a real mic, a real language server, macOS/Linux (CI artifacts only, not attached to releases).
