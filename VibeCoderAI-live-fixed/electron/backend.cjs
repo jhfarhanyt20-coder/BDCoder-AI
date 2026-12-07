@@ -559,6 +559,13 @@ function onEngineEvent(ev) {
       emitUI("side.started", sid, data)
       break
     }
+    case "text.reset": {
+      // the engine dropped a reply that got stuck in a word loop: take it off the screen
+      const st = sid && runState.get(sid)
+      if (st) { st.text = ""; st.ordinal = (st.ordinal || 0) + 1 }
+      emitUI("session.text.reset", sid, { assistantMessageID: st ? st.assistantMessageID : undefined })
+      break
+    }
     case "text.delta": {
       if (!sid) break
       const state = runState.get(sid) || { assistantMessageID: `asst_${Date.now().toString(36)}`, ordinal: 0, text: "", reasoningStarted: false, failed: null }

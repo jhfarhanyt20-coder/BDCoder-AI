@@ -330,6 +330,15 @@ vibe.onEvent(async (event) => {
     updateUsageRing()
   }
 
+  if (type === "session.text.reset") {
+    // a reply that got stuck repeating itself was dropped: remove what was shown
+    if (sid !== state.activeSessionID) return
+    if (typing.el && typing.el.isConnected) typing.el.closest(".msg")?.remove()
+    typing.el = null
+    state.liveTextEl = null
+    msgBuffers.clear()
+    return
+  }
   if (type === "session.text.delta" || type === "session.text.ended") {
     if (sid !== state.activeSessionID) return
     // The turn is over and the history render is authoritative - a late event

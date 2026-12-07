@@ -13,6 +13,7 @@ const playbooks = require("../harness/playbooks")
 const recipes = require("../harness/recipes")
 const actions = require("../harness/actions")
 const { sleep } = require("../util")
+const repeatGuard = require("./repeat-guard")
 
 /** Fail over only for the failures another model can actually solve. */
 function isFailoverError(error) {
@@ -404,6 +405,31 @@ function recentScreenshotsOnly(messages) {
   })
 }
 
+const OLD_REPLY_MAX = 24000
+const OLD_REPLY_KEEP = 6000
+/** Older assistant replies that ended in a word loop are sent back clipped (the saved chat stays as it is). */
+function clipLoopedReplies(messages) {
+  let changed = false
+  const out = messages.map((m) => {
+    if (!m || m.role !== "assistant" || !Array.isArray(m.parts)) return m
+    let hit = false
+    const parts = m.parts.map((part) => {
+      if (!part || part.type !== "text" || typeof part.text !== "string" || part.text.length < 400) return part
+      let text = repeatGuard.clipLoop(part.text)
+      // A reply far longer than any real answer is usually the model's own
+      // thinking written out as text: send back its start and end only.
+      if (text.length > OLD_REPLY_MAX) text = text.slice(0, OLD_REPLY_KEEP) + "\n\n[… a very long earlier reply was shortened here …]\n\n" + text.slice(-OLD_REPLY_KEEP)
+      if (text === part.text) return part
+      hit = true
+      return { ...part, text }
+    })
+    if (!hit) return m
+    changed = true
+    return { ...m, parts }
+  })
+  return changed ? out : messages
+}
+
 /** Does the active model really see images (profile switch AND catalog)? */
 function modelSeesImages(profile) {
   if (!profile || !profile.image) return false
@@ -416,6 +442,7 @@ async function runLoop({ session, store, profile, apiKey, emit, signal, askPermi
   const agentSystem = agent && typeof agent.system === "string" ? agent.system.trim() : ""
   const recent = []
   let emptyRetries = 0 // consecutive empty model replies (retried before we call it an error)
+  let loopRetries = 0 // replies dropped because the model got stuck repeating itself
   let overflowRetried = false
   // built-ins + MCP/plugin tools, refreshed each step (a server may connect mid-run)
   // One tool per name: a subagent's catalog repeats the built-ins, and some
@@ -713,8 +740,10 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
     let finish = "stop"
     let sawReasoning = false
     let stepUsage = null // last usage event of THIS request -> stored on the message
+    let looped = false
+    const loopWatch = repeatGuard.createWatch()
     try {
-      const history = recentScreenshotsOnly(session.messages)
+      const history = clipLoopedReplies(recentScreenshotsOnly(session.messages))
       // No tool_choice on the final step: measured on real providers, changing
       // tool_choice drops the prompt cache on some of them (Anthropic documents
       // it too). The note at the end is what asks for the closing summary.
@@ -727,6 +756,8 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
         if (ev.type === "text") {
           text += ev.delta
           emit({ type: "text.delta", delta: ev.delta })
+          // the model fell into a word loop: stop reading this reply now
+          if (loopWatch(text)) { looped = true; break }
         } else if (ev.type === "reasoning") {
           sawReasoning = true
           emit({ type: "reasoning.delta", delta: ev.delta })
@@ -764,6 +795,21 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
     }
 
     if (isOrphan()) return // this run was force-replaced while it was stuck: touch nothing
+    if (looped) {
+      // Never save the loop (it would be sent back and make the next reply loop
+      // too). Ask again once; a second loop keeps the useful start and stops.
+      calls.length = 0
+      if (loopRetries < 1) {
+        loopRetries++
+        emit({ type: "notice", text: "The model got stuck repeating the same words, so that reply was dropped. Asking it again." })
+        emit({ type: "text.reset" })
+        step--
+        continue
+      }
+      text = repeatGuard.clipLoop(text)
+      emit({ type: "notice", text: "The model got stuck repeating itself again. Try another model for this task (Model menu)." })
+      finish = "loop"
+    }
     const parts = []
     if (text.trim()) parts.push({ type: "text", text })
     // store the canonical tool name so history and the provider replay stay consistent with the specs
