@@ -184,8 +184,16 @@ const diagnostics = {
   paths: (a, c) => [resolvePath(c.cwd, a.path)],
   run(a, c) {
     const abs = resolvePath(c.cwd, a.path)
-    const report = inspectDiagnostics(abs, { semantic: a.semantic !== false })
-    return formatDiagnostics(report, abs)
+    const semantic = a.semantic !== false
+    const fallback = () => formatDiagnostics(inspectDiagnostics(abs, { semantic }), abs)
+    // Compass: a real language server when one is installed for this file type
+    // (same output shape); otherwise today's tsc / syntax path, unchanged and synchronous.
+    let compass = null
+    try { compass = semantic && fs.existsSync(abs) ? require("./lsp") : null } catch {}
+    if (!compass || !compass.hasServerFor(abs)) return fallback()
+    return compass.compassDiagnostics(abs, { cwd: c.cwd })
+      .then((report) => (report ? formatDiagnostics(report, abs) : fallback()))
+      .catch(() => fallback())
   },
 }
 

@@ -42,10 +42,12 @@ const WORDMARK_WIDTH = WORDMARK.vibe[0].length + 2 + WORDMARK.coder[0].length
 // Friendly names for tool rows; unknown tools keep their own name.
 const TOOL_LABELS = {
   bash: "Shell", shell: "Shell", read: "Read", write: "Write", edit: "Edit", multiedit: "Edit", patch: "Patch", apply_patch: "Patch",
-  list: "List", glob: "Find files", grep: "Search", webfetch: "Fetch", websearch: "Web search", todowrite: "Plan", question: "Question",
+  list: "List", glob: "Find files", grep: "Search", webfetch: "Fetch", websearch: "Web search", lsp: "Compass", todowrite: "Plan", question: "Question",
   subagent: "Crew", subagentResult: "Crew result", subagentStatus: "Crew status", memory: "Memory", skill: "Skill", vibecoder_help: "Guide",
 }
-const toolLabel = (name = "") => TOOL_LABELS[name] || (String(name).startsWith("computer_") ? "Computer · " + String(name).slice(9).replace(/_/g, " ") : String(name).startsWith("browser") ? "Browser · " + String(name).replace(/^browser[_.]?/, "") : String(name))
+// Compass (lsp) rows say what was looked up: "Find references", "Go to definition"...
+const LSP_LABELS = { definition: "Go to definition", references: "Find references", hover: "Show type info", document_symbols: "List symbols in file", workspace_symbols: "Find symbol in project", diagnostics: "Check for problems" }
+const toolLabel = (name = "", args) => (name === "lsp" && args && LSP_LABELS[args.operation]) || TOOL_LABELS[name] || (String(name).startsWith("computer_") ? "Computer · " + String(name).slice(9).replace(/_/g, " ") : String(name).startsWith("browser") ? "Browser · " + String(name).replace(/^browser[_.]?/, "") : String(name))
 // One-line descriptions for the "/" dropdown (commands without one still show).
 const COMMAND_INFO = {
   help: "all commands and keys", model: "pick or switch the model", models: "provider catalog", agent: "pick an agent",
@@ -55,7 +57,7 @@ const COMMAND_INFO = {
   usage: "tokens and cost", skills: "playbooks you can load", skill: "load a playbook", playbooks: "playbooks", agents: "agent definitions",
   recipes: "prompt recipes", recipe: "run a recipe", memory: "saved notes", mcp: "MCP servers", plugins: "plugins", extensions: "extensions",
   tools: "available tools", doctor: "check the setup", config: "settings", theme: "terminal colours", access: "Ask, Auto or Full Access", plan: "plan mode on/off",
-  computer: "Computer Use on/off", connectors: "GitHub / Facebook sign-in", provider: "add or test providers", permissions: "permission rules",
+  computer: "Computer Use on/off", lsp: "Compass code intelligence", connectors: "GitHub / Facebook sign-in", provider: "add or test providers", permissions: "permission rules",
   locks: "hard locks", forms: "pending questions", crew: "helpers and their work", shells: "running shells", shell: "shell output and input",
   trail: "audit log", todos: "the task list", browser: "the real desktop browser", marketplace: "catalog", registry: "catalog",
   auth: "API keys", profile: "advanced profiles", reasoning: "show or hide thinking", thinking: "reasoning effort", verbose: "detailed tool output",
@@ -237,7 +239,7 @@ class TerminalScreen {
     this.streams.clear()
     this.addBlock({ kind: "user", speaker: "You", text: clean(text) + (files.length ? `\n[${files.length} image attachment(s)]` : "") })
   }
-  brief(args = {}) { return clean(args.command || args.path || args.pattern || args.url || args.task || args.id || "") }
+  brief(args = {}) { return clean(args.command || args.path || args.pattern || args.url || args.task || args.id || (args.file ? [args.file, args.line && `${args.line}${args.column ? ":" + args.column : ""}`, args.symbol].filter(Boolean).join(" ") : "") || args.query || "") }
   event(event, state = {}) {
     const ev = event
     const actor = ev.subagentId || "main"
@@ -417,7 +419,7 @@ class TerminalScreen {
         // pulses while running; one dim result line below says what came back.
         const running = block.status === "running"
         const dotFg = block.status === "error" ? "error" : running ? (this.pulse ? "accent" : "muted") : "success"
-        const label = toolLabel(block.name)
+        const label = toolLabel(block.name, block.args)
         const time = block.duration ? " · " + seconds(block.duration) : ""
         push([{ text: "● ", fg: dotFg }, { text: label + "  ", fg: block.status === "error" ? "error" : "text", bold: true }, { text: short(block.brief, Math.max(1, width - cellWidth(label) - cellWidth(time) - 5)), fg: "muted" }, { text: time, fg: "muted" }])
         const first = String(block.output || "").split("\n").map((s) => s.trim()).find(Boolean)

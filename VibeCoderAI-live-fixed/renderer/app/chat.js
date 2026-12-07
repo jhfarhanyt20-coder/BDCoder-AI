@@ -467,7 +467,7 @@ function toolCardEl(name, input = {}, output = "") {
     <span class="fr-expand">⇅</span>
     <div class="fr-diff"></div>`
   // Spell the action out: "Read src/app.js", "Search foo", "Shell npm test".
-  row.querySelector(".fr-kind").textContent = toolRowLabel(name)
+  row.querySelector(".fr-kind").textContent = toolRowLabel(name, input)
   const ic = row.querySelector(".fr-ic")
   ic.textContent = badge.t
   ic.style.color = badge.c
@@ -819,7 +819,7 @@ function toolGroupEl(tools) {
   wrap.className = "used-group"
   const names = tools.map((t) => {
     if (t.part.name === "subagent" || t.part.name === "task") return subagentMeta(t.part.state, t.part.state?.input, t.part.id).name
-    return toolRowLabel(t.part.name)
+    return toolRowLabel(t.part.name, t.part.state?.input)
   })
   const head = document.createElement("div")
   head.className = "used-head"

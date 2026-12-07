@@ -18,6 +18,7 @@
  *   subagent.js  subagentResult, subagentStatus, subagentStop
  *   session.js   new_session
  *   plan.js      plan_enter, plan_exit (Blueprint, hard plan mode)
+ *   lsp.js       lsp (Compass code intelligence over the Language Server Protocol)
  * To add a tool family: create its file, require it here and add its tools to ALL.
  */
 const { clip } = require("./common")
@@ -33,8 +34,9 @@ const { newSession } = require("./session")
 const { planEnter, planExit } = require("./plan")
 const { websearch } = require("./websearch")
 const { notebook_read, notebook_edit, notebook_run } = require("./notebook")
+const { lsp } = require("./lsp")
 
-const ALL = [read, write, edit, multiedit, apply_patch, list, bash, shellList, shellOutput, shellInput, diagnostics, grep, glob, todowrite, question, webfetch, websearch, playbook, skill, memory, subagentResult, subagentStatus, subagentStop, newSession, planEnter, planExit, notebook_read, notebook_edit, notebook_run]
+const ALL = [read, write, edit, multiedit, apply_patch, list, bash, shellList, shellOutput, shellInput, diagnostics, grep, glob, todowrite, question, webfetch, websearch, playbook, skill, memory, subagentResult, subagentStatus, subagentStop, newSession, planEnter, planExit, notebook_read, notebook_edit, notebook_run, lsp]
 
 // Browser tools (optional - require electron backend)
 try {

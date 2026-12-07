@@ -192,9 +192,16 @@ function plainToolName(name) {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-/** The name to show for a tool row ("Read", "Search", "Shell", ...). */
-function toolRowLabel(name) {
+/** Compass (lsp) rows say what was looked up, in plain words. */
+const LSP_ROW_LABEL = {
+  definition: "Go to definition", references: "Find references", hover: "Show type info",
+  document_symbols: "List symbols in file", workspace_symbols: "Find symbol in project", diagnostics: "Check for problems",
+}
+
+/** The name to show for a tool row ("Read", "Search", "Shell", ...). `input` is optional. */
+function toolRowLabel(name, input) {
   if (!name) return "Tool"
+  if (name === "lsp") return LSP_ROW_LABEL[input?.operation] || "Code intelligence"
   return TOOL_ROW_LABEL[name] || TOOL_META[name]?.label || plainToolName(name)
 }
 
@@ -232,6 +239,7 @@ const TOOL_META = {
   patch: { icon: "🩹", label: "Patch" },
   webfetch: { icon: "🌐", label: "Web fetch" },
   websearch: { icon: "🌐", label: "Web search" },
+  lsp: { icon: "🧭", label: "Code intelligence" },
   task: { icon: "🤖", label: "Agent" },
   subagent: { icon: "🤖", label: "Agent" },
   skill: { icon: "🧩", label: "Skill" },
@@ -336,6 +344,10 @@ function toolSubtitle(name, input = {}) {
       return input.url ?? ""
     case "websearch":
       return input.query ?? input.url ?? ""
+    case "lsp": {
+      const where = input.line ? `:${input.line}${input.column ? ":" + input.column : ""}` : ""
+      return [relPath(input.file ?? "") + where, input.symbol, input.query].filter(Boolean).join(" · ")
+    }
     case "todowrite":
       return planSummary(input) || nextTodoText(input)
     // Computer Use: a short, human description of each step.
@@ -399,9 +411,9 @@ function addAct(key, icon, title, kind = "", subtitle = "") {
 
 function toolAct(key, name, input = {}) {
   const meta = TOOL_META[name] ?? { icon: "🔧", label: name }
-  const el = addAct(key, window.VcIcons ? { vc: window.VcIcons.toolIcon(name), text: meta.icon } : meta.icon, toolRowLabel(name), "tool", toolSubtitle(name, input))
+  const el = addAct(key, window.VcIcons ? { vc: window.VcIcons.toolIcon(name), text: meta.icon } : meta.icon, toolRowLabel(name, input), "tool", toolSubtitle(name, input))
   const category = timelineCategory(name)
-  el.dataset.timelineTool = toolRowLabel(name)
+  el.dataset.timelineTool = toolRowLabel(name, input)
   if (!el.dataset.timelineItem) {
     el.classList.toggle("open", !timelinePreferences[category].collapse)
     appendTimeline(el, category)
