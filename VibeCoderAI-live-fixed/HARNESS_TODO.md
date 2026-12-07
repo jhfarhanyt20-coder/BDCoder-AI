@@ -1147,6 +1147,8 @@ Branch only, not merged, not pushed; the extension is not published.
 
 ## 30. Release 0.3.35 — VS Code chat panel, careful Auto mode, fixes
 
+Released and verified 2026-12-08: tag v0.3.35, Windows release CI green, assets BDCoderAI-0.3.35.exe, .exe.blockmap, latest.yml (version 0.3.35) and BDCoder-CLI-0.3.35.tgz. Website news updated to 0.3.35. macOS/Linux build (artifacts only) failed in vscode-client-test engine discovery (Windows paths resolved with POSIX rules); fixed after the tag (engine.js uses the searched platform's path rules), next CI run checks the rest.
+
 - **Fix**: `renderer/tether.js` crashed at load ("use strict" is not a function); `test/script-start-test.cjs` checks every file for that pattern and loads the chip script.
 - **Auto mode reworked** (`core/perm/auto.js`): asks only for real damage (git push / force / reset --hard / clean / discarding changes, publishing and posting, system-wide installs, download-and-run, sending data out, ssh/scp, registry/services/shutdown/admin users, credentials files, deploys and cloud deletes, stopping system/browser/editor/BDCoder processes by name, writes or deletes outside the project, wiping the project or .git, paid generation, scripts in signed-in pages); everything else runs, unknown commands included. Quoted paths with spaces, `2>&1`, running programs outside the project and read-only system queries no longer ask. Replay of 1,115 real commands: 189 prompts down to 9.
 - **macOS/Linux fixes**: scoped-write guard ignores system links above the scope (/var -> /private/var); Auto treats POSIX system folders and Windows drive paths correctly.
