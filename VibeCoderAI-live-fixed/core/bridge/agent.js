@@ -84,6 +84,52 @@ function modelChoices(engine) {
   return { providers: list, fallbacks }
 }
 
+/**
+ * How full a chat's context window is, the way the app's ring measures it:
+ * the latest step that reported tokens (everything the model read and wrote in
+ * it) against the context window of the model that answered (else the chat's
+ * model), plus the chat's totals and cost.
+ */
+function contextUsage(engine, sessionOrId) {
+  let s = sessionOrId
+  try { if (typeof s === "string") s = engine.getSession(s) } catch { s = null }
+  if (!s) return null
+  const { inputTotal, outputTotal } = require("../llm/usage")
+  let last = null
+  const msgs = Array.isArray(s.messages) ? s.messages : []
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const m = msgs[i]
+    if (m && m.role === "assistant" && m.usage) { last = m; break }
+    // a summary checkpoint starts a fresh window: nothing before it counts
+    if (m && m.summary === true) break
+  }
+  const used = last ? (inputTotal(last.usage) || 0) + (outputTotal(last.usage) || 0) : 0
+  // context window of the model that answered last, else the chat's model
+  const profiles = (() => { try { return engine.listProfiles() } catch { return [] } })()
+  const tag = last && last.model
+  const profileId = tag && tag.providerID ? tag.providerID : String(s.profile || "").split("/")[0]
+  const modelId = tag && tag.id ? tag.id : (String(s.profile || "").includes("/") ? String(s.profile).split("/").slice(1).join("/") : "")
+  const p = profiles.find((x) => x.id === profileId) || profiles.find((x) => x.id === s.profile)
+  let limit = 0
+  if (p) {
+    const row = Array.isArray(p.models) ? p.models.find((m) => m && (m.id === modelId || m.id === p.model)) : null
+    limit = Number((row && (row.context || row.contextLimit)) || p.contextLimit) || 0
+  }
+  const ratio = limit ? used / limit : 0
+  const u = s.usage || {}
+  return {
+    sessionId: s.id,
+    used, limit,
+    pct: limit ? Math.round(ratio * 100) : null,
+    level: !limit ? "unknown" : ratio >= 0.9 ? "crit" : ratio >= 0.7 ? "warn" : "ok",
+    model: tag && tag.providerID ? `${tag.providerID}/${tag.id}` : String(s.profile || ""),
+    last: last ? { input: Number(last.usage.input) || 0, output: Number(last.usage.output) || 0, reasoning: Number(last.usage.reasoning) || 0, cacheRead: Number(last.usage.cache && last.usage.cache.read) || 0, cacheWrite: Number(last.usage.cache && last.usage.cache.write) || 0 } : null,
+    totalInput: Number(u.totalInput) || 0,
+    totalOutput: Number(u.totalOutput) || 0,
+    cost: u.totalCost !== undefined ? Number(u.totalCost) : null,
+  }
+}
+
 function attachAgent(peer, { engine, info = {} } = {}) {
   if (!engine) throw new Error("attachAgent needs an engine")
   const { createControl } = require("../control")
@@ -98,7 +144,12 @@ function attachAgent(peer, { engine, info = {} } = {}) {
   const send = (ev) => { if (!closed) peer.notify("agent.event", slimEvent(ev)) }
   const off = engine.on((ev) => {
     if (!ev || !ev.sessionId || String(ev.type || "").startsWith("tether.")) return
-    if (watched.has(ev.sessionId)) send(ev)
+    if (!watched.has(ev.sessionId)) return
+    send(ev)
+    if (ev.type === "usage" || ev.type === "done" || ev.type === "compaction.end") {
+      const ctx = contextUsage(engine, ev.sessionId)
+      if (ctx) send({ type: "context.usage", ...ctx })
+    }
   })
 
   // Settings files changed by the app, the CLI or a hand edit -> tell the editor.
@@ -178,6 +229,7 @@ function attachAgent(peer, { engine, info = {} } = {}) {
       permissions: pendingPermissions(engine, s.id),
       forms: engine.listForms(s.id),
       queued: (s.pendingPrompts || []).map((p) => ({ id: p.id, text: p.text })),
+      context: contextUsage(engine, s),
     }
   }
   const applyModes = (id, { access, planMode, style } = {}) => {
@@ -237,7 +289,9 @@ function attachAgent(peer, { engine, info = {} } = {}) {
     "agent.model": async (p = {}) => {
       const id = await resolveModel(p.profile)
       const s = engine.switchModel(String(p.sessionId || ""), id)
-      return { sessionId: s.id, profile: s.profile }
+      const ctx = contextUsage(engine, s)
+      if (ctx) send({ type: "context.usage", ...ctx })
+      return { sessionId: s.id, profile: s.profile, context: ctx }
     },
     "agent.mode": (p = {}) => {
       const id = String(p.sessionId || "")
@@ -299,4 +353,4 @@ function attachAgent(peer, { engine, info = {} } = {}) {
   return { methods: Object.keys(H), close: () => { closed = true; off() } }
 }
 
-module.exports = { attachAgent, slimEvent, transcript, sessionRow, pendingPermissions, modelChoices }
+module.exports = { contextUsage, attachAgent, slimEvent, transcript, sessionRow, pendingPermissions, modelChoices }

@@ -181,6 +181,31 @@
     const text = status.connecting ? "Connecting to BDCoder…" : status.error || (status.connected ? "This BDCoder is too old to run chats from VS Code. Update the app, or close it so VS Code starts its own engine." : "BDCoder is not connected.")
     b.innerHTML = `<div>${esc(text)}</div>${status.connecting ? "" : `<div class="actions"><button class="btn" data-act="connect">Connect</button><button class="btn secondary" data-act="settings">Settings</button></div>`}`
   }
+  /* ---- context ring: the app's ring, fed by the engine (context.usage) ---- */
+  let ctx = null
+  const fmt = (n) => Math.round(Number(n) || 0).toLocaleString("en-US")
+  const short = (n) => { n = Number(n) || 0; return n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1).replace(/\.0$/, "") + "k" : String(Math.round(n)) }
+  function renderCtx() {
+    const btn = $("ctx")
+    if (!btn) return
+    const c = ctx || {}
+    const used = Number(c.used) || 0, limit = Number(c.limit) || 0
+    const ratio = limit ? Math.min(1, used / limit) : 0
+    btn.classList.remove("ok", "warn", "crit", "unknown")
+    btn.classList.add(limit ? (c.level || "ok") : "unknown")
+    const C = 2 * Math.PI * 9
+    $("ctxArc").style.strokeDasharray = (ratio * C) + " " + C
+    $("ctxPct").textContent = limit ? (c.pct != null ? c.pct : Math.round(ratio * 100)) + "%" : used ? short(used) : "–"
+    btn.title = limit ? "Context: " + fmt(used) + " / " + fmt(limit) + " tokens (" + Math.round(ratio * 100) + "%)" : used ? "Context: " + fmt(used) + " tokens (window size unknown for this model)" : "Context window usage"
+    const l = c.last || {}
+    $("ctxUsed").textContent = used ? fmt(used) + (limit ? " (" + Math.round(ratio * 100) + "%)" : "") : "–"
+    $("ctxLimit").textContent = limit ? fmt(limit) + " tokens" : "unknown"
+    $("ctxLeft").textContent = limit ? fmt(Math.max(0, limit - used)) : "–"
+    $("ctxIn").textContent = fmt(l.input); $("ctxOut").textContent = fmt(l.output); $("ctxRea").textContent = fmt(l.reasoning); $("ctxCr").textContent = fmt(l.cacheRead)
+    $("ctxTotal").textContent = fmt((Number(c.totalInput) || 0) + (Number(c.totalOutput) || 0))
+    $("ctxCost").textContent = c.cost == null ? "–" : "≈ $" + Number(c.cost).toFixed(4)
+  }
+
   function renderPickers() {
     const m = $("model")
     const opts = [`<option value="">Model: default</option>`]
@@ -354,6 +379,7 @@
     if (d.act === "connect") return post("connect")
     if (d.act === "settings") { show("settings"); return window.BDSettings && window.BDSettings.open(null) }
     switch (t.id) {
+      case "ctx": $("ctxMenu").classList.toggle("hidden"); return renderCtx()
       case "send": return state.busy && !$("input").value.trim() ? post("stop") : send()
       case "newChat": case "historyNew": show("chat"); return post("newChat")
       case "historyBtn": case "recentAll": return view === "history" ? show("chat") : openHistory()
@@ -427,13 +453,15 @@
         if (m.session.access || m.session.planMode !== undefined) composer.mode = m.session.planMode ? "plan" : m.session.access || "ask"
         if (m.session.style) composer.style = m.session.style
         if (m.session.model !== undefined) composer.model = m.session.model
+        ctx = m.session.context || null; renderCtx()
         renderPickers(); renderChat(); $("main").scrollTop = $("main").scrollHeight
         if (view === "history") renderHistory()
         renderRecent()
         break
-      case "blank": state = R.emptyState(null); cache.length = 0; groupView.clear(); $("items").innerHTML = ""; renderChat(); renderRecent(); post("history"); break
+      case "blank": ctx = null; renderCtx(); state = R.emptyState(null); cache.length = 0; groupView.clear(); $("items").innerHTML = ""; renderChat(); renderRecent(); post("history"); break
       case "event":
         if (m.event && m.event.sessionId && state.sessionId && m.event.sessionId !== state.sessionId) break
+        if (m.event.type === "context.usage") { ctx = m.event; renderCtx(); break }
         R.applyEvent(state, m.event)
         if (m.event.type === "plan.mode") { composer.mode = m.event.on ? "plan" : (composer.mode === "plan" ? "ask" : composer.mode); renderPickers() }
         schedule(); break

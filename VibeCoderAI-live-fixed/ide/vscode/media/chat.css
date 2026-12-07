@@ -349,3 +349,25 @@ body[data-mode=settings] .top, body[data-mode=settings] #banner { display: none;
   .s-row { flex-wrap: wrap; }
   .s-row input[type=text] { width: 100%; }
 }
+
+/* ---------- context ring (the app's ring, VS Code colours) ---------- */
+.composer { position: relative; }
+.ctx-btn { display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; color: var(--muted); font: inherit; font-size: 11px; font-variant-numeric: tabular-nums; cursor: pointer; padding: 2px 5px; border-radius: 6px; }
+.ctx-btn:hover { background: var(--hover); color: var(--text); }
+.ctx-svg { transform: rotate(-90deg); flex: none; }
+.ctx-track { fill: none; stroke: var(--border); stroke-width: 3; }
+.ctx-arc { fill: none; stroke: var(--ok); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 0 56.55; transition: stroke-dasharray .35s ease, stroke .2s; }
+.ctx-btn.warn .ctx-arc { stroke: var(--vscode-editorWarning-foreground, var(--accent)); }
+.ctx-btn.crit .ctx-arc { stroke: var(--danger); }
+.ctx-btn.crit .ctx-pct { color: var(--danger); }
+.ctx-btn.unknown .ctx-arc { stroke: var(--muted); }
+.ctx-menu { position: absolute; right: 10px; bottom: calc(100% - 6px); z-index: 30; min-width: 240px; padding: 8px 12px 10px; border-radius: 12px; background: var(--vscode-editorWidget-background, var(--panel)); border: 1px solid var(--border); box-shadow: 0 16px 40px rgba(0,0,0,.35); }
+.ctx-menu.hidden { display: none; }
+.ctx-title { font-weight: 600; color: var(--text-strong); margin-bottom: 6px; }
+.ctx-sub { color: var(--muted); font-size: 11px; margin-bottom: 2px; }
+.ctx-row { display: flex; justify-content: space-between; gap: 16px; font-size: 12px; padding: 2px 0; color: var(--text); }
+.ctx-row span { color: var(--muted); }
+.ctx-row b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.ctx-sep { height: 1px; background: var(--border); margin: 6px 0; }
+.ctx-note { color: var(--muted); font-size: 11px; margin-top: 8px; line-height: 1.4; }
+@media (prefers-reduced-motion: reduce) { .ctx-arc { transition: none; } }
