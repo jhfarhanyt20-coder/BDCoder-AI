@@ -3,7 +3,7 @@
 // Content-Security-Policy does not allow inline scripts.
 (function () {
   try {
-    var pref = localStorage.getItem("vibecoder.theme") || "ember"
+    var pref = localStorage.getItem("vibecoder.theme") || "amoled"
     var resolved = pref
     if (pref === "system") {
       var light = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches

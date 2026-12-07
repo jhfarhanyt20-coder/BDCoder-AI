@@ -177,25 +177,6 @@
         <button class="retry-inline-stop" id="retry-inline-stop" type="button">Stop</button>
       </div>
 
-      <!-- Background job indicator: the agent keeps working while the app is in the background -->
-      <div class="bg-job" id="bg-job" hidden>
-        <button class="bg-job-btn" id="bg-job-btn" type="button" title="Show the running jobs">
-          <svg class="bg-job-ico" viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true"><circle cx="4" cy="4" r="1.3"/><circle cx="8" cy="4" r="1.3"/><circle cx="12" cy="4" r="1.3"/><circle cx="4" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12" cy="8" r="1.3"/><circle cx="4" cy="12" r="1.3"/><circle cx="8" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/></svg>
-          <span id="bg-job-text">Running</span>
-        </button>
-        <div class="bg-job-panel" id="bg-job-panel" hidden>
-          <div class="bg-job-head">
-            <span>Running</span>
-            <button class="bg-job-x" id="bg-job-close" type="button" title="Close">✕</button>
-          </div>
-          <div class="bg-job-list" id="bg-job-list"></div>
-          <div class="bg-job-foot">
-            <span class="bg-job-note">Stopping a command does not stop the agent.</span>
-            <button class="bg-job-stop" id="bg-job-stop" type="button">Stop all</button>
-          </div>
-        </div>
-      </div>
-
       <!-- The task list of the agent: a compact strip right below the Running
            chip. The arrow opens it (what is done, what is still left). -->
       <div class="todo-panel collapsed" id="todo-panel" hidden>
@@ -225,6 +206,25 @@
            question at a time. Once answered they move into the chat as a
            short recap. -->
       <div class="q-dock" id="q-dock" hidden role="region" aria-label="The agent is asking you"></div>
+
+      <!-- Background job indicator: fixed right above the composer (never over the chat text) -->
+      <div class="bg-job" id="bg-job" hidden>
+        <button class="bg-job-btn" id="bg-job-btn" type="button" title="Show the running jobs">
+          <svg class="bg-job-ico" viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true"><circle cx="4" cy="4" r="1.3"/><circle cx="8" cy="4" r="1.3"/><circle cx="12" cy="4" r="1.3"/><circle cx="4" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12" cy="8" r="1.3"/><circle cx="4" cy="12" r="1.3"/><circle cx="8" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/></svg>
+          <span id="bg-job-text">Running</span>
+        </button>
+        <div class="bg-job-panel" id="bg-job-panel" hidden>
+          <div class="bg-job-head">
+            <span>Running</span>
+            <button class="bg-job-x" id="bg-job-close" type="button" title="Close">✕</button>
+          </div>
+          <div class="bg-job-list" id="bg-job-list"></div>
+          <div class="bg-job-foot">
+            <span class="bg-job-note">Stopping a command does not stop the agent.</span>
+            <button class="bg-job-stop" id="bg-job-stop" type="button">Stop all</button>
+          </div>
+        </div>
+      </div>
 
       <!-- SINGLE composer -->
       <div class="subagent-composer" id="subagent-composer" hidden>

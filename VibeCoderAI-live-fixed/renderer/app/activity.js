@@ -3,13 +3,15 @@ const THEME_KEY = "vibecoder.theme"
 const FONT_KEY = "vibecoder.fontScale"
 const CHAT_FONT_KEY = "vibecoder.chatFontScale"
 const THEMES = ["obsidian", "dark", "amoled", "light", "system", "ember"]
+// a first start (no saved choice) uses AMOLED, pure black
+const DEFAULT_THEME = "amoled"
 
 function currentTheme() {
   try {
     const t = localStorage.getItem(THEME_KEY)
-    return THEMES.includes(t) ? t : "ember"
+    return THEMES.includes(t) ? t : DEFAULT_THEME
   } catch {
-    return "ember"
+    return DEFAULT_THEME
   }
 }
 
@@ -22,7 +24,7 @@ function systemTheme() {
 }
 
 function resolvedTheme(name) {
-  const t = THEMES.includes(name) ? name : "ember"
+  const t = THEMES.includes(name) ? name : DEFAULT_THEME
   return t === "system" ? systemTheme() : t
 }
 

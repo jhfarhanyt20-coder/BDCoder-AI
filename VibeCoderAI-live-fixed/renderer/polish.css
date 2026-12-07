@@ -1121,3 +1121,20 @@ html[data-theme] li.sg-picked, html[data-theme] .session-list li.sg-picked { bac
 
 /* Plan mode chosen in the permission menu */
 html[data-theme] .mode-pill.plan-on { color: var(--text); border-color: var(--accent); background: var(--accent-soft); }
+
+/* The running-commands chip sits right above the composer, in the layout (not
+   floating over the chat), so long answers never cover it; its list opens upward. */
+html[data-theme] .main > .bg-job {
+  position: relative; top: auto; left: auto; z-index: 45;
+  flex: 0 0 auto; align-self: center;
+  width: min(760px, calc(100% - 56px)); margin: 0 auto 6px;
+  padding: 0; border: 0; background: transparent; box-shadow: none; backdrop-filter: none;
+  display: flex; justify-content: flex-start;
+}
+html[data-theme] .main > .bg-job[hidden] { display: none; }
+html[data-theme] .main > .bg-job .bg-job-btn {
+  padding: 5px 11px; border: 1px solid var(--border); border-left: 3px solid var(--accent);
+  border-radius: 999px; background: var(--panel); box-shadow: 0 4px 14px var(--overlay-soft);
+}
+html[data-theme] .main > .bg-job .bg-job-panel { top: auto; bottom: calc(100% + 8px); left: 0; }
+body.computer-side .main > .bg-job { width: calc(100% - 20px); }
