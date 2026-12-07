@@ -12,7 +12,7 @@ const { ACCESS_MODES, normalizeAccess, syncSessionAccess } = require("./access")
 const { homeDir } = require("../core/util")
 const { redactText } = require("../core/harness/guard")
 
-const LOCAL_COMMANDS = ["help", "model", "models", "fallback", "agent", "new", "sessions", "use", "rename", "delete", "compact", "undo", "redo", "steps", "step", "diff", "history", "export", "usage", "skills", "skill", "playbooks", "agents", "recipes", "recipe", "memory", "mcp", "plugins", "extensions", "tools", "doctor", "config", "theme", "access", "plan", "computer", "lsp", "ide", "connectors", "provider", "permissions", "locks", "forms", "crew", "shells", "shell", "trail", "todos", "browser", "marketplace", "registry", "auth", "profile", "reasoning", "thinking", "verbose", "yes", "dir", "clear", "exit", "quit"]
+const LOCAL_COMMANDS = ["help", "model", "models", "fallback", "agent", "new", "sessions", "use", "rename", "delete", "compact", "undo", "redo", "steps", "step", "diff", "history", "export", "usage", "skills", "skill", "playbooks", "agents", "recipes", "recipe", "memory", "mcp", "plugins", "extensions", "tools", "doctor", "config", "theme", "access", "plan", "computer", "lsp", "ide", "connectors", "provider", "permissions", "locks", "forms", "crew", "shells", "shell", "trail", "todos", "browser", "marketplace", "registry", "auth", "profile", "reasoning", "thinking", "verbose", "yes", "dir", "clear", "exit", "quit", "vim", "style", "voice"]
 const HELP = `BDCoder chat
 
   /model [id]       pick/switch model    /agent [id]     pick/switch persona
@@ -34,6 +34,9 @@ const HELP = `BDCoder chat
   /thinking [level] reasoning effort     /verbose        detailed tool output
   /access [ask|auto|full] approval mode  /doctor         setup diagnostics
   /plan [on|off]    plan mode: read and plan first, run after you approve
+  /vim [on|off]     vim keys in the message box (Esc normal mode, i insert)
+  /style [id]       answer style for this chat: default, concise, detailed, review, or your own
+  /voice [seconds]  speak, then check the text in the box (needs sox or ffmpeg)
   /yes              toggle saved Full Access (hard Locks still apply)
   /computer [on|off] Computer Use: screen, mouse and keyboard (Ctrl+Alt+Esc stops)
   /lsp <op> <file>:<line>:<col>  Compass: definition, references, hover, symbols, diagnostics; /lsp status
@@ -97,6 +100,13 @@ async function runChat({ vibe, dir, profile, flags = {}, agent, session: initial
     ? input.enableScreen({ version: require("../package.json").version })
     : null)
   input.history = stored.history ? loadHistory(home) : []
+  // vim keys and custom shortcuts: ~/.vibe/composer.json and ~/.vibe/keybindings.json
+  try {
+    const kb = require("../core/keybindings")
+    const loaded = kb.loadKeybindings(home, "cli")
+    if (typeof input.setComposer === "function") input.setComposer({ vim: kb.loadComposer(home).vim, bindings: loaded.bindings })
+    for (const problem of loaded.problems) output.write(c.yellow("Shortcuts: " + problem) + "\n")
+  } catch {}
   const output = { isTTY: process.stdout.isTTY, write: (s) => input.write(s) }
   const log = (s = "") => output.write(String(s) + "\n")
   let session = initial
@@ -455,6 +465,42 @@ async function runChat({ vibe, dir, profile, flags = {}, agent, session: initial
         log(c.dim(want ? "Plan mode on: the agent only reads and plans, then shows the plan for your approval. /plan again turns it off." : "Plan mode off: the agent can make changes again."))
         return null
       }
+      case "vim": {
+        const kb = require("../core/keybindings")
+        const arg = String(args[0] || "").toLowerCase()
+        const want = arg === "on" ? true : arg === "off" ? false : !kb.loadComposer(home).vim
+        kb.setComposer(home, { vim: want })
+        input.setComposer?.({ vim: want })
+        log(c.dim(want ? "Vim keys on: Esc for normal mode (h j k l, w b e, dd, cw, yy, p, u), i to type. Enter still sends." : "Vim keys off."))
+        return null
+      }
+      case "style": {
+        const list = await vibe.control.call("styles.list", { directory: dir })
+        const now = (await vibe.control.call("session.style", { sessionId: session.id })).style
+        const selected = args[0] ? { id: String(args[0]).toLowerCase() } : await input.pick(list.map((s) => ({ id: s.id, label: (s.id === now ? "● " : "  ") + s.name, description: s.description || (s.source !== "builtin" ? s.source + " style" : "") })), "Answer style")
+        if (!selected) return null
+        const r = await vibe.control.call("session.style", { sessionId: session.id, style: selected.id })
+        log(c.dim(`Answer style: ${(list.find((s) => s.id === r.style) || { name: r.style }).name}. Own styles: .md files in ~/.vibe/styles or .vibe/styles in the project.`))
+        return null
+      }
+      case "voice": {
+        const voice = require("../core/voice")
+        const st = await voice.status({ home, profileId: session.profile })
+        if (!st.available) { log(c.yellow(st.message)); return null }
+        const seconds = Math.max(1, Math.min(300, Number(args[0]) || 120))
+        let rec
+        try { rec = await voice.startRecording() } catch (error) { log(c.yellow(error.message)); return null }
+        const timer = setTimeout(() => input.cancel(), seconds * 1000)
+        await input.read(`● Listening (${rec.tool})… press Enter to stop `, { interrupt: true })
+        clearTimeout(timer)
+        const bytes = await rec.stop()
+        log(c.dim("Turning speech into text…"))
+        const r = await voice.transcribe({ home, profileId: session.profile, bytes, mime: "audio/wav" })
+        if (!r.text) { log(c.yellow("No speech was heard.")); return null }
+        draft = (draft ? draft + " " : "") + r.text
+        log(c.dim("The text is in the box. Check it, then press Enter to send."))
+        return null
+      }
       case "theme": {
         const selected = args[0] ? { id: args[0] } : await input.pick(Object.entries(THEMES).map(([id, t]) => ({ id, label: t.name, description: id })), "Choose a terminal theme")
         if (selected) await runCommand(context(), ["theme", selected.id])
@@ -520,6 +566,11 @@ async function runChat({ vibe, dir, profile, flags = {}, agent, session: initial
       if (answer?.action === "complete") {
         const choice = await input.pick(answer.choices, "Complete")
         draft = choice?.value || answer.draft
+        continue
+      }
+      if (answer?.action === "command") {
+        draft = answer.draft || ""
+        try { await handleCommand(answer.line) } catch (error) { log(c.red(error.message)) }
         continue
       }
       if (answer?.action === "access") {

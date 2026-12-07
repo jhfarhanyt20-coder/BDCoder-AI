@@ -553,7 +553,7 @@ class TerminalScreen {
       for (let y = 2; y < rows - 2; y++) canvas.put(X + mainWidth, y, "│", { fg: "subtle" })
       this.drawPanel(canvas, regions.panel)
     }
-    const footer = this.scrollOffset ? `History / ${this.scrollOffset} rows above latest   Ctrl+End latest` : "Enter send   Ctrl+J newline   Ctrl+V paste   F4 access   Mouse/PgUp history"
+    const footer = (this.input?.vimMode ? `-- ${this.input.vimMode} --   ` : "") + (this.scrollOffset ? `History / ${this.scrollOffset} rows above latest   Ctrl+End latest` : "Enter send   Ctrl+J newline   Ctrl+V paste   F4 access   Mouse/PgUp history")
     canvas.put(2, rows - 1, short(footer, cols - 4), { fg: "muted" })
     if (this.busy && !home) {
       // Live status: pulsing dot, elapsed time, how to stop.

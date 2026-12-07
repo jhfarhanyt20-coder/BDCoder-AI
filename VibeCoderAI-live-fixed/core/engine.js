@@ -348,6 +348,33 @@ class Engine {
     if (!this.planModeOn(session)) return ""
     return blueprint.refusal(toolName, args, { getAgent: (agentId) => this.getAgent(agentId, session.dir) })
   }
+  /**
+   * Answer style of a chat (core/styles.js): "default" removes it. Saved on the
+   * session; helpers follow the style of the chat they work for.
+   */
+  setOutputStyle(id, style) {
+    const s = this.store.get(id)
+    if (!s) throw new Error("Session not found.")
+    const styles = require("./styles")
+    const want = styles.cleanId(style) || "default"
+    if (want !== "default" && !styles.findStyle(want, { home: this.home, dir: s.dir })) throw new Error(`Unknown answer style "${style}". Styles: ${styles.listStyles({ home: this.home, dir: s.dir }).map((x) => x.id).join(", ")}`)
+    if (want === "default") delete s.outputStyle
+    else s.outputStyle = want
+    this.store.save(s)
+    this._emit(s.id, { type: "style.changed", style: want })
+    return { sessionId: s.id, style: want }
+  }
+  outputStyleOf(session) {
+    if (!session) return "default"
+    if (session.outputStyle) return session.outputStyle
+    if (!session.parentId) return "default"
+    try { return this.store.get(session.parentId)?.outputStyle || "default" } catch { return "default" }
+  }
+  outputStyleText(session) {
+    const id = this.outputStyleOf(session)
+    if (id === "default") return ""
+    try { return require("./styles").systemText(id, { home: this.home, dir: session.dir }) } catch { return "" }
+  }
   /** The system note added while Blueprint mode is on (empty otherwise). */
   planModeText(session) {
     return this.planModeOn(session) ? blueprint.SYSTEM_NOTE : ""

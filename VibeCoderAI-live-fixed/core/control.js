@@ -557,6 +557,11 @@ function createControl(engine) {
     "tether.start": async (a) => engine.startTether({ workspaces: a.directory ? [a.directory] : [] }),
     "tether.attach": (a) => ({ editor: engine.tetherAttach(String(a.editorId || a.id || "")), status: engine.tetherStatus() }),
     "tether.bridges": () => require("./bridge").listLocks(home).map(({ token, file, ...rest }) => rest),
+    // Answer style of one chat (no `style` = read it) and the styles to choose from
+    "session.style": (a) => a.style === undefined
+      ? { sessionId: a.sessionId, style: engine.outputStyleOf(engine.getSession(a.sessionId)) }
+      : engine.setOutputStyle(a.sessionId, a.style),
+    "styles.list": (a) => require("./styles").listStyles({ home, dir: a.directory ? workspace(a.directory) : undefined }).map(({ text, file, ...rest }) => ({ ...rest, preview: String(text || "").slice(0, 200) })),
     "registry.list": () => publicData(catalog.listRegistries(home)),
     "registry.add": (a) => catalog.addRegistry({ ...a, home }),
     "registry.remove": (a) => catalog.removeRegistry({ ...a, home }),

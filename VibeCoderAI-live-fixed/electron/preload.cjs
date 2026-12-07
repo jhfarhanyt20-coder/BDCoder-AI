@@ -27,6 +27,13 @@ const api = {
   // Tether (VS Code bridge)
   tetherStatus: call("tetherStatus"),
   tetherAttach: call("tetherAttach"),
+  // composer: vim keys, custom shortcuts, voice input and answer styles
+  composerGet: call("composerGet"),
+  composerSet: call("composerSet"),
+  voiceStatus: call("voiceStatus"),
+  voiceTranscribe: call("voiceTranscribe"),
+  stylesList: call("stylesList"),
+  sessionStyle: call("sessionStyle"),
 
   // browser control
   browserCreateTab: call("browserCreateTab"),
