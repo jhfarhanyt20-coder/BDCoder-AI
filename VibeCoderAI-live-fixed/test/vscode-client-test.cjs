@@ -333,25 +333,27 @@ async function main() {
 
   // ---------- engine discovery ----------
   {
+    // these cases search a Windows machine: use Windows path rules on any OS
+    const W = path.win32
     const files = new Set()
-    const exists = (f) => files.has(path.resolve(f))
-    const add = (f) => files.add(path.resolve(f))
+    const exists = (f) => files.has(W.resolve(f))
+    const add = (f) => files.add(W.resolve(f))
     assert.strictEqual(findEngine({ setting: "", env: { PATH: "" }, exists, platform: "win32", home: "C:\\Users\\u" }), null)
     add("C:\\tools\\bdc\\cli\\vibe.js")
     let spec = findEngine({ setting: "C:\\tools\\bdc", env: { PATH: "" }, exists, platform: "win32", nodePath: "C:\\code\\Code.exe" })
     assert.strictEqual(spec.command, "C:\\code\\Code.exe")
-    assert.deepStrictEqual(spec.args, [path.resolve("C:\\tools\\bdc\\cli\\vibe.js"), "ide", "host"])
+    assert.deepStrictEqual(spec.args, [W.resolve("C:\\tools\\bdc\\cli\\vibe.js"), "ide", "host"])
     assert.strictEqual(spec.env.ELECTRON_RUN_AS_NODE, "1", "a .js engine runs on VS Code's own runtime in node mode")
     add("C:\\bin\\vibe.cmd")
     spec = findEngine({ setting: "", env: { PATH: "C:\\bin" }, exists, platform: "win32" })
-    assert.strictEqual(spec.command, path.join("C:\\bin", "vibe.cmd"))
+    assert.strictEqual(spec.command, W.join("C:\\bin", "vibe.cmd"))
     assert.strictEqual(spec.shell, true)
     assert.strictEqual(spec.source, "path")
     add("C:\\Users\\u\\AppData\\Local\\Programs\\vibe-core\\BDCoder AI.exe")
     add("C:\\Users\\u\\AppData\\Local\\Programs\\vibe-core\\resources\\app.asar")
     spec = findEngine({ setting: "", env: { PATH: "", LOCALAPPDATA: "C:\\Users\\u\\AppData\\Local" }, exists, platform: "win32" })
     assert.strictEqual(spec.source, "app")
-    assert.ok(spec.command.endsWith("BDCoder AI.exe") && spec.args[0].endsWith(path.join("app.asar", "cli", "vibe.js")))
+    assert.ok(spec.command.endsWith("BDCoder AI.exe") && spec.args[0].endsWith(W.join("app.asar", "cli", "vibe.js")))
     assert.strictEqual(spec.env.ELECTRON_RUN_AS_NODE, "1", "the installed app's own runtime runs the CLI")
     // startEngine reads the first JSON line; stdout noise before it is ignored
     const child = new EventEmitter()

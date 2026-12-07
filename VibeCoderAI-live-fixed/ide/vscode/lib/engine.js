@@ -9,9 +9,12 @@ const path = require("path")
 const { spawn } = require("child_process")
 
 const HOST_ARGS = ["ide", "host"]
+/** Path rules of the platform being searched (Windows paths stay Windows paths when tested on Linux). */
+const pathFor = (platform) => (platform === "win32" ? path.win32 : path.posix)
 
 /** Places the BDCoder app is installed by default, per platform. */
 function appCandidates({ platform = process.platform, env = process.env, home = os.homedir() } = {}) {
+  const path = pathFor(platform)
   const out = []
   if (platform === "win32") {
     const local = env.LOCALAPPDATA || path.join(home, "AppData", "Local")
@@ -27,6 +30,7 @@ function appCandidates({ platform = process.platform, env = process.env, home = 
 
 /** First `names` entry found on PATH. */
 function whichOnPath(names, { env = process.env, platform = process.platform, exists = fs.existsSync } = {}) {
+  const path = pathFor(platform)
   const dirs = String(env.PATH || env.Path || "").split(platform === "win32" ? ";" : ":").filter(Boolean)
   for (const dir of dirs) for (const name of names) {
     const file = path.join(dir, name)
@@ -42,6 +46,7 @@ function whichOnPath(names, { env = process.env, platform = process.platform, ex
  * `nodePath` runs .js files (VS Code's own runtime with ELECTRON_RUN_AS_NODE).
  */
 function findEngine({ setting = "", platform = process.platform, env = process.env, home = os.homedir(), exists = fs.existsSync, nodePath = process.execPath } = {}) {
+  const path = pathFor(platform)
   const asNode = { ...env, ELECTRON_RUN_AS_NODE: "1" }
   const viaJs = (file, source) => ({ command: nodePath, args: [file, ...HOST_ARGS], env: asNode, shell: false, source })
   const want = String(setting || "").trim()
