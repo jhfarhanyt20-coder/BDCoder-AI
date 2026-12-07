@@ -1110,3 +1110,9 @@ Branch only, not merged, not pushed; the extension is not published.
   Checked in the browser pane with the real webview code (thinking live → Thought for 10s,
   running Shell row, markdown + Copy, tasks, history list). Not re-checked in real VS Code: a
   VS Code update was pending and blocked new windows; the mic was not tried with a real microphone.
+- **Recent chats on the empty panel** + a "☰ Chats" button in the header (the full list was
+  already there behind ☰). **Files the agent opens** (`ide/vscode/lib/follow.js`): an edited or
+  written file opens beside the chat as a preview tab without taking focus, the changed lines
+  light up and fade after 4 s; reads too when set. Setting `bdcoder.chat.showAgentFiles`
+  off / readsAndEdits / edits (default edits), also on the Appearance settings page. Approvals
+  still use the diff view. Not yet seen in real VS Code (update pending); unit-tested with a fake vscode.

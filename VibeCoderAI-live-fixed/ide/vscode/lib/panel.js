@@ -69,10 +69,10 @@ class ChatPanel {
     return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="${uri("media", "chat.css")}"><title>BDCoder</title></head>
 <body data-mode="${mode}" data-page="${page}">
 <div class="top"><span class="status-dot off" id="dot"></span><span class="title" id="title">New chat</span>
-<button class="icon-btn" id="newChat" title="New chat">＋</button><button class="icon-btn" id="historyBtn" title="Chats in this folder">☰</button><button class="icon-btn" id="settingsBtn" title="BDCoder settings">⚙</button></div>
+<button class="icon-btn" id="newChat" title="New chat">＋</button><button class="icon-btn chats-btn" id="historyBtn" title="Chats in this folder" data-label="Chats">☰ Chats</button><button class="icon-btn" id="settingsBtn" title="BDCoder settings">⚙</button></div>
 <div class="banner hidden" id="banner"></div>
 <div class="history hidden" id="history"><div class="history-head"><h3>Chats in this folder</h3><button class="icon-btn" id="historyNew" title="New chat" data-label="New chat">＋ New chat</button></div><div id="historyList"></div></div>
-<div class="chat" id="main"><div class="welcome" id="welcome"><b>BDCoder</b><br>Ask about this project, or have BDCoder change it.<br>Type @ to mention a file, or attach your selection.</div><div id="items"></div><div class="working hidden" id="working"><span></span><span></span><span></span></div><div id="cards"></div></div>
+<div class="chat" id="main"><div class="welcome" id="welcome"><b>BDCoder</b><br>Ask about this project, or have BDCoder change it.<br>Type @ to mention a file, or attach your selection.<div class="recent hidden" id="recent"></div></div><div id="items"></div><div class="working hidden" id="working"><span></span><span></span><span></span></div><div id="cards"></div></div>
 <div class="settings hidden" id="settingsView"><nav class="snav" id="snav"></nav><div class="spage" id="spage"></div><div class="stoast hidden" id="stoast"></div></div>
 <div class="todos hidden" id="todos"></div>
 <div class="composer" id="composer"><div class="queued hidden" id="queued"></div><div class="chips" id="chips"></div>

@@ -8,7 +8,7 @@ const fs = require("fs")
 const path = require("path")
 const { NAV, PAGE_IDS, buildPage } = require("./settings-pages")
 
-const VS_KEYS = { "engine.autoStart": "engineAutoStart", "engine.path": "enginePath", "keyboard.sendWith": "sendWith", "appearance.answerStyle": "answerStyle" }
+const VS_KEYS = { "chat.showAgentFiles": "showAgentFiles", "engine.autoStart": "engineAutoStart", "engine.path": "enginePath", "keyboard.sendWith": "sendWith", "appearance.answerStyle": "answerStyle" }
 
 class SettingsController {
   /** deps: { vscode, client, ensure(), folders(), sync, styles(), openApp(), extensionVersion } */
@@ -21,7 +21,7 @@ class SettingsController {
     const c = this.cfg()
     return {
       engineAutoStart: c.get("engine.autoStart", true), enginePath: c.get("engine.path", ""), sendWith: c.get("keyboard.sendWith", "enter"),
-      answerStyle: c.get("appearance.answerStyle", "default"), styles: this.d.styles ? this.d.styles() : [], extensionVersion: this.d.extensionVersion || "",
+      answerStyle: c.get("appearance.answerStyle", "default"), showAgentFiles: c.get("chat.showAgentFiles", "edits"), styles: this.d.styles ? this.d.styles() : [], extensionVersion: this.d.extensionVersion || "",
     }
   }
 

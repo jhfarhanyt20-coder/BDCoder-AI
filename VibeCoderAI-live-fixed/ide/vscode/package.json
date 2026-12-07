@@ -440,6 +440,22 @@
             "markdownDescription": "Open tool steps with their output by default. Shared with the BDCoder app and CLI.",
             "scope": "application"
           },
+          "bdcoder.chat.showAgentFiles": {
+            "type": "string",
+            "default": "edits",
+            "enum": [
+              "off",
+              "readsAndEdits",
+              "edits"
+            ],
+            "enumDescriptions": [
+              "Never open files for the agent",
+              "Show files the agent reads (briefly, read lines marked) and the ones it changes",
+              "Show only files the agent edits or writes, with the changed lines lit up"
+            ],
+            "markdownDescription": "Show files the agent opens: a preview tab beside the chat, without taking focus from what you are typing.",
+            "scope": "window"
+          },
           "bdcoder.appearance.answerStyle": {
             "type": "string",
             "default": "default",

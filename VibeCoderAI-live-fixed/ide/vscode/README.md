@@ -23,6 +23,10 @@ Click the **B** in the Activity Bar.
   `@diagnostics`; ⧉ attaches the current selection; 📎 attaches files (images are sent
   as images, other files as `@` mentions).
 - Colours follow the VS Code theme (light, dark, high contrast).
+- With no chat open, the folder's recent chats are listed right in the panel; ☰ Chats shows them all.
+- Files the agent edits open beside the chat (a preview tab; your focus stays where it is) and the
+  changed lines light up for a moment. "Show files the agent opens": Edits only (default), Reads and
+  edits, or Off — in Settings → Appearance.
 
 ## Commands (Ctrl+Shift+P → "BDCoder")
 

@@ -12,6 +12,7 @@ const { findEngine, startEngine, launchApp } = require("./lib/engine")
 const { BDCoderClient } = require("./lib/client")
 const { ChatPanel, VIEW_ID } = require("./lib/panel")
 const { SettingsSync } = require("./lib/sync")
+const { FileFollower } = require("./lib/follow")
 
 const SCHEME = "bdcoder-tether"
 let client = null
@@ -294,6 +295,10 @@ function activate(context) {
   client.on("connected", () => { setStatus(); sendSelection(vscode.window.activeTextEditor, { quiet: true }) })
   client.on("disconnected", () => setStatus())
   sync = new SettingsSync({ vscode, client, memento: context.globalState, log })
+  // Files the agent reads or changes open beside the chat (setting bdcoder.chat.showAgentFiles).
+  const follower = new FileFollower({ vscode, sessionId: () => panel && panel.sessionId, folder: () => panel && panel.folder() })
+  client.on("event", (ev) => { follower.onEvent(ev).catch((e) => log("follow: " + e.message)) })
+  context.subscriptions.push({ dispose: () => follower.dispose() })
   panel = new ChatPanel({
     vscode, client, extensionUri: context.extensionUri, folders, log, sync, openApp,
     extensionVersion: (context.extension && context.extension.packageJSON && context.extension.packageJSON.version) || "",

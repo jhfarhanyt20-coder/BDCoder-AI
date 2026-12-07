@@ -53,6 +53,7 @@ const ENTRIES = [
   // Appearance
   { key: "bdcoder.appearance.showThinking", id: "view.thinking", group: "appearance", type: "boolean", default: false, description: "Show the model's thinking text in the chat." + SHARED },
   { key: "bdcoder.appearance.showToolDetails", id: "view.verbose", group: "appearance", type: "boolean", default: false, description: "Open tool steps with their output by default." + SHARED },
+  { key: "bdcoder.chat.showAgentFiles", group: "appearance", type: "string", enum: ["off", "readsAndEdits", "edits"], enumDescriptions: ["Never open files for the agent", "Show files the agent reads (briefly, read lines marked) and the ones it changes", "Show only files the agent edits or writes, with the changed lines lit up"], default: "edits", description: "Show files the agent opens: a preview tab beside the chat, without taking focus from what you are typing." },
   { key: "bdcoder.appearance.answerStyle", group: "appearance", type: "string", default: "default", description: "Answer style for new chats started in VS Code: default, concise, detailed, review or one of your own styles." },
 ]
 

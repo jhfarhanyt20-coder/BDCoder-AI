@@ -110,6 +110,7 @@ function fakeVscode({ folders = [], settings = {} } = {}) {
       activeTextEditor: null,
       createStatusBarItem: () => ({ show() {}, dispose() {} }),
       createOutputChannel: () => ({ appendLine() {}, dispose() {} }),
+      createTextEditorDecorationType: () => ({ dispose() {} }),
       registerWebviewViewProvider: (id, provider) => { vscode._views[id] = provider; return new Disposable() },
       showInformationMessage: async (m) => { shown.push(m) },
       showWarningMessage: async (m) => { shown.push(m) },
@@ -625,7 +626,8 @@ async function main() {
     for (const m of setSrc.matchAll(/\$\("([\w-]+)"\)/g)) assert.ok(html.includes(`id="${m[1]}"`), "settings script uses #" + m[1])
     assert.ok(html.indexOf("media/settings.js") < html.indexOf("media/chat.js"), "settings.js loads before chat.js")
     for (const m of chatSrc.matchAll(/\$\("([\w-]+)"\)/g)) assert.ok(html.includes(`id="${m[1]}"`), "webview script uses #" + m[1] + " that the panel HTML has")
-    for (const id of ["model", "mode", "thinking", "style", "attachSel", "attachFile", "mention", "send", "newChat", "historyBtn"]) assert.ok(html.includes(`id="${id}"`), "composer control " + id)
+    for (const id of ["model", "mode", "thinking", "style", "attachSel", "attachFile", "mention", "send", "newChat", "historyBtn", "recent"]) assert.ok(html.includes(`id="${id}"`), "composer control " + id)
+    assert.ok(/id="historyBtn"[^>]*>☰ Chats</.test(html), "a clear Chats button in the header")
     assert.strictEqual(panel.composer.mode, "plan", "new chats start in the configured permission mode")
     await wv.send({ type: "send", text: "hello there", files: [] })
     const create = calls.find((c) => c[0] === "create")
@@ -708,6 +710,57 @@ async function main() {
     ok("activation: Activity Bar view, every contributed command registered (New chat, Ask about selection, Explain file, Fix diagnostics, Switch model / mode, Manage keys)")
   }
 
+  // ---------- files the agent opens: side preview, no focus taken, changed lines lit then faded ----------
+  {
+    const { FileFollower, changedLines } = require("../ide/vscode/lib/follow")
+    assert.deepStrictEqual(changedLines("a\nb\nc\n", "a\nB\nc\n"), { start: 1, end: 1, removedOnly: false })
+    assert.deepStrictEqual(changedLines("a\nc\n", "a\nx\ny\nc\n"), { start: 1, end: 2, removedOnly: false })
+    assert.strictEqual(changedLines("same", "same"), null)
+    assert.strictEqual(changedLines("a\nb\nc", "a\nc").removedOnly, true)
+    const vs = fakeVscode({ folders: [proj] })
+    const shown = [], decos = []
+    vs.ViewColumn = { Beside: -2 }
+    vs.workspace.openTextDocument = async (u) => ({ uri: u, lineCount: 50 })
+    vs.window.showTextDocument = async (doc, opts) => { shown.push({ file: doc.uri.fsPath, opts }); return { viewColumn: 2, revealRange() {}, setDecorations: (d, r) => decos.push({ d, n: r.length }) } }
+    const files = { [path.join(proj, "x.js")]: "one\ntwo\nthree\n" }
+    const fol = new FileFollower({ vscode: vs, sessionId: () => "s1", folder: () => proj, readFile: (f) => (f in files ? files[f] : (() => { throw new Error("ENOENT") })()) })
+    // default "edits": a read opens nothing
+    await fol.onEvent({ type: "tool.start", sessionId: "s1", id: "r1", name: "read", args: { path: "x.js" } })
+    assert.strictEqual(shown.length, 0, "reads stay closed in 'edits only'")
+    // an edit: the file opens beside, as a preview, focus kept, the changed line lit
+    await fol.onEvent({ type: "tool.start", sessionId: "s1", id: "e1", name: "edit", args: { path: "x.js" } })
+    files[path.join(proj, "x.js")] = "one\nTWO\nthree\n"
+    const r = await fol.onEvent({ type: "tool.end", sessionId: "s1", id: "e1", name: "edit", isError: false })
+    assert.deepStrictEqual(r, { file: path.join(proj, "x.js"), start: 1, end: 1 })
+    assert.deepStrictEqual(shown[0].opts, { viewColumn: -2, preview: true, preserveFocus: true }, "beside, preview, never takes focus")
+    assert.strictEqual(decos[0].n, 1, "changed lines are highlighted")
+    // the next one reuses the same side column
+    await fol.onEvent({ type: "tool.start", sessionId: "s1", id: "w1", name: "write", args: { path: path.join(proj, "x.js") } })
+    files[path.join(proj, "x.js")] = "one\nTWO\nthree\nfour\n"
+    await fol.onEvent({ type: "tool.end", sessionId: "s1", id: "w1", name: "write" })
+    assert.strictEqual(shown[1].opts.viewColumn, 2, "reuses the side column")
+    // a failed edit, another chat's events: nothing opens
+    await fol.onEvent({ type: "tool.start", sessionId: "s1", id: "e2", name: "edit", args: { path: "x.js" } })
+    await fol.onEvent({ type: "tool.end", sessionId: "s1", id: "e2", name: "edit", isError: true })
+    await fol.onEvent({ type: "tool.start", sessionId: "other", id: "e3", name: "edit", args: { path: "x.js" } })
+    assert.strictEqual(shown.length, 2)
+    // "reads and edits": a read shows its lines
+    vs._values["bdcoder.chat.showAgentFiles"] = "readsAndEdits"
+    const rr = await fol.onEvent({ type: "tool.start", sessionId: "s1", id: "r2", name: "read", args: { path: "x.js", offset: 2, limit: 2 } })
+    assert.deepStrictEqual([rr.start, rr.end], [1, 2], "the read range is marked")
+    // "off": nothing
+    vs._values["bdcoder.chat.showAgentFiles"] = "off"
+    await fol.onEvent({ type: "tool.start", sessionId: "s1", id: "e4", name: "edit", args: { path: "x.js" } })
+    files[path.join(proj, "x.js")] = "changed\n"
+    await fol.onEvent({ type: "tool.end", sessionId: "s1", id: "e4", name: "edit" })
+    assert.strictEqual(shown.length, 3)
+    await wait(10)
+    fol.dispose()
+    const pages = require("../ide/vscode/lib/settings-pages")
+    const ap = pages.buildPage("appearance", { settings: {} }, { showAgentFiles: "edits" })
+    assert.ok(ap.cards[1].rows.some((x) => x.setting === "vscode:chat.showAgentFiles" && x.value === "edits"), "the setting is on the Settings page too")
+    ok("files the agent opens: beside the chat as a preview without taking focus, changed or read lines marked, setting off / reads and edits / edits only")
+  }
   // ---------- rules: no runtime dependencies, clean names, CSS uses theme variables ----------
   {
     const pkg = JSON.parse(fs.readFileSync(path.join(ext, "package.json"), "utf8"))

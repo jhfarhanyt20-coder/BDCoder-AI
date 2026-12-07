@@ -193,6 +193,13 @@
       ? `<ul class="session-list">${historyRows.map((r) => `<li class="${r.busy ? "is-running" : ""}${r.id === state.sessionId ? " active" : ""}" data-open="${esc(r.id)}" title="${esc(r.title)}"><span class="left"></span><span class="t">${esc(r.title)}</span><span class="when">${esc(when(r.updated))}</span></li>`).join("")}</ul>`
       : `<div class="empty">No chats in this folder yet. Start one with New chat.</div>`
   }
+  // No chat open: the folder's recent chats right on the welcome screen (like the app's sidebar).
+  function renderRecent() {
+    const box = $("recent")
+    const rows = (historyRows || []).slice(0, 8)
+    box.classList.toggle("hidden", !rows.length || !!state.sessionId)
+    box.innerHTML = rows.length ? `<div class="recent-head"><span>Recent chats</span>${(historyRows || []).length > rows.length ? `<button class="link" id="recentAll">All chats</button>` : ""}</div><ul class="session-list">${rows.map((r) => `<li class="${r.busy ? "is-running" : ""}" data-open="${esc(r.id)}" title="${esc(r.title)}"><span class="left"></span><span class="t">${esc(r.title)}</span><span class="when">${esc(when(r.updated))}</span></li>`).join("")}</ul>` : ""
+  }
   function when(t) {
     if (!t) return ""
     const d = Date.now() - t
@@ -278,7 +285,7 @@
     switch (t.id) {
       case "send": return state.busy && !$("input").value.trim() ? post("stop") : send()
       case "newChat": case "historyNew": show("chat"); return post("newChat")
-      case "historyBtn": return view === "history" ? show("chat") : openHistory()
+      case "historyBtn": case "recentAll": return view === "history" ? show("chat") : openHistory()
       case "attachSel": return post("attachSelection")
       case "attachFile": return post("attachFile")
       case "mention": return post("mention")
@@ -338,7 +345,7 @@
   }
   function onMessage(m) {
     switch (m.type) {
-      case "status": status = m.status || {}; renderStatus(); break
+      case "status": { const was = status.connected && status.agent; status = m.status || {}; renderStatus(); if (!was && status.connected && status.agent && !state.sessionId) post("history"); break }
       case "info": info = { ...info, ...m.info }; renderPickers(); break
       case "composer": composer = { ...composer, ...m.composer }; renderPickers(); cache.length = 0; schedule(); break
       case "session":
@@ -348,15 +355,16 @@
         if (m.session.model !== undefined) composer.model = m.session.model
         renderPickers(); renderChat(); $("main").scrollTop = $("main").scrollHeight
         if (view === "history") renderHistory()
+        renderRecent()
         break
-      case "blank": state = R.emptyState(null); cache.length = 0; $("items").innerHTML = ""; renderChat(); break
+      case "blank": state = R.emptyState(null); cache.length = 0; $("items").innerHTML = ""; renderChat(); renderRecent(); post("history"); break
       case "event":
         if (m.event && m.event.sessionId && state.sessionId && m.event.sessionId !== state.sessionId) break
         R.applyEvent(state, m.event)
         if (m.event.type === "plan.mode") { composer.mode = m.event.on ? "plan" : (composer.mode === "plan" ? "ask" : composer.mode); renderPickers() }
         schedule(); break
       case "sessionId": state.sessionId = m.id; break
-      case "history": historyRows = m.rows || []; renderHistory(); break
+      case "history": historyRows = m.rows || []; renderHistory(); renderRecent(); break
       case "insert": insertText(m.text, m.replaceAt); break
       case "attach": files.push(...(m.files || [])); renderComposerState(); break
       case "titled": state.title = m.title || state.title; renderComposerState(); break
