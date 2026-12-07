@@ -8,7 +8,7 @@ const fs = require("fs")
 const path = require("path")
 const { connectClient } = require("./lib/peer")
 const { homeDir, findBridges } = require("./lib/locks")
-const { findEngine, startEngine } = require("./lib/engine")
+const { findEngine, startEngine, launchApp } = require("./lib/engine")
 const { BDCoderClient } = require("./lib/client")
 const { ChatPanel, VIEW_ID } = require("./lib/panel")
 const { SettingsSync } = require("./lib/sync")
@@ -273,17 +273,11 @@ async function manageKeys() {
   await client.call("call", { action: "profiles.key", args: { id: pick.id, key } })
   vscode.window.showInformationMessage(key ? `BDCoder: key saved for ${pick.label}.` : `BDCoder: key removed for ${pick.label}.`)
 }
-async function openBDCoderFile(name, fallback) {
-  const file = path.join(home(), name)
-  if (!fs.existsSync(file)) fs.writeFileSync(file, fallback, { mode: 0o600 })
-  await vscode.window.showTextDocument(vscode.Uri.file(file))
-}
-async function showList(action, title, fmt) {
-  if (!(await panel.ensure())) return
-  const rows = await client.call("call", { action, args: { directory: folders()[0] } })
-  const list = Array.isArray(rows) ? rows : rows && (rows.entries || rows.servers) || []
-  const pick = await vscode.window.showQuickPick(list.map(fmt), { placeHolder: title })
-  return pick
+/** Open the BDCoder desktop app (for pages that live only there). */
+function openApp() {
+  try {
+    if (!launchApp()) vscode.window.showInformationMessage("BDCoder: open the BDCoder app to change this. It is not installed in the usual place on this computer.")
+  } catch (e) { vscode.window.showWarningMessage("BDCoder: could not open the app: " + e.message) }
 }
 
 function activate(context) {
@@ -299,8 +293,12 @@ function activate(context) {
   client.on("peer", (p) => wire(p))
   client.on("connected", () => { setStatus(); sendSelection(vscode.window.activeTextEditor, { quiet: true }) })
   client.on("disconnected", () => setStatus())
-  panel = new ChatPanel({ vscode, client, extensionUri: context.extensionUri, folders, log, connect: (o) => connect(o), sendSelection: (ed) => sendSelection(ed, { quiet: true }) })
   sync = new SettingsSync({ vscode, client, memento: context.globalState, log })
+  panel = new ChatPanel({
+    vscode, client, extensionUri: context.extensionUri, folders, log, sync, openApp,
+    extensionVersion: (context.extension && context.extension.packageJSON && context.extension.packageJSON.version) || "",
+    connect: (o) => connect(o), sendSelection: (ed) => sendSelection(ed, { quiet: true }),
+  })
 
   status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100)
   status.command = "bdcoder.openChat"
@@ -326,16 +324,11 @@ function activate(context) {
     vscode.commands.registerCommand("bdcoder.switchModel", pickModel),
     vscode.commands.registerCommand("bdcoder.switchMode", pickMode),
     vscode.commands.registerCommand("bdcoder.manageKeys", manageKeys),
-    vscode.commands.registerCommand("bdcoder.openSettings", () => vscode.commands.executeCommand("workbench.action.openSettings", "@ext:jhfarhanyt20-coder.bdcoder-tether")),
-    vscode.commands.registerCommand("bdcoder.manageMcp", () => openBDCoderFile("mcp.json", "{}\n")),
-    vscode.commands.registerCommand("bdcoder.openMemory", async () => {
-      const pick = await showList("memory.list", "Saved notes (memory) — pick one to copy", (m) => ({ label: String(m.text || m.content || m.title || JSON.stringify(m)).slice(0, 200) }))
-      if (pick) vscode.env.clipboard.writeText(pick.label)
-    }),
-    vscode.commands.registerCommand("bdcoder.manageSkills", async () => {
-      const pick = await showList("skills.list", "Skills (playbooks) — pick one to use it in the chat", (s) => ({ label: s.id || s.name, description: s.description || "" }))
-      if (pick) await panel.ask(`Use the ${pick.label} skill: `)
-    }),
+    vscode.commands.registerCommand("bdcoder.openSettings", (page) => panel.openSettingsEditor(typeof page === "string" ? page : undefined)),
+    vscode.commands.registerCommand("bdcoder.openVsCodeSettings", () => vscode.commands.executeCommand("workbench.action.openSettings", "@ext:jhfarhanyt20-coder.bdcoder-tether")),
+    vscode.commands.registerCommand("bdcoder.manageMcp", () => panel.openSettingsEditor("mcp")),
+    vscode.commands.registerCommand("bdcoder.openMemory", () => panel.openSettingsEditor("memory")),
+    vscode.commands.registerCommand("bdcoder.manageSkills", () => panel.openSettingsEditor("skills")),
     vscode.window.onDidChangeTextEditorSelection(onSelection),
     vscode.window.onDidChangeActiveTextEditor((ed) => sendSelection(ed, { quiet: true })),
     vscode.languages.onDidChangeDiagnostics(onDiagnostics),

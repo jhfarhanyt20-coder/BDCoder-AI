@@ -4,6 +4,7 @@
 // the engine's events back to the webview.
 const path = require("path")
 const crypto = require("crypto")
+const { SettingsController } = require("./settings-view")
 
 const VIEW_ID = "bdcoder.chat"
 const IMAGE_EXT = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp" }
@@ -19,6 +20,11 @@ class ChatPanel {
     this.info = null
     this.composer = { model: "", mode: "ask", thinking: "", style: "default" }
     this.loadComposerDefaults()
+    this.settings = new SettingsController({
+      vscode: deps.vscode, client: deps.client, folders: deps.folders, sync: deps.sync,
+      ensure: () => this.ensure(), styles: () => (this.info && this.info.styles) || [], openApp: deps.openApp, extensionVersion: deps.extensionVersion,
+    })
+    this.editors = new Set() // settings opened in editor tabs
     deps.client.on("event", (ev) => this.onEvent(ev))
     deps.client.on("connected", () => this.onConnected())
     deps.client.on("disconnected", () => this.postStatus())
@@ -55,23 +61,25 @@ class ChatPanel {
     // Opening the chat connects (and starts BDCoder's engine when needed).
     this.ensure().catch(() => {})
   }
-  html(webview) {
+  /** mode "settings": the page shows only BDCoder Settings (editor tab). */
+  html(webview, { mode = "chat", page = "" } = {}) {
     const nonce = crypto.randomBytes(16).toString("base64")
     const uri = (dir, file) => webview.asWebviewUri(this.vs.Uri.joinPath(this.d.extensionUri, dir, file))
     const csp = `default-src 'none'; img-src ${webview.cspSource} data:; style-src ${webview.cspSource}; script-src 'nonce-${nonce}'; font-src ${webview.cspSource};`
     return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="${uri("media", "chat.css")}"><title>BDCoder</title></head>
-<body>
+<body data-mode="${mode}" data-page="${page}">
 <div class="top"><span class="status-dot off" id="dot"></span><span class="title" id="title">New chat</span>
 <button class="icon-btn" id="newChat" title="New chat">＋</button><button class="icon-btn" id="historyBtn" title="Chats in this folder">☰</button><button class="icon-btn" id="settingsBtn" title="BDCoder settings">⚙</button></div>
 <div class="banner hidden" id="banner"></div>
 <div class="history hidden" id="history"><h3>Chats in this folder</h3><div id="historyList"></div><button class="btn secondary" id="backBtn">Back to chat</button></div>
 <div class="chat" id="main"><div class="welcome" id="welcome"><b>BDCoder</b><br>Ask about this project, or have BDCoder change it.<br>Type @ to mention a file, or attach your selection.</div><div id="items"></div><div id="cards"></div></div>
+<div class="settings hidden" id="settingsView"><nav class="snav" id="snav"></nav><div class="spage" id="spage"></div><div class="stoast hidden" id="stoast"></div></div>
 <div class="todos hidden" id="todos"></div>
-<div class="composer"><div class="queued hidden" id="queued"></div><div class="chips" id="chips"></div>
+<div class="composer" id="composer"><div class="queued hidden" id="queued"></div><div class="chips" id="chips"></div>
 <textarea class="input" id="input" rows="3" placeholder="Ask BDCoder…"></textarea>
 <div class="controls"><select id="model" title="Model"></select><select id="mode" title="Permission mode"><option value="ask">Ask</option><option value="auto">Auto</option><option value="full">Full Access</option><option value="plan">Plan mode</option></select><select id="thinking" title="Thinking level"></select><select id="style" title="Answer style"></select>
 <span class="grow"></span><button class="icon-btn" id="mention" title="Mention a file (@)">@</button><button class="icon-btn" id="attachSel" title="Attach the current selection">⧉</button><button class="icon-btn" id="attachFile" title="Attach files">📎</button><button class="btn send" id="send">Send</button></div></div>
-<script nonce="${nonce}" src="${uri("lib", "render.js")}"></script><script nonce="${nonce}" src="${uri("media", "chat.js")}"></script>
+<script nonce="${nonce}" src="${uri("lib", "render.js")}"></script><script nonce="${nonce}" src="${uri("media", "settings.js")}"></script><script nonce="${nonce}" src="${uri("media", "chat.js")}"></script>
 </body></html>`
   }
   post(type, data = {}) { if (this.view) this.view.webview.postMessage({ type, ...data }) }
@@ -108,6 +116,7 @@ class ChatPanel {
   folder() { return this.d.folders()[0] || undefined }
 
   async onMessage(m) {
+    if (await this.settings.onMessage(m, (type, data) => this.post(type, data))) return
     const c = this.d.client
     switch (m.type) {
       case "ready":
@@ -138,7 +147,7 @@ class ChatPanel {
       case "openLink": return this.vs.env.openExternal(this.vs.Uri.parse(m.href))
       case "copy": return this.vs.env.clipboard.writeText(String(m.text || ""))
       case "log": if (this.d.log) this.d.log("panel: " + String(m.text || "").slice(0, 2000)); return
-      case "openSettings": return this.vs.commands.executeCommand("workbench.action.openSettings", "@ext:jhfarhanyt20-coder.bdcoder-tether")
+      case "openSettings": return this.openSettingsEditor()
     }
   }
 
@@ -240,6 +249,27 @@ class ChatPanel {
     if (pick) this.post("insert", { text: pick.label, replaceAt: typed })
     else this.post("focus")
   }
+
+  /** BDCoder Settings in an editor tab: the app's left navigation and pages, full width. */
+  openSettingsEditor(page) {
+    const media = this.vs.Uri.joinPath(this.d.extensionUri, "media")
+    const lib = this.vs.Uri.joinPath(this.d.extensionUri, "lib")
+    for (const p of this.editors) { p.reveal(); if (page) p.webview.postMessage({ type: "settings.show", page }); return p }
+    const panel = this.vs.window.createWebviewPanel("bdcoder.settings", "BDCoder Settings", this.vs.ViewColumn ? this.vs.ViewColumn.Active : 1, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [media, lib] })
+    panel.iconPath = this.vs.Uri.joinPath(this.d.extensionUri, "media", "bdcoder.svg")
+    const post = (type, data = {}) => panel.webview.postMessage({ type, ...data })
+    panel.webview.onDidReceiveMessage((m) => {
+      if (m && m.type === "ready") return post("status", { status: this.d.client.status() })
+      if (m && m.type === "log") return this.d.log && this.d.log("settings: " + m.text)
+      return this.settings.onMessage(m, post).catch((e) => post("settings.error", { text: e.message }))
+    })
+    panel.webview.html = this.html(panel.webview, { mode: "settings", page: page || "general" })
+    this.editors.add(panel)
+    panel.onDidDispose(() => this.editors.delete(panel))
+    return panel
+  }
+  /** Show BDCoder Settings inside the chat panel. */
+  showSettings(page) { this.reveal(); this.post("showSettings", { page: page || null }) }
 
   /** Commands: put text in the composer (and send it). */
   async ask(text, { send = false } = {}) {

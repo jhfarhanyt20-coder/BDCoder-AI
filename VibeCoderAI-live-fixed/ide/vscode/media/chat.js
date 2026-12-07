@@ -3,7 +3,7 @@
 // live in lib/render.js (window.BDRender).
 ;(function () {
   "use strict"
-  const vscode = acquireVsCodeApi()
+  const vscode = window.__bdVsCode || (window.__bdVsCode = acquireVsCodeApi())
   const R = window.BDRender
   const $ = (id) => document.getElementById(id)
   const esc = R.escapeHtml
@@ -138,6 +138,9 @@
     view = which
     $("history").classList.toggle("hidden", which !== "history")
     $("main").classList.toggle("hidden", which !== "chat")
+    $("settingsView").classList.toggle("hidden", which !== "settings")
+    for (const id of ["composer", "todos"]) $(id).classList.toggle("off-view", which === "settings")
+    $("settingsBtn").classList.toggle("active", which === "settings")
   }
   let raf = 0
   const schedule = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; try { renderChat() } catch (err) { post("log", { text: "render: " + (err && err.stack || err) }) } }) }
@@ -187,7 +190,7 @@
     if (d.unattach !== undefined) { files.splice(Number(d.unattach), 1); return renderComposerState() }
     if (d.open) { show("chat"); return post("openSession", { id: d.open }) }
     if (d.act === "connect") return post("connect")
-    if (d.act === "settings") return post("openSettings")
+    if (d.act === "settings") { show("settings"); return window.BDSettings && window.BDSettings.open(null) }
     switch (t.id) {
       case "send": return state.busy && !$("input").value.trim() ? post("stop") : send()
       case "newChat": show("chat"); return post("newChat")
@@ -195,7 +198,7 @@
       case "attachSel": return post("attachSelection")
       case "attachFile": return post("attachFile")
       case "mention": return post("mention")
-      case "settingsBtn": return post("openSettings")
+      case "settingsBtn": if (view === "settings") return show("chat"); show("settings"); return window.BDSettings && window.BDSettings.open(null)
       case "backBtn": return show("chat")
     }
   })
@@ -245,12 +248,14 @@
       case "insert": { const el = $("input"); const at = el.selectionStart; const before = el.value.slice(0, at), after = el.value.slice(el.selectionEnd); const add = m.replaceAt && before.endsWith("@") ? m.text.replace(/^@/, "") : m.text; el.value = before + add + (after.startsWith(" ") ? "" : " ") + after; el.focus(); remember(); break }
       case "attach": files.push(...(m.files || [])); renderComposerState(); break
       case "titled": state.title = m.title || state.title; renderComposerState(); break
+      case "showSettings": show("settings"); if (window.BDSettings) window.BDSettings.open(m.page || null); break
       case "focus": $("input").focus(); break
       case "prefill": $("input").value = m.text || ""; $("input").focus(); if (m.send) send(); break
       case "error": state.items.push({ kind: "error", text: m.text }); schedule(); break
     }
   }
-  show("chat")
+  if (document.body.dataset.mode === "settings") { show("settings"); if (window.BDSettings) window.BDSettings.open(document.body.dataset.page || null) }
+  else show("chat")
   renderStatus()
   renderChat()
   post("ready")

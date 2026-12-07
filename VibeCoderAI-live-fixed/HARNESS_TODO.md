@@ -1086,3 +1086,14 @@ Branch only, not merged, not pushed; the extension is not published.
   agent channel; the panel then says to update), the Plan / question cards with a real model,
   images, light/high-contrast themes (only dark seen), macOS/Linux.
 - Tests: `test/vscode-client-test.cjs` (in `npm test`, last).
+- **BDCoder Settings in VS Code** (user request "সেটিংসটা আমাদের অ্যাপের মতো করে দিও"):
+  the app's Settings navigation, page names, order, texts and controls
+  (`ide/vscode/lib/settings-pages.js`, `settings-view.js`, `media/settings.js`), drawn from
+  `agent.page` / `agent.pageAction` (`core/bridge/pages.js`). In the chat panel (⚙: list,
+  then page) and in an editor tab (BDCoder: Settings; nav on the left). App-only parts
+  (notifications, terminal, connectors sign-in, Marketplace, add provider, Playwright, app
+  updates, persistent-memory switch) say so with an "Open BDCoder" button. Provider keys are
+  typed in VS Code's password box and go to BDCoder's key store; web search keys likewise;
+  nothing secret in VS Code settings. The VS Code Settings UI mapping stays; both write the
+  same files. Live 2026-12-07: nav, Model settings, Keyboard (Vim switch wrote composer.json
+  and VS Code's setting followed), Usage, MCP Servers, wide editor tab.

@@ -108,4 +108,14 @@ function startEngine(spec, { cwd, timeoutMs = 30000, spawnFn = spawn, onLog = ()
   })
 }
 
-module.exports = { findEngine, startEngine, appCandidates, whichOnPath, HOST_ARGS }
+/** Open the installed BDCoder desktop app (detached). Returns false when it is not found. */
+function launchApp({ platform = process.platform, env = process.env, exists = fs.existsSync, spawnFn = spawn } = {}) {
+  const app = appCandidates({ platform, env }).find((c) => exists(c.exe))
+  if (!app) return false
+  const clean = { ...env }
+  delete clean.ELECTRON_RUN_AS_NODE
+  spawnFn(app.exe, [], { detached: true, stdio: "ignore", env: clean }).unref()
+  return true
+}
+
+module.exports = { findEngine, startEngine, launchApp, appCandidates, whichOnPath, HOST_ARGS }

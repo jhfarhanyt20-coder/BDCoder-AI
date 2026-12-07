@@ -424,6 +424,84 @@ async function main() {
     assert.ok(Array.isArray(ctl), "the CLI's control API is reachable")
     ok("agent channel: settings round trip through BDCoder's stores; outside changes are pushed to the editor; control API")
   }
+  // ---------- BDCoder Settings pages (same as the app) ----------
+  {
+    const { NAV, PAGE_IDS, buildPage } = require("../ide/vscode/lib/settings-pages")
+    const { SettingsController } = require("../ide/vscode/lib/settings-view")
+    // the app's left navigation: same groups, pages, icons and order
+    const appHtml = read("renderer/index.html")
+    const navSrc = appHtml.slice(appHtml.indexOf('<aside class="settings-nav">'), appHtml.indexOf('<div class="nav-bottom">'))
+    const appNav = []
+    for (const m of navSrc.matchAll(/<div class="nav-group">([^<]+)<\/div>|data-page="([^"]+)"><span class="ic">([^<]*)<\/span>\s*([^<]+)<\/button>/g)) {
+      if (m[1]) appNav.push({ group: m[1].trim(), pages: [] })
+      else appNav[appNav.length - 1].pages.push({ id: m[2], icon: m[3].replace(/&gt;/g, ">"), title: m[4].trim() })
+    }
+    assert.deepStrictEqual(NAV, appNav, "Settings navigation == the app's (groups, pages, icons, order)")
+    // every page builds from the real engine's data; its title is the app's page name
+    const pageTexts = []
+    for (const id of PAGE_IDS) {
+      const data = await client.call("page", { page: id, directory: proj })
+      assert.strictEqual(data.page, id)
+      const pg = buildPage(id, data, { styles: [{ id: "default", name: "Default" }] })
+      assert.strictEqual(pg.title, NAV.flatMap((g) => g.pages).find((p) => p.id === id).title)
+      assert.ok(pg.cards.length >= 1, id + " has content")
+      pageTexts.push(pg.subtitle, ...pg.cards.map((c) => c.desc))
+      assert.ok(!JSON.stringify(data).match(/"(apiKey|token|key)":"[^"]{6,}/), id + ": no secrets in page data")
+    }
+    for (const t of ["What the agent can do on the web. Everything here is built in and works right away, nothing to install.", "Let the agent do a task by itself at a set time. Each run opens a new chat in the project you pick. A run missed while BDCoder was closed runs once when it opens again.", "MCP servers connect the agent to more tools and data. Add a built-in server in one click, or your own.", "Workspaces you approved for project extensions, plugins and MCP servers. Revoke access at any time; the next prompt asks again."]) {
+      assert.ok(pageTexts.includes(t) && appHtml.includes(t), "same text as the app: " + t.slice(0, 40))
+    }
+    const models = buildPage("model-settings", await client.call("page", { page: "model-settings", directory: proj }))
+    const prov = models.cards[1].rows[0].items.find((i) => i.title === "mock")
+    assert.strictEqual(prov.badge, "no key needed")
+    assert.ok(models.cards[0].rows[0].options.some((o) => o.value === "mock/m2"), "default model picker lists provider/models")
+    assert.strictEqual(buildPage("computer-use", { settings: {}, platform: "linux" }).cards[0].rows[0].kind, "note", "Computer Use is Windows only")
+    // actions: a setting, memory, MCP, a web search key (saved, never read back)
+    await client.call("pageAction", { action: "setting", args: { id: "composer.vim", value: true } })
+    assert.strictEqual(require("../core/keybindings").loadComposer(home).vim, true)
+    let mem = await client.call("pageAction", { action: "memoryAdd", args: { text: "prefers short answers" } })
+    const memId = mem.entries.find((e) => e.text === "prefers short answers").id
+    mem = await client.call("pageAction", { action: "memoryRemove", args: { id: memId } })
+    assert.ok(!mem.entries.some((e) => e.id === memId))
+    await client.call("pageAction", { action: "mcpAdd", args: { name: "demo", type: "local", command: "node demo.js", global: true } })
+    let mcpPage = await client.call("page", { page: "mcp", directory: proj })
+    assert.ok(mcpPage.servers.some((x) => x.name === "demo"))
+    await client.call("pageAction", { action: "mcpRemove", args: { name: "demo", global: true } })
+    mcpPage = await client.call("page", { page: "mcp", directory: proj })
+    assert.ok(!mcpPage.servers.some((x) => x.name === "demo"))
+    await client.call("pageAction", { action: "websearchKey", args: { backend: "brave", key: "BSA-test-key-123456" } })
+    const web = await client.call("page", { page: "browser-use" })
+    assert.strictEqual(web.websearch.backends.find((b) => b.id === "brave").hasKey, true)
+    assert.ok(!JSON.stringify(web).includes("BSA-test-key"), "a saved key is never sent back")
+    await assert.rejects(client.call("pageAction", { action: "rm -rf", args: {} }), /Unknown settings action/)
+    await assert.rejects(client.call("page", { page: "../secrets" }), /Unknown settings page/)
+
+    // the controller: BDCoder settings via the engine, VS Code's own via the VS Code API, keys in a password box
+    const vs = fakeVscode({ folders: [proj] })
+    const synced = []
+    const ctl = new SettingsController({ vscode: vs, client, folders: () => [proj], ensure: async () => true, sync: { applyFromBDCoder: async (x) => { synced.push(x) } } })
+    const posted = []
+    const post = (type, data) => posted.push({ type, ...data })
+    assert.strictEqual(await ctl.onMessage({ type: "ready" }, post), false, "chat messages are left to the chat")
+    await ctl.onMessage({ type: "settings.nav", page: "general" }, post)
+    assert.deepStrictEqual(posted[0].nav, NAV)
+    assert.strictEqual(posted[1].page.id, "general")
+    assert.ok(synced.length, "page data also refreshes VS Code's Settings UI")
+    await ctl.onMessage({ type: "settings.set", page: "model-settings", setting: "compaction.maxRuns", value: 4 }, post)
+    assert.strictEqual(require("../core/config").compactionConfig(home).maxRuns, 4, "a page change is written to BDCoder's config")
+    await ctl.onMessage({ type: "settings.set", page: "keyboard", setting: "vscode:keyboard.sendWith", value: "ctrlEnter" }, post)
+    assert.strictEqual(vs._values["bdcoder.keyboard.sendWith"], "ctrlEnter", "a VS Code-only setting goes to VS Code")
+    posted.length = 0
+    await ctl.onMessage({ type: "settings.set", page: "keyboard", setting: "vscode:../../evil", value: 1 }, post)
+    assert.ok(posted.some((p) => p.type === "settings.error"))
+    let asked = null
+    vs.window.showInputBox = async (o) => { asked = o; return "sk-live-secret-xyz" }
+    await ctl.onMessage({ type: "settings.action", page: "model-settings", action: "providerKey", args: { id: "mock", name: "mock" } }, post)
+    assert.strictEqual(asked.password, true, "keys are typed in VS Code's password box")
+    assert.ok(!JSON.stringify(vs._values).includes("sk-live-secret"), "a key never lands in VS Code settings")
+    assert.ok(engine.listProfiles().find((p) => p.id === "mock").hasKey, "it is in BDCoder's key store")
+    ok("settings pages: the app's navigation and texts, every page from the real engine, actions (settings, memory, MCP, keys) and VS Code-only settings; keys never in VS Code")
+  }
   client.dispose()
   await until(() => engine.tetherStatus().editors.length === 0, 3000, "editor gone")
 
@@ -507,6 +585,9 @@ async function main() {
     assert.ok(/script-src 'nonce-[^']+'/.test(html) && !/style="/.test(html) && !/<script>/.test(html), "strict CSP: nonce scripts, no inline styles or scripts")
     assert.ok(html.includes("lib/render.js") && html.includes("media/chat.js"))
     const chatSrc = fs.readFileSync(path.join(ext, "media", "chat.js"), "utf8")
+    const setSrc = fs.readFileSync(path.join(ext, "media", "settings.js"), "utf8")
+    for (const m of setSrc.matchAll(/\$\("([\w-]+)"\)/g)) assert.ok(html.includes(`id="${m[1]}"`), "settings script uses #" + m[1])
+    assert.ok(html.indexOf("media/settings.js") < html.indexOf("media/chat.js"), "settings.js loads before chat.js")
     for (const m of chatSrc.matchAll(/\$\("([\w-]+)"\)/g)) assert.ok(html.includes(`id="${m[1]}"`), "webview script uses #" + m[1] + " that the panel HTML has")
     for (const id of ["model", "mode", "thinking", "style", "attachSel", "attachFile", "mention", "send", "newChat", "historyBtn"]) assert.ok(html.includes(`id="${id}"`), "composer control " + id)
     assert.strictEqual(panel.composer.mode, "plan", "new chats start in the configured permission mode")

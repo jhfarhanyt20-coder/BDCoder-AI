@@ -89,6 +89,11 @@
         "icon": "$(gear)"
       },
       {
+        "command": "bdcoder.openVsCodeSettings",
+        "title": "Open in VS Code Settings",
+        "category": "BDCoder"
+      },
+      {
         "command": "bdcoder.openInBDCoder",
         "title": "Open in BDCoder",
         "category": "BDCoder"

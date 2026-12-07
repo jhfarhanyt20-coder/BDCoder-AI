@@ -28,7 +28,7 @@ Click the **B** in the Activity Bar.
 
 New chat · Open chat (Ctrl+Alt+B) · Ask about selection (Ctrl+Alt+L) · Explain file ·
 Fix diagnostics in file · Switch model · Switch permission mode · Manage keys ·
-Manage MCP servers · Skills · Memory · Settings · Open in BDCoder · Send selection ·
+Manage MCP servers · Skills · Memory · Settings · Open in VS Code Settings · Open in BDCoder · Send selection ·
 Accept change / Reject change · Reconnect.
 
 ## How it connects
@@ -45,7 +45,16 @@ Protocol: [`../PROTOCOL.md`](../PROTOCOL.md) (§6 is the chat channel).
 
 ## Settings
 
-VS Code Settings → Extensions → BDCoder has pages like the app: General, Models,
+**BDCoder Settings** looks and works like the app's Settings: the same left
+navigation (Basics, Agent capabilities, Data and statistics, About), page names,
+order, texts and controls. Open it with ⚙ in the chat panel (list, then a page) or
+*BDCoder: Settings* / the ⚙ in the view title (an editor tab with the navigation on
+the left). Pages that only make sense in the desktop app (notifications, terminal,
+signing in to connectors, the Marketplace, adding a provider, app updates) say so and
+offer to open the app. Changes are written to BDCoder's own files, so the app and the
+CLI see them at once.
+
+VS Code's own Settings UI (Settings → Extensions → BDCoder) has pages like the app too: General, Models,
 Permissions, Browser and web search, Subagents, MCP and tools, Keyboard, Voice,
 Appearance. Settings marked "Shared with the BDCoder app and CLI" are BDCoder's own
 (`config.json`, `cli.json`, `composer.json`, `websearch.json`): a change in VS Code

@@ -102,3 +102,69 @@ textarea.input::placeholder { color: var(--vscode-input-placeholderForeground); 
 .send { min-width: 58px; }
 .send.stop { background: var(--vscode-inputValidation-errorBackground, var(--vscode-button-secondaryBackground)); color: var(--vscode-foreground); }
 @media (forced-colors: active) { .card, details.tool, .chip, textarea.input { border: 1px solid CanvasText; } }
+
+/* ---- BDCoder Settings (same pages as the app) ---- */
+.off-view { display: none !important; }
+.icon-btn.active { background: var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground)); }
+.settings { flex: 1; min-height: 0; display: flex; position: relative; }
+.snav { width: 210px; flex: none; overflow-y: auto; padding: 8px 6px; border-right: 1px solid var(--border); background: var(--vscode-sideBar-background, transparent); }
+.snav .nav-group { margin: 12px 8px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--vscode-descriptionForeground); }
+.snav .nav-group:first-child { margin-top: 2px; }
+.snav .nav-item { display: flex; gap: 8px; align-items: center; width: 100%; text-align: left; padding: 5px 8px; border: none; border-radius: 4px; background: none; color: var(--vscode-foreground); }
+.snav .nav-item .ic { width: 18px; text-align: center; flex: none; }
+.snav .nav-item:hover { background: var(--vscode-list-hoverBackground); }
+.snav .nav-item.active { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.spage { flex: 1; min-width: 0; overflow-y: auto; padding: 14px 20px 30px; }
+.s-title { font-size: 20px; font-weight: 600; margin: 0 0 4px; display: flex; gap: 8px; align-items: center; }
+.s-sub { margin: 0 0 12px; color: var(--vscode-descriptionForeground); }
+.s-card { border: 1px solid var(--border); border-radius: 8px; padding: 6px 14px; margin: 12px 0; background: var(--vscode-editorWidget-background); }
+.s-card h2 { font-size: 13px; margin: 8px 0 2px; }
+.s-card > .s-desc { margin: 0 0 6px; }
+.s-row { display: flex; gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--border); }
+.s-card > .s-row:first-child, .s-card > h2 + .s-row, .s-card > .s-desc + .s-row { border-top: none; }
+.s-row.col { flex-direction: column; align-items: stretch; }
+.s-text { flex: 1; min-width: 0; }
+.s-label { font-weight: 500; overflow-wrap: anywhere; }
+.s-desc { color: var(--vscode-descriptionForeground); font-size: 12px; line-height: 1.45; margin-top: 2px; }
+.s-desc.pre { white-space: pre-wrap; }
+.s-row select, .s-row input[type=number], .s-row input[type=text], .s-inline input, .s-form input, .s-form select { font: inherit; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--border)); border-radius: 3px; padding: 3px 6px; }
+.s-row select { max-width: 240px; color: var(--vscode-dropdown-foreground); background: var(--vscode-dropdown-background); border-color: var(--vscode-dropdown-border, var(--border)); }
+.s-row input[type=number] { width: 90px; }
+.s-row input[type=text] { width: 220px; }
+.s-inline { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.s-inline input { flex: 1; min-width: 140px; }
+.s-inline.grow { flex: 1; }
+.switch { flex: none; width: 34px; height: 18px; border-radius: 9px; border: 1px solid var(--vscode-checkbox-border, var(--border)); background: var(--vscode-checkbox-background, var(--vscode-input-background)); position: relative; padding: 0; }
+.switch span { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--vscode-descriptionForeground); transition: left .12s; }
+.switch.on { background: var(--vscode-button-background); border-color: var(--vscode-button-background); }
+.switch.on span { left: 18px; background: var(--vscode-button-foreground); }
+.s-badge { flex: none; font-size: 11px; padding: 1px 8px; border-radius: 10px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); }
+kbd { font-family: var(--vscode-editor-font-family); font-size: 12px; padding: 1px 6px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; background: var(--vscode-keybindingLabel-background, transparent); color: var(--vscode-keybindingLabel-foreground, inherit); }
+.s-list { display: flex; flex-direction: column; }
+.s-item { display: flex; gap: 8px; align-items: center; padding: 7px 0; border-top: 1px solid var(--border); }
+.s-item:first-child { border-top: none; }
+.s-empty { color: var(--vscode-descriptionForeground); padding: 8px 0; font-size: 12px; }
+.s-stats { display: flex; gap: 10px; flex-wrap: wrap; padding: 8px 0; }
+.s-stat { flex: 1; min-width: 110px; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
+.s-stat .v { font-size: 18px; font-weight: 600; }
+.s-stat .l { font-size: 11px; color: var(--vscode-descriptionForeground); }
+.s-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; padding: 8px 0; }
+.s-form label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--vscode-descriptionForeground); }
+.s-form label.s-check { flex-direction: row; align-items: center; gap: 4px; }
+.s-foot { margin-top: 18px; }
+.link { background: none; border: none; padding: 0; color: var(--vscode-textLink-foreground); }
+.link:hover { text-decoration: underline; }
+.s-back { display: none; margin: -4px 0 6px -6px; }
+.stoast { position: absolute; right: 12px; bottom: 12px; padding: 6px 12px; border-radius: 4px; background: var(--vscode-notifications-background, var(--vscode-editorWidget-background)); color: var(--vscode-notifications-foreground, inherit); border: 1px solid var(--vscode-notifications-border, var(--border)); }
+.stoast.error { border-color: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground)); }
+body[data-mode=settings] .top, body[data-mode=settings] #banner { display: none; }
+/* Narrow (the side panel): the navigation list first, then one page with "← Settings". */
+@media (max-width: 560px) {
+  .snav { width: 100%; border-right: none; }
+  .settings:not(.has-page) .spage { display: none; }
+  .settings.has-page .snav { display: none; }
+  .s-back { display: inline-block; }
+  .spage { padding: 10px 10px 24px; }
+  .s-row { flex-wrap: wrap; }
+  .s-row input[type=text] { width: 100%; }
+}

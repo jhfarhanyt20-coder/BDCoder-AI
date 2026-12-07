@@ -154,6 +154,8 @@ its stdin is closed.
 | `agent.rename` / `agent.delete` / `agent.unwatch` | `{ sessionId, title? }` | |
 | `agent.settings.get` | `{}` | `{ settings: { "<id>": value } }` (ids in `core/bridge/settings.js`) |
 | `agent.settings.set` | `{ id, value }` | `{ id, value }` (written through BDCoder's own helpers; bad values are refused) |
+| `agent.page` | `{ page, directory? }` | the data behind one BDCoder Settings page (`core/bridge/pages.js`; pages as in the app: `general`, `appearance`, `model-settings`, `browser-use`, `computer-use`, `keyboard`, `memory`, `subagents`, `connectors`, `schedules`, `marketplace`, `plugins`, `mcp`, `skills`, `commands`, `hooks`, `usage`, `privacy`, `app-updates`). Keys are never included. |
+| `agent.pageAction` | `{ action, args, directory? }` | a fixed list: `setting`, `providerKey`, `websearchKey` (write-only), `trustRevoke`, `memoryAdd`, `memoryRemove`, `scheduleEnable`, `mcpAdd`, `mcpRemove`, `skillsImport`, `extensionsReload` |
 | `agent.call` | `{ action, args }` | any action of the CLI's control API (`core/control.js`) |
 
 API keys never travel in settings; `agent.call` `profiles.key` stores a key in

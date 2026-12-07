@@ -240,6 +240,13 @@ function attachAgent(peer, { engine, info = {} } = {}) {
       lastJson = JSON.stringify(settings.readSettings({ home, engine }))
       return { id: p.id, value }
     },
+    // The BDCoder Settings pages (same pages as the app; core/bridge/pages.js).
+    "agent.page": (p = {}) => require("./pages").pageData(engine, String(p.page || ""), { directory: p.directory ? String(p.directory) : undefined }),
+    "agent.pageAction": async (p = {}) => {
+      const r = await require("./pages").pageAction(engine, String(p.action || ""), p.args, { directory: p.directory ? String(p.directory) : undefined })
+      lastJson = JSON.stringify(settings.readSettings({ home, engine }))
+      return r
+    },
     // Anything the CLI's control API offers (skills, MCP, memory, fallback, ...).
     "agent.call": (p = {}) => control.call(String(p.action || ""), p.args && typeof p.args === "object" ? p.args : {}),
   }
