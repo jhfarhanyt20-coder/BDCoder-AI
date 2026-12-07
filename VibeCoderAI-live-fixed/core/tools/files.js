@@ -114,7 +114,14 @@ const write = {
     properties: { path: { type: "string" }, content: { type: "string" } },
     required: ["path", "content"],
   },
-  perm: (a, c) => ({ tool: "write", subject: resolvePath(c.cwd, a.path) }),
+  // preview: the proposed change, read only when an editor shows it (Tether diff view).
+  perm: (a, c) => ({ tool: "write", subject: resolvePath(c.cwd, a.path), preview: () => {
+    const abs = resolvePath(c.cwd, a.path)
+    let before = ""
+    try { before = fs.readFileSync(abs, "utf8") } catch {}
+    const after = a.content != null && typeof a.content === "object" ? JSON.stringify(a.content, null, 2) + "\n" : String(a.content == null ? "" : a.content)
+    return { file: abs, before, after }
+  } }),
   paths: (a, c) => [resolvePath(c.cwd, a.path)],
   async run(a, c) {
     const abs = resolvePath(c.cwd, a.path)
@@ -148,7 +155,11 @@ const edit = {
     },
     required: ["path", "oldString", "newString"],
   },
-  perm: (a, c) => ({ tool: "edit", subject: resolvePath(c.cwd, a.path) }),
+  perm: (a, c) => ({ tool: "edit", subject: resolvePath(c.cwd, a.path), preview: () => {
+    const abs = resolvePath(c.cwd, a.path)
+    const before = fs.readFileSync(abs, "utf8")
+    return { file: abs, before, after: applyEdit(before, a.oldString, a.newString, a.replaceAll === true).out }
+  } }),
   paths: (a, c) => [resolvePath(c.cwd, a.path)],
   async run(a, c) {
     const abs = resolvePath(c.cwd, a.path)

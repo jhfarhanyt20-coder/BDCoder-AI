@@ -993,3 +993,39 @@ Local commits on master, not pushed, not tagged; release only on the user's word
   Not done (optional): asking a cheap model to score calls the rules cannot place;
   those still ask.
 - Tests: `test/blueprint-test.cjs`, `test/auto-access-test.cjs` (in `npm test`).
+
+## 26. Unreleased — Tether (VS Code bridge)
+
+Branch only, not merged, not pushed; release only on the user's word.
+
+- **Bridge** `core/bridge/`: `frames.js` (hand-written RFC 6455 codec: masking,
+  7/16/64-bit lengths, fragments, ping/pong, close), `peer.js` (JSON-RPC 2.0 over one
+  socket, both sides; `connectClient`), `server.js` (`TetherServer` on the http
+  `upgrade` event, 127.0.0.1, random port; token = nonce + HMAC-SHA256 under a
+  per-process secret, constant-time check; Origin present → 403, Host not loopback:port
+  → 403; lock file `<home>/ide/<port>.json` {port, token, pid, workspaceFolders,
+  editors}, 0600, removed on stop/exit, dead owners pruned), `context.js`
+  (`@selection`, `@diagnostics`, `@file:line`, `@file:a-b` → agentOnly context parts).
+  No `ws` package, no new dependency.
+- **Engine**: `startTether/stopTether/tetherStatus/tetherAttach/tetherOpenFile/tetherShowMessage`;
+  `prompt()` expands the mentions; `_ask` opens an `openDiff` in the attached editor for
+  `edit`/`write` (perm `preview()` in files.js gives before/after); Accept = once,
+  Reject = deny, a card answer sends `closeDiff`; editor disconnect leaves the card.
+  `VIBE_TETHER=off` disables. Control: `tether.status|start|attach|bridges` (no tokens).
+- **App**: backend starts Tether in `initBackend` (stops in shutdown), IPC
+  `tetherStatus`/`tetherAttach`, composer chip `#tether-chip` ("VS Code connected",
+  `renderer/tether.js`, event `tether.status`).
+- **CLI**: `vibe chat` starts Tether; status line "VS Code connected · …"; `vibe ide`
+  (+ `/ide`) lists editors or the machine's bridges, `vibe ide attach <id>`;
+  `cli/attachments.js` leaves Tether mentions to the engine.
+- **Extension** `ide/vscode/` (publisher jhfarhanyt20-coder, name bdcoder-tether,
+  plain JS, only `vscode` + Node built-ins): lock finder, connect + reconnect,
+  selection/active file/diagnostics, diff view with Accept/Reject (title bar +
+  notification), openFile/showMessage, commands "BDCoder: Open in BDCoder" /
+  "BDCoder: Send selection". `lib/frames.js` + `lib/peer.js` are copies of
+  core/bridge (test checks). `.vsix`: `node scripts/build-vsix.cjs` (npx @vscode/vsce,
+  dev step only). Not published.
+- Protocol: `ide/PROTOCOL.md` (editor-neutral; JetBrains later).
+- Not done: multiedit/apply_patch prompts still answer only on the card; the extension
+  was not run inside a real VS Code here (protocol tested with a fake client).
+- Tests: `test/bridge-test.cjs` (in `npm test`, last).

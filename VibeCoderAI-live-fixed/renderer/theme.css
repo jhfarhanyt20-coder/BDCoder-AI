@@ -4032,6 +4032,8 @@ body {
 
 /* Blueprint (plan mode) chip, plan card body and the Auto access mark */
 .mode-pill.plan-chip { color: var(--muted); }
+.mode-pill.tether-chip { color: var(--muted); cursor: default; }
+.mode-pill.tether-chip[hidden] { display: none; }
 .mode-pill.plan-chip.on { color: var(--text); border-color: var(--accent); background: var(--accent-soft); }
 .q-detail {
   margin: 8px 0 10px; padding: 10px 12px; max-height: 360px; overflow: auto;

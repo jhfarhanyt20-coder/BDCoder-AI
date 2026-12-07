@@ -7,7 +7,7 @@ const { THEMES, configureTheme, safeText, providerName } = require("./theme")
 const settings = require("./settings")
 const { publicData } = require("../core/control")
 
-const COMMANDS = ["help", "chat", "run", "review", "resume", "serve", "attach", "trust", "models", "provider", "fallback", "profile", "auth", "sessions", "session", "compact", "undo", "redo", "steps", "diff", "usage", "skills", "playbooks", "agents", "recipes", "mcp", "plugins", "extensions", "tools", "doctor", "memory", "config", "access", "computer", "search", "lsp", "connectors", "schedule", "permissions", "locks", "forms", "crew", "shells", "shell", "trail", "todos", "browser", "marketplace", "registry", "theme", "init", "completion"]
+const COMMANDS = ["help", "chat", "run", "review", "resume", "serve", "attach", "trust", "models", "provider", "fallback", "profile", "auth", "sessions", "session", "compact", "undo", "redo", "steps", "diff", "usage", "skills", "playbooks", "agents", "recipes", "mcp", "plugins", "extensions", "tools", "doctor", "memory", "config", "access", "computer", "search", "lsp", "ide", "connectors", "schedule", "permissions", "locks", "forms", "crew", "shells", "shell", "trail", "todos", "browser", "marketplace", "registry", "theme", "init", "completion"]
 const HELP = `vibe - BDCoder coding agent CLI
 
   vibe / vibe chat             interactive agent, pickers and multiline composer
@@ -46,6 +46,8 @@ const HELP = `vibe - BDCoder coding agent CLI
   vibe lsp <op> <file>:<line>:<col>  Compass code intelligence: definition, references,
                                hover, document_symbols, diagnostics, workspace_symbols <query>
                                (or --symbol style: vibe lsp references src/a.ts myFunc); vibe lsp status
+  vibe ide [attach <editor>]   Tether: editors (VS Code) connected to BDCoder; attach picks the
+                               one used for @selection and diff-view approvals (/ide in chat)
   vibe connectors [github|facebook connect|status|disconnect]  sign in for the agent
   vibe schedule               run a task by itself at a set time (list/add/edit/
                                show/history/run/enable/disable/remove)
@@ -680,6 +682,38 @@ If it did not open: ${st.pending.verificationUri}
       }
       const text = await compass.runOp(args, { cwd: dir || process.cwd() })
       show({ operation: op, result: text, servers: manager.status().running }, (v) => { log(v.result); log(c.dim(manager.statusLine())) })
+      break
+    }
+    case "ide": {
+      // Tether: the VS Code bridge (core/bridge). In a chat (or attached to the
+      // app) this engine's own editors; otherwise every running bridge's lock file.
+      const st = await call("tether.status")
+      const line = (e) => `  ${e.active ? "*" : " "} ${e.id.padEnd(18)} ${String(e.name || e.kind).padEnd(16)} ${(e.workspaceFolders || []).join(", ")}`
+      if (sub === "attach") {
+        const want = rest[0]
+        const eds = st.editors || []
+        const pick = want ? eds.find((e) => e.id === want || String(e.name).toLowerCase() === String(want).toLowerCase()) : eds.length === 1 ? eds[0] : null
+        if (!pick) throw new Error(eds.length ? `usage: vibe ide attach <editor>  (connected: ${eds.map((e) => e.id).join(", ")})` : "No editor is connected to this BDCoder. Open the folder in VS Code with the BDCoder Tether extension.")
+        const r = await call("tether.attach", { editorId: pick.id })
+        show(r, () => log(`Attached ${pick.name} (${pick.id}): @selection and diff approvals use it.`))
+        break
+      }
+      if (sub && sub !== "list" && sub !== "status") throw new Error("usage: vibe ide [list|attach <editor>]")
+      const bridges = st.running ? [] : await call("tether.bridges")
+      show({ ...st, bridges }, (v) => {
+        if (v.running) {
+          log(`Tether on 127.0.0.1:${v.port}${v.label ? " · " + v.label : " · no editor connected"}`)
+          for (const e of v.editors) log(line(e))
+          if (!v.editors.length) log(c.dim("  Install ide/vscode (BDCoder Tether) in VS Code and open this folder; it connects by itself."))
+        } else if (v.bridges.length) {
+          log("BDCoder bridges on this machine:")
+          for (const b of v.bridges) {
+            log(`  ${b.app || "BDCoder"} pid ${b.pid} port ${b.port}  ${(b.workspaceFolders || []).join(", ")}`)
+            for (const e of b.editors || []) log(`      ${e.id}  ${e.name || e.kind}`)
+          }
+          log(c.dim("Editors attach inside the BDCoder that owns them: /ide attach <editor> in vibe chat."))
+        } else log("No BDCoder bridge is running. vibe chat and the desktop app start one; VS Code connects to it.")
+      })
       break
     }
     case "search": {

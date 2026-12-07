@@ -551,6 +551,12 @@ function createControl(engine) {
     "session.plan": (a) => a.on === undefined
       ? { sessionId: a.sessionId, planMode: engine.getSession(a.sessionId).planMode === true }
       : engine.setPlanMode(a.sessionId, a.on === true, { by: "user" }),
+    // Tether (editor bridge): status of this engine's bridge, pick the active editor,
+    // and every BDCoder bridge on this machine (lock files; tokens never returned).
+    "tether.status": () => engine.tetherStatus(),
+    "tether.start": async (a) => engine.startTether({ workspaces: a.directory ? [a.directory] : [] }),
+    "tether.attach": (a) => ({ editor: engine.tetherAttach(String(a.editorId || a.id || "")), status: engine.tetherStatus() }),
+    "tether.bridges": () => require("./bridge").listLocks(home).map(({ token, file, ...rest }) => rest),
     "registry.list": () => publicData(catalog.listRegistries(home)),
     "registry.add": (a) => catalog.addRegistry({ ...a, home }),
     "registry.remove": (a) => catalog.removeRegistry({ ...a, home }),
