@@ -178,6 +178,31 @@ test("workflows: mac/linux build keeps artifacts only; Windows release untouched
   assert.doesNotMatch(rel, /dmg|AppImage|--mac|--linux/)
 })
 
+test("scoped writes: a link ABOVE the scope is fine (macOS /var -> /private/var), a link inside is refused", () => {
+  const os = require("node:os")
+  const { scopedFile } = require("../core/control")
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "vibe-scope-"))
+  const real = path.join(base, "real")
+  fs.mkdirSync(path.join(real, "project", ".vibe"), { recursive: true })
+  const alias = path.join(base, "alias")
+  fs.symlinkSync(real, alias, "junction") // a system-style link above the scope
+  const root = path.join(alias, "project", ".vibe")
+  assert.equal(scopedFile(root, "agents/a.md"), path.join(root, "agents", "a.md"))
+  const outside = path.join(base, "outside")
+  fs.mkdirSync(outside)
+  fs.symlinkSync(outside, path.join(real, "project", ".vibe", "linked"), "junction")
+  assert.throws(() => scopedFile(root, "linked/a.md"), /symlink or junction/)
+  assert.throws(() => scopedFile(root, "../x.md"), /escapes/)
+  fs.rmSync(base, { recursive: true, force: true })
+})
+
+test("Auto mode: Windows drive paths and POSIX system folders are outside the project", () => {
+  const auto = require("../core/perm/auto")
+  const cwd = path.join(require("node:os").tmpdir(), "vibe-auto-x")
+  for (const cmd of ["cp a.js C:/Windows/a.js", "cp a.js /etc/a.js", "ls /etc", "cp a.js /usr", "cat ~/Library/x.plist"]) assert.ok(auto.outsidePaths(cmd, cwd).length > 0, cmd)
+  assert.deepEqual(auto.outsidePaths("node scripts/check.js > out.txt 2>&1", cwd), [])
+})
+
 // --- updater: Windows keeps electron-updater; macOS / Linux check by hand ---
 function loadUpdater(mode, hooks) {
   const original = Module._load
