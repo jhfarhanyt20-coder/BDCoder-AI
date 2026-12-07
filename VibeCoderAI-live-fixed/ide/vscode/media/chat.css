@@ -219,6 +219,45 @@ body.agent-running .act.running .act-head::after {
 .todo-item.active { font-weight: 600; }
 .todo-item.active .tk-box::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: vc-run-dot 1.2s ease-in-out infinite; }
 
+/* ---------- delete a chat (hover a row) ---------- */
+.session-list li .row-del { flex: none; display: none; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--muted); }
+.session-list li:hover .row-del, .session-list li .row-del:focus-visible { display: inline-flex; }
+.session-list li:hover .when { display: none; }
+.session-list li .row-del:hover { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.session-list li .row-del .vc-icon { width: 13px; height: 13px; }
+
+/* ---------- running commands: the app's chip above the composer, cards open upward ---------- */
+.bg-job { position: relative; display: flex; justify-content: flex-start; padding: 6px 10px 0; }
+.bg-job-btn { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel); color: var(--text); font: inherit; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.bg-job-btn:hover { background: var(--hover); }
+.bg-job-ico { color: var(--ok); animation: vc-run-dot 1.6s ease-in-out infinite; }
+.bg-job-panel { position: absolute; left: 8px; right: 8px; bottom: calc(100% + 4px); z-index: 20; border-radius: 14px; background: var(--vscode-editorWidget-background, var(--panel)); border: 1px solid var(--border); box-shadow: 0 16px 40px rgba(0,0,0,.35); overflow: hidden; }
+.bg-job-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 10px 8px 14px; font-weight: 600; color: var(--text-strong); }
+.bg-job-x { background: none; border: 0; color: var(--muted); border-radius: 6px; padding: 2px 6px; }
+.bg-job-x:hover { background: var(--hover); color: var(--text); }
+.bg-job-list { padding: 0 8px 8px; display: flex; flex-direction: column; gap: 8px; max-height: min(420px, 60vh); overflow: auto; }
+.bg-job-list > *, .bji-term, .bji-command { min-width: 0; }
+.bji-card { min-width: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-2); overflow: hidden; }
+.bji-top { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; min-width: 0; }
+.bji-dot { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 18%, transparent); animation: vc-run-dot 1.6s ease-in-out infinite; }
+.bji-card[data-kind="background"] .bji-dot { background: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.bji-title { flex: 1; min-width: 0; font-weight: 600; color: var(--text-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bji-time { flex: none; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bji-acts { display: flex; gap: 2px; flex: none; }
+.bji-icon { width: 26px; height: 26px; padding: 0; display: inline-grid; place-items: center; border-radius: 7px; border: 1px solid transparent; background: transparent; color: var(--muted); }
+.bji-icon:hover { background: var(--hover); color: var(--text); }
+.bji-icon.bg-job-stop:hover { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.bji-term { margin: 0 8px 8px; border-radius: 9px; background: var(--vscode-terminal-background, var(--vscode-editor-background)); border: 1px solid var(--border); overflow: hidden; }
+.bji-command { display: flex; gap: 8px; align-items: baseline; padding: 8px 10px 3px; font-family: var(--mono); font-size: 11.5px; color: var(--vscode-terminal-foreground, var(--text)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bji-command-text { overflow: hidden; text-overflow: ellipsis; }
+.bji-prompt { color: var(--vscode-terminal-ansiGreen, var(--ok)); font-weight: 600; flex: none; }
+.bji-output { margin: 0; max-height: 160px; padding: 2px 10px 8px; font-family: var(--mono); font-size: 11.5px; line-height: 1.55; color: var(--vscode-terminal-foreground, var(--muted)); white-space: pre-wrap; word-break: break-word; overflow: auto; }
+.bji-input-row { display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 10px; border-top: 1px solid var(--border); }
+.bji-input { flex: 1; min-width: 0; font-family: var(--mono); font-size: 11.5px; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--border)); border-radius: 6px; padding: 3px 6px; }
+.bg-job-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px 10px 14px; border-top: 1px solid var(--border); }
+.bg-job-note { color: var(--muted); font-size: 11.5px; }
+@media (prefers-reduced-motion: reduce) { .bg-job-ico, .bji-dot { animation: none; } }
+
 /* ---------- composer ---------- */
 .composer { border-top: 1px solid var(--border); padding: 8px 10px 10px; }
 .chips { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 4px; }

@@ -75,6 +75,8 @@ class ChatPanel {
 <div class="chat" id="main"><div class="welcome" id="welcome"><b>BDCoder</b><br>Ask about this project, or have BDCoder change it.<br>Type @ to mention a file, or attach your selection.<div class="recent hidden" id="recent"></div></div><div id="items"></div><div class="working hidden" id="working"><span></span><span></span><span></span></div><div id="cards"></div></div>
 <div class="settings hidden" id="settingsView"><nav class="snav" id="snav"></nav><div class="spage" id="spage"></div><div class="stoast hidden" id="stoast"></div></div>
 <div class="todos hidden" id="todos"></div>
+<div class="bg-job hidden" id="bgJob"><button class="bg-job-btn" id="bgJobBtn" type="button" title="Show the running commands"><svg class="bg-job-ico" viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true"><circle cx="4" cy="4" r="1.3"/><circle cx="8" cy="4" r="1.3"/><circle cx="12" cy="4" r="1.3"/><circle cx="4" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12" cy="8" r="1.3"/><circle cx="4" cy="12" r="1.3"/><circle cx="8" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/></svg><span id="bgJobText">1 shell</span></button>
+<div class="bg-job-panel hidden" id="bgJobPanel"><div class="bg-job-head"><span id="bgJobHead">Running command</span><button class="bg-job-x" id="bgJobClose" type="button" title="Close">✕</button></div><div class="bg-job-list" id="bgJobList"></div><div class="bg-job-foot"><span class="bg-job-note">Stopping a command does not stop the agent.</span><button class="btn secondary" id="bgJobStopAll" type="button">Stop all</button></div></div></div>
 <div class="composer" id="composer"><div class="queued hidden" id="queued"></div><div class="chips" id="chips"></div>
 <textarea class="input" id="input" rows="3" placeholder="Ask BDCoder…"></textarea>
 <div class="controls"><select id="model" title="Model"></select><select id="mode" title="Permission mode"><option value="ask">Ask</option><option value="auto">Auto</option><option value="full">Full Access</option><option value="plan">Plan mode</option></select><select id="thinking" title="Thinking level"></select><select id="style" title="Answer style"></select>
@@ -143,6 +145,11 @@ class ChatPanel {
       case "setThinking": this.composer.thinking = m.level || ""; return
       case "setStyle": this.composer.style = m.style || "default"; if (this.sessionId) await c.call("mode", { sessionId: this.sessionId, style: this.composer.style }); return
       case "voice": return this.voice(m.action)
+      case "deleteSession": return this.deleteSession(m.id, m.title)
+      case "shellStop": await c.call("call", { action: "shells.stop", args: { sessionId: this.sessionId, id: m.id } }); return this.refreshShells()
+      case "shellStopAll": for (const s of this.shells || []) await c.call("call", { action: "shells.stop", args: { sessionId: this.sessionId, id: s.id } }).catch(() => {}); return this.refreshShells()
+      case "shellBackground": await c.call("call", { action: "shells.background", args: { sessionId: this.sessionId, id: m.id } }); return this.refreshShells()
+      case "shellInput": await c.call("call", { action: "shells.input", args: { sessionId: this.sessionId, id: m.id, text: String(m.text || "") } }); return this.refreshShells()
       case "attachSelection": return this.attachSelection()
       case "attachFile": return this.attachFiles()
       case "mention": return this.mention(!!m.typed)
@@ -162,6 +169,8 @@ class ChatPanel {
     this.session = null
     this.loadComposerDefaults()
     this.post("blank")
+    this.shells = []
+    this.post("shells", { list: [] })
     this.post("composer", { composer: this.composerView() })
   }
   async open(id) {
@@ -173,6 +182,7 @@ class ChatPanel {
     this.composer.style = s.style || "default"
     this.composer.model = s.profile || this.composer.model
     this.post("session", { session: { ...s, model: s.profile } })
+    this.refreshShells()
     this.post("composer", { composer: this.composerView() })
   }
   modeParams() {
@@ -212,6 +222,40 @@ class ChatPanel {
   onEvent(ev) {
     if (!ev || ev.sessionId !== this.sessionId) return
     this.post("event", { event: ev })
+    // The running-shell chip above the composer follows the chat's commands.
+    if (/^shell\./.test(ev.type) || ev.type === "done" || ((ev.type === "tool.start" || ev.type === "tool.end") && /^(bash|shell)$/.test(ev.name))) this.refreshShells()
+  }
+
+  /** The chat's running commands, like the app's chip and "Running command" cards. */
+  async refreshShells() {
+    clearTimeout(this.shellTimer)
+    const id = this.sessionId
+    if (!id || !this.d.client.connected || !this.d.client.agent) { this.shells = []; return this.post("shells", { list: [] }) }
+    let list = []
+    try {
+      const all = await this.d.client.call("call", { action: "shells.list", args: { sessionId: id } })
+      list = (Array.isArray(all) ? all : []).filter((s) => s.status === "running")
+      for (const s of list) {
+        try {
+          const r = await this.d.client.call("call", { action: "shells.output", args: { sessionId: id, id: s.id, max: 4000 } })
+          s.output = typeof r === "string" ? r : String((r && (r.text != null ? r.text : r.output)) || "")
+        } catch { s.output = "" }
+      }
+    } catch {}
+    if (id !== this.sessionId) return
+    this.shells = list
+    this.post("shells", { list: list.map((s) => ({ id: s.id, command: s.command || s.description || "", description: s.description || "", started: s.started, backgrounded: !!s.backgrounded, waiting: !!s.waitingForInput, writable: !!s.writable, prompt: s.waitingPrompt || "", output: s.output })) })
+    if (list.length) this.shellTimer = setTimeout(() => this.refreshShells(), 1500)
+  }
+
+  /** Delete a chat for good, after VS Code's own confirmation. */
+  async deleteSession(id, title) {
+    if (!id) return
+    const pick = await this.vs.window.showWarningMessage(`Delete the chat "${String(title || "New chat").slice(0, 80)}"? Its messages are removed for good (also in the BDCoder app and CLI).`, { modal: true }, "Delete")
+    if (pick !== "Delete") return
+    await this.d.client.call("delete", { sessionId: id })
+    if (id === this.sessionId) await this.newChat()
+    this.post("history", { rows: await this.history() })
   }
 
   // ---- attachments and mentions ----

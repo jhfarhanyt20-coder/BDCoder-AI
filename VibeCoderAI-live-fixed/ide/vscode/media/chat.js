@@ -204,7 +204,7 @@
   // The folder's chats, like the app's sidebar list: title, time, a dot while running.
   function renderHistory() {
     $("historyList").innerHTML = historyRows === null ? `<div class="empty">Loading…</div>` : historyRows.length
-      ? `<ul class="session-list">${historyRows.map((r) => `<li class="${r.busy ? "is-running" : ""}${r.id === state.sessionId ? " active" : ""}" data-open="${esc(r.id)}" title="${esc(r.title)}"><span class="left"></span><span class="t">${esc(r.title)}</span><span class="when">${esc(when(r.updated))}</span></li>`).join("")}</ul>`
+      ? `<ul class="session-list">${historyRows.map((r) => `<li class="${r.busy ? "is-running" : ""}${r.id === state.sessionId ? " active" : ""}" data-open="${esc(r.id)}" title="${esc(r.title)}"><span class="left"></span><span class="t">${esc(r.title)}</span><span class="when">${esc(when(r.updated))}</span><button class="row-del" data-del="${esc(r.id)}" data-title="${esc(r.title)}" title="Delete this chat">${icon("trash") || "🗑"}</button></li>`).join("")}</ul>`
       : `<div class="empty">No chats in this folder yet. Start one with New chat.</div>`
   }
   // No chat open: the folder's recent chats right on the welcome screen (like the app's sidebar).
@@ -212,8 +212,45 @@
     const box = $("recent")
     const rows = (historyRows || []).slice(0, 8)
     box.classList.toggle("hidden", !rows.length || !!state.sessionId)
-    box.innerHTML = rows.length ? `<div class="recent-head"><span>Recent chats</span>${(historyRows || []).length > rows.length ? `<button class="link" id="recentAll">All chats</button>` : ""}</div><ul class="session-list">${rows.map((r) => `<li class="${r.busy ? "is-running" : ""}" data-open="${esc(r.id)}" title="${esc(r.title)}"><span class="left"></span><span class="t">${esc(r.title)}</span><span class="when">${esc(when(r.updated))}</span></li>`).join("")}</ul>` : ""
+    box.innerHTML = rows.length ? `<div class="recent-head"><span>Recent chats</span>${(historyRows || []).length > rows.length ? `<button class="link" id="recentAll">All chats</button>` : ""}</div><ul class="session-list">${rows.map((r) => `<li class="${r.busy ? "is-running" : ""}" data-open="${esc(r.id)}" title="${esc(r.title)}"><span class="left"></span><span class="t">${esc(r.title)}</span><span class="when">${esc(when(r.updated))}</span><button class="row-del" data-del="${esc(r.id)}" data-title="${esc(r.title)}" title="Delete this chat">${icon("trash") || "🗑"}</button></li>`).join("")}</ul>` : ""
   }
+  // Running commands: the app's chip right above the composer ("1 shell" / "2 shells"),
+  // opening upward into one terminal card per command.
+  let shells = []
+  const svg16 = (paths) => `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`
+  function elapsed(t) { const s = Math.max(0, Math.round((Date.now() - (Number(t) || Date.now())) / 1000)); return s < 60 ? s + "s" : Math.floor(s / 60) + "m " + (s % 60) + "s" }
+  function renderShells() {
+    const chip = $("bgJob")
+    chip.classList.toggle("hidden", !shells.length)
+    if (!shells.length) { $("bgJobPanel").classList.add("hidden"); return }
+    $("bgJobText").textContent = `${shells.length} shell${shells.length > 1 ? "s" : ""}`
+    $("bgJobBtn").title = shells.map((s) => s.command).join("\n")
+    $("bgJobHead").textContent = shells.length > 1 ? `Running commands · ${shells.length}` : "Running command"
+    if ($("bgJobPanel").classList.contains("hidden")) return
+    const list = $("bgJobList")
+    // Same commands as on screen: update output and time in place, so a button
+    // under the mouse is never replaced in the middle of a click.
+    const sig = shells.map((s) => [s.id, s.backgrounded, s.writable, s.waiting].join(":")).join("|")
+    if (list.dataset.sig === sig) {
+      for (const s of shells) {
+        const card = list.querySelector(`[data-card="${CSS.escape(s.id)}"]`)
+        const out = card && card.querySelector(".bji-output")
+        if (out && out.textContent !== s.output.slice(-4000)) { const end = out.scrollHeight - out.scrollTop - out.clientHeight < 20; out.textContent = s.output.slice(-4000); if (end) out.scrollTop = out.scrollHeight }
+        else if (card && !out && s.output) renderShellsFull(list, sig)
+      }
+      return
+    }
+    renderShellsFull(list, sig)
+  }
+  function renderShellsFull(list, sig) {
+    list.dataset.sig = sig
+    const keep = {}
+    for (const inp of list.querySelectorAll("[data-shell-input]")) keep[inp.dataset.shellInput] = inp.value
+    list.innerHTML = shells.map((s) => `<div class="bg-job-item bji-card" data-card="${esc(s.id)}" data-kind="${s.backgrounded ? "background" : "shell"}"><div class="bji-top"><span class="bji-dot"></span><span class="bji-title" title="${esc(s.description || s.command)}">${esc(s.command)}</span><span class="bji-time" data-since="${esc(s.started)}">${esc(elapsed(s.started))}${s.waiting ? " · waiting for input" : ""}</span><span class="bji-acts">${s.backgrounded ? "" : `<button class="bji-icon" data-shell-bg="${esc(s.id)}" title="Move to the background: it keeps running">${svg16('<path d="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10"/>')}</button>`}<button class="bji-icon bg-job-stop" data-shell-stop="${esc(s.id)}" title="Stop this command (the agent keeps running)">${svg16('<path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/>')}</button></span></div><div class="bji-term"><div class="bji-command"><span class="bji-prompt">$</span><span class="bji-command-text">${esc(s.command)}</span></div>${s.output ? `<pre class="bji-output">${esc(s.output.slice(-4000))}</pre>` : ""}${s.writable ? `<div class="bji-input-row"><input class="bji-input" data-shell-input="${esc(s.id)}" placeholder="${esc(s.prompt || "Type an answer for the command (never a password)")}"><button class="bji-icon" data-shell-send="${esc(s.id)}" title="Send">${svg16('<path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5"/>')}</button></div>` : ""}</div></div>`).join("")
+    for (const inp of list.querySelectorAll("[data-shell-input]")) if (keep[inp.dataset.shellInput]) inp.value = keep[inp.dataset.shellInput]
+    for (const out of list.querySelectorAll(".bji-output")) out.scrollTop = out.scrollHeight
+  }
+  setInterval(() => { for (const t of document.querySelectorAll(".bji-time[data-since]")) t.textContent = elapsed(t.dataset.since) + (t.textContent.includes("waiting") ? " · waiting for input" : "") }, 1000)
   function when(t) {
     if (!t) return ""
     const d = Date.now() - t
@@ -293,6 +330,15 @@
     }
     const head = e.target.closest("[data-think], [data-acti]")
     if (head && !e.target.closest("a, button")) return toggleItem(Number(head.dataset.think !== undefined ? head.dataset.think : head.dataset.acti))
+    const del = e.target.closest("[data-del]")
+    if (del) { e.stopPropagation(); return post("deleteSession", { id: del.dataset.del, title: del.dataset.title }) }
+    const job = e.target.closest("[data-shell-stop], [data-shell-bg], [data-shell-send]")
+    if (job) {
+      const d = job.dataset
+      if (d.shellStop) return post("shellStop", { id: d.shellStop })
+      if (d.shellBg) return post("shellBackground", { id: d.shellBg })
+      if (d.shellSend) { const inp = document.querySelector(`[data-shell-input="${CSS.escape(d.shellSend)}"]`); const v = inp ? inp.value : ""; if (inp) inp.value = ""; return post("shellInput", { id: d.shellSend, text: v }) }
+    }
     const row = e.target.closest("li[data-open]")
     if (row) { show("chat"); return post("openSession", { id: row.dataset.open }) }
     const t = e.target.closest("button, a")
@@ -314,6 +360,9 @@
       case "attachSel": return post("attachSelection")
       case "attachFile": return post("attachFile")
       case "mention": return post("mention")
+      case "bgJobBtn": $("bgJobPanel").classList.toggle("hidden"); return renderShells()
+      case "bgJobClose": $("bgJobPanel").classList.add("hidden"); return
+      case "bgJobStopAll": return post("shellStopAll")
       case "mic":
         if (voice === "working") return
         if (voice === "recording") { voice = "working"; renderComposerState(); return post("voice", { action: "stop" }) }
@@ -389,6 +438,7 @@
         if (m.event.type === "plan.mode") { composer.mode = m.event.on ? "plan" : (composer.mode === "plan" ? "ask" : composer.mode); renderPickers() }
         schedule(); break
       case "sessionId": state.sessionId = m.id; break
+      case "shells": shells = m.list || []; renderShells(); break
       case "history": historyRows = m.rows || []; renderHistory(); renderRecent(); break
       case "insert": insertText(m.text, m.replaceAt); break
       case "attach": files.push(...(m.files || [])); renderComposerState(); break

@@ -669,6 +669,27 @@ async function main() {
     assert.deepStrictEqual(calls.filter((c) => c[0] === "model").pop()[1], { sessionId: "s9", profile: "mock/m" })
     await wv.send({ type: "permission", permissionId: "p1", decision: "always" })
     assert.deepStrictEqual(calls.filter((c) => c[0] === "permission").pop()[1], { permissionId: "p1", decision: "always" })
+    // running commands: the chip data follows the chat's shells
+    replies.call = [{ id: "sh1", status: "running", command: "npm run dev", started: Date.now() - 5000, backgrounded: true, writable: true }, { id: "sh2", status: "exited", command: "ls" }]
+    await panel.refreshShells()
+    clearTimeout(panel.shellTimer)
+    const sh = wv.posted.filter((m) => m.type === "shells").pop()
+    assert.deepStrictEqual(sh.list.map((x) => [x.id, x.command, x.backgrounded]), [["sh1", "npm run dev", true]], "only running commands, like the app's chip")
+    await wv.send({ type: "shellStop", id: "sh1" })
+    clearTimeout(panel.shellTimer)
+    assert.deepStrictEqual(calls.filter((c) => c[0] === "call" && c[1].action === "shells.stop").pop()[1].args, { sessionId: "s9", id: "sh1" })
+    delete replies.call
+    // deleting a chat asks first (VS Code's own modal); "Cancel" keeps it
+    let asked = null
+    vs.window.showWarningMessage = async (msg, opts, btn) => { asked = { msg, opts, btn }; return undefined }
+    await wv.send({ type: "deleteSession", id: "old1", title: "Old chat" })
+    assert.ok(asked && asked.opts.modal === true && /Old chat/.test(asked.msg), "a modal confirmation names the chat")
+    assert.strictEqual(calls.filter((c) => c[0] === "delete").length, 0, "nothing deleted without a yes")
+    vs.window.showWarningMessage = async () => "Delete"
+    await wv.send({ type: "deleteSession", id: "old1", title: "Old chat" })
+    assert.deepStrictEqual(calls.filter((c) => c[0] === "delete").pop()[1], { sessionId: "old1" })
+    assert.ok(wv.posted.some((m) => m.type === "history"), "the list refreshes after a delete")
+    for (const id of ["bgJob", "bgJobBtn", "bgJobPanel", "bgJobList"]) assert.ok(wv.view.webview.html.includes(`id="${id}"`), "running-command chip " + id)
     fc.emit("event", { type: "text.delta", sessionId: "s9", delta: "x" })
     fc.emit("event", { type: "text.delta", sessionId: "other", delta: "y" })
     const evs = wv.posted.filter((m) => m.type === "event")

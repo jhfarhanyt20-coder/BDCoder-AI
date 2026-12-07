@@ -1133,3 +1133,12 @@ Branch only, not merged, not pushed; the extension is not published.
   Ns ▸" and opens only on a click (clicks on the live box are ignored; the old "Show thinking"
   default no longer opens finished thoughts); saved chats load with thoughts folded. Checked in
   real VS Code: three thoughts in one turn all folded, a click opened one.
+- **Delete chats** from the panel (user request): a trash button on hover in the chats list and the
+  recent list; VS Code's modal "Delete the chat …?" first (nothing is deleted without "Delete"),
+  then `agent.delete` (removes it for the app and CLI too); deleting the open chat starts a new one.
+  Note: VS Code does not show modal dialogs in extension-test mode; checked in a normal dev host.
+- **Running-commands chip** like the app (user request): "1 shell" / "N shells" right above the
+  composer, opening upward into the app's terminal cards (command, time, live output, move to the
+  background, stop, an input line when the command waits, "Stop all"). Fed by `shells.list` /
+  `shells.output` (every 1.5 s while one runs); cards update in place so a click is never lost.
+  Live: a background `node -e` ticker showed in the chip and cards, ✕ stopped it and the chip went away.
