@@ -27,6 +27,8 @@ const trust = require("./harness/trust")
 const { Trail, shouldTrail } = require("./harness/trail")
 const { newId, homeDir } = require("./util")
 const schedules = require("./schedules")
+const blueprint = require("./perm/blueprint")
+const autoRisk = require("./perm/auto")
 // Preserve callers that bind individual Engine methods to a lightweight host;
 // real engines additionally resolve exact provider/model session keys.
 const targetProfile = (engine, id) => typeof engine._profileTarget === "function"
@@ -313,6 +315,61 @@ class Engine {
   renameSession(id, title) {
     return this.store.rename(id, title)
   }
+
+  /* ---- Blueprint (hard plan mode) and access modes ---- */
+  /**
+   * Turn Blueprint (plan mode) on or off for a chat. It is saved on the session,
+   * so it survives a restart; the app shows it as a chip and the CLI as /plan.
+   */
+  setPlanMode(id, on, meta = {}) {
+    const s = this.store.get(id)
+    if (!s) throw new Error("Session not found.")
+    if (s.parentId) throw new Error("Plan mode belongs to the main chat, not a helper.")
+    const want = on === true
+    if (want) s.planMode = true
+    else delete s.planMode
+    this.store.save(s)
+    this.trail.append(s.id, { type: "plan.mode", on: want, by: String(meta.by || "user") })
+    this._emit(s.id, { type: "plan.mode", on: want, by: String(meta.by || "user"), ...(meta.reason ? { reason: String(meta.reason) } : {}) })
+    return { sessionId: s.id, planMode: want }
+  }
+  /** Is this chat (or the chat a helper works for) in Blueprint mode? */
+  planModeOn(session) {
+    if (!session) return false
+    if (session.planMode === true) return true
+    const parentId = session.parentId
+    if (!parentId) return false
+    try { return this.store.get(parentId)?.planMode === true } catch { return false }
+  }
+  /** Why a tool call is refused in Blueprint mode, or "" when it may run. */
+  planRefusal(session, toolName, args) {
+    if (!this.planModeOn(session)) return ""
+    return blueprint.refusal(toolName, args, { getAgent: (agentId) => this.getAgent(agentId, session.dir) })
+  }
+  /** The system note added while Blueprint mode is on (empty otherwise). */
+  planModeText(session) {
+    return this.planModeOn(session) ? blueprint.SYSTEM_NOTE : ""
+  }
+  /**
+   * Access mode of a chat: "ask" (default), "auto" (rule check approves
+   * low-risk calls) or "full". Saved on the session; helpers and new sessions
+   * started from it inherit it.
+   */
+  setAccessMode(id, mode) {
+    const s = this.store.get(id)
+    if (!s) throw new Error("Session not found.")
+    const m = String(mode || "ask").toLowerCase()
+    if (!["ask", "auto", "full"].includes(m)) throw new Error("Access mode must be ask, auto or full.")
+    if (m === "full") s.fullAccess = true
+    else delete s.fullAccess
+    if (m === "auto") s.autoAccess = true
+    else delete s.autoAccess
+    this.store.save(s)
+    return { sessionId: s.id, access: m }
+  }
+  accessMode(session) {
+    return session?.fullAccess === true ? "full" : session?.autoAccess === true ? "auto" : "ask"
+  }
   removeSession(id) {
     // A deleted session must stop immediately: a graceful interrupt lets the run
     // keep saving the session (its finally block rewrites the JSON file), which
@@ -467,6 +524,9 @@ class Engine {
       // V-10: asking the user a question is itself the interaction; a
       // permission prompt on top of it would be a second, pointless click.
       if (tool === "question") return true
+      // Blueprint: entering plan mode only restricts the agent, and leaving it
+      // is the plan card itself (the user approves there): no extra prompt.
+      if (tool === "plan_enter" || tool === "plan_exit") return true
       const subject = perm?.subject == null ? "" : perm.subject
       const neverPersist = !!perm?.neverPersist
       // A critical prompt (risky Computer Use action) is never auto-approved by
@@ -530,6 +590,20 @@ class Engine {
       // deny rules and critical prompts above/below still apply.
       const fullAccess = this.permissionMode === "allow" || session?.fullAccess === true || inherits?.fullAccess === true
       if (fullAccess && !critical) return true
+      // Auto access: a fast rule check approves low-risk calls (reads, edits
+      // inside the project, ordinary build/test/git commands); anything risky
+      // or unknown falls through to the normal prompt. Locks, deny rules and
+      // critical prompts never get here as an allow.
+      const autoAccess = session?.autoAccess === true || inherits?.autoAccess === true
+      if (autoAccess && !critical && this.permissionMode !== "deny") {
+        const segments = tool === "bash" && Array.isArray(perm?.persistAs) && perm.persistAs.length ? perm.persistAs.map(String) : null
+        const risk = autoRisk.assess({ tool, subject, cwd: session && session.dir, perm: perm && typeof perm === "object" ? perm : {}, segments })
+        if (risk.allow) {
+          this.trail.append(session && session.id, { type: "permission.decision", tool, subject: String(subject), action: "allow", source: "auto", reason: risk.reason })
+          if (perm && typeof perm === "object") perm.autoApproved = true
+          return true
+        }
+      }
       if (this.permissionMode === "deny") return false
       if (signal.aborted) return false // the run was stopped: never wait for an answer nobody can give
       // One prompt per thing: when the model sends two calls for the same tool and
@@ -810,6 +884,7 @@ class Engine {
     }
     session.schedule = { id: s.id, name: s.name, kind: s.kind, ...(late ? { late: true } : {}) }
     if (s.access === "full") session.fullAccess = true
+    else if (s.access === "auto") session.autoAccess = true
     this.store.save(session)
     if (s.kind === "facebook_post") this.scheduleGrants.set(session.id, schedules.facebookGrant(s))
     this._emit(session.id, { type: "schedule.started", scheduleId: s.id, name: s.name, kind: s.kind, late: !!late, manual: !!manual, directory: s.dir, title: session.title })
@@ -861,6 +936,7 @@ class Engine {
     const session = this.createSession({ dir: parent.dir, profile: profile || parent.profile, title: name })
     session.sideOf = { id: parent.id, title: parent.title || "" }
     if (parent.fullAccess === true) session.fullAccess = true
+    if (parent.autoAccess === true) session.autoAccess = true
     if (parent.agent) session.agent = parent.agent
     this.store.save(session)
     this._emit(session.id, { type: "side.started", parentId: parent.id, title: name, directory: session.dir })

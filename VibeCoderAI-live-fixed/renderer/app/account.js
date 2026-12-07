@@ -639,10 +639,12 @@ document.addEventListener("click", (e) => {
 
 const ACCESS_META = {
   ask: { label: "Ask before changes", orange: false },
+  auto: { label: "Auto", orange: false },
   full: { label: "Full Access", orange: true },
 }
 
 function setAccess(key) {
+  if (!ACCESS_META[key]) key = "ask"
   pillState.access = key
   const m = ACCESS_META[key]
   $("access-label").textContent = m.label
@@ -652,6 +654,42 @@ function setAccess(key) {
   )
   applyPermissionMode()
 }
+
+/* ---------- Blueprint (plan mode) chip ---------- */
+/* On: the agent may only read and plan; it shows the plan on a card and
+   nothing changes until the user picks "Approve & run". Saved per chat. */
+let planChipOn = false
+function renderPlanChip(on) {
+  planChipOn = on === true
+  const b = $("btn-plan")
+  if (!b) return
+  b.classList.toggle("on", planChipOn)
+  b.setAttribute("aria-pressed", planChipOn ? "true" : "false")
+  $("plan-label").textContent = planChipOn ? "Plan mode" : "Plan"
+}
+async function refreshPlanChip(sessionID = state.activeSessionID) {
+  if (!sessionID || !vibe.planMode) return renderPlanChip(false)
+  const r = await vibe.planMode({ sessionID })
+  if (sessionID !== state.activeSessionID) return
+  renderPlanChip(!!(r && r.ok && (r.data?.planMode ?? r.planMode)))
+}
+async function togglePlanMode() {
+  let sessionID = state.activeSessionID
+  if (!sessionID) {
+    // no chat yet: the chip still turns on and applies to the next chat
+    return renderPlanChip(!planChipOn)
+  }
+  const want = !planChipOn
+  const r = await vibe.planMode({ sessionID, on: want })
+  if (r && r.ok === false) return showError("Could not switch plan mode", r.error || "Unknown error", { key: "plan-mode" })
+  hideError("plan-mode")
+  renderPlanChip(want)
+}
+/** A chat created while the chip is on starts in plan mode. */
+async function carryPlanChip(sessionID) {
+  if (planChipOn && sessionID && vibe.planMode) await vibe.planMode({ sessionID, on: true })
+}
+if ($("btn-plan")) $("btn-plan").onclick = (e) => { e.stopPropagation(); togglePlanMode() }
 
 function setThinking(level) {
   pillState.thinking = level

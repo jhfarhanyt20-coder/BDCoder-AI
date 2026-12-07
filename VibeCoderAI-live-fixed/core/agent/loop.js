@@ -331,6 +331,14 @@ async function checkPermissions(ask, perm, ctx) {
     if (!ok && p.locked) perm.locked = true
     return !!ok
   }
+  // Auto access marks the perm it approved; carry that to the call's own perm
+  // (bash checks copies per segment) so the tool row can show it.
+  const rawAsk = ask
+  ask = async (p) => {
+    const v = await rawAsk(p)
+    if (v === true && p && p !== perm && p.autoApproved === true) perm.autoApproved = true
+    return v
+  }
   if (!Array.isArray(more) || !more.length) return one(perm)
   if (!(await one(base))) {
     if (base.locked) perm.locked = true
@@ -448,6 +456,9 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
   }
 
   const askAll = (perm, ctx) => checkPermissions(askPermission, perm, ctx)
+  // Blueprint (plan mode): the engine refuses every tool that changes something,
+  // before any permission prompt, so no access mode can let it through.
+  const planRefusal = (name, args) => (engine && typeof engine.planRefusal === "function" ? engine.planRefusal(session, name, args) : "")
 
   // Pulse: pure reads can run together. Side-effect tools stay serial below.
   // Subagents work in their own child session, so several started in one step
@@ -467,6 +478,8 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
     const result = { type: "tool_result", id: call.id, name: shown, output: "", isError: false }
     try {
       if (prepError) throw prepError
+      const planNo = planRefusal(tool.name, call.args)
+      if (planNo) throw new Error(planNo)
       const ctx = { cwd: session.dir, signal, session, emit, stats: {}, engine, toolCallId: call.id, toolName: shown, askPermission, step: stepNo, visionOff: !modelSeesImages(profile) }
       for (const p of tool.paths(call.args, ctx)) {
         if (!isInside(session.dir, p) && !(await askPermission({ tool: "external_directory", subject: p }))) {
@@ -477,6 +490,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
       if (!(await askAll(perm, ctx))) {
         throw new Error(perm.locked ? "Blocked by a hard lock. Do not retry this action; explain the limitation to the user and choose a safe alternative." : "The user denied permission for this action. Do not retry the same action; ask how to proceed.")
       }
+      if (perm && perm.autoApproved === true) result.autoApproved = true
       return { call, tool, shown, ctx, result, ready: true, elapsed }
     } catch (error) {
       result.output = String((error && error.message) || error)
@@ -503,7 +517,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
     }
     result.output += noteOutcome(shown, call.args, result.isError)
     result.durationMs = elapsed()
-    emit({ type: "tool.end", id: call.id, name: shown, output: result.output, isError: result.isError, durationMs: result.durationMs, ...(result.stats ? { stats: result.stats } : {}), ...(result.artifacts ? { artifacts: result.artifacts } : {}) })
+    emit({ type: "tool.end", id: call.id, name: shown, output: result.output, isError: result.isError, durationMs: result.durationMs, ...(result.stats ? { stats: result.stats } : {}), ...(result.artifacts ? { artifacts: result.artifacts } : {}), ...(result.autoApproved ? { autoApproved: true } : {}) })
     return result
   }
   const runReadBatch = async (calls, stepNo = 0) => {
@@ -535,7 +549,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
         "- When the task is done, stop using the computer and report what you saw: only what you verified on the screen.",
       ].join("\n")
     : "")
-  const sys = () => buildSystem({ agentName, cwd: session.dir, model: profile.model, home: engine?.home, extra: [agentSystem, extraSystem, playbookText, recipeText, computerText()].filter(Boolean).join("\n\n") })
+  const sys = () => buildSystem({ agentName, cwd: session.dir, model: profile.model, home: engine?.home, extra: [agentSystem, extraSystem, playbookText, recipeText, computerText(), engine && typeof engine.planModeText === "function" ? engine.planModeText(session) : ""].filter(Boolean).join("\n\n") })
   emit({
     type: "run.start",
     agent: agentName,
@@ -822,6 +836,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
       let stats = null
       let screenshot = null
       let artifacts = null
+      let autoApproved = false
       try {
         if (prepError) throw prepError
         const tool = resolved
@@ -847,6 +862,8 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
         }
         consecutiveGuardHits = 0
 
+        const planNo = planRefusal(tool.name, c.args)
+        if (planNo) throw new Error(planNo)
         const ctx = { cwd: session.dir, signal, session, emit, stats: {}, engine, toolCallId: c.id, toolName: shown, askPermission, step: step + 1, visionOff: !modelSeesImages(profile) }
         for (const p of tool.paths(c.args, ctx)) {
           if (!isInside(session.dir, p) && !(await askPermission({ tool: "external_directory", subject: p })))
@@ -858,6 +875,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
         // head (e.g. `echo ok && rm -rf /`). Deny rules are matched per segment.
         const granted = await askAll(perm, ctx)
         if (!granted) throw new Error(perm.locked ? "Blocked by a hard lock. Do not retry this action; explain the limitation to the user and choose a safe alternative." : "The user denied permission for this action. Do not retry the same action; ask how to proceed.")
+        if (perm && perm.autoApproved === true) autoApproved = true
         const toolValue = await abortable(Promise.resolve().then(() => tool.run(c.args, ctx)), signal)
         if (toolValue && (toolValue.__vibeStructuredToolResult === "browser-screenshot" || toolValue.__vibeStructuredToolResult === "computer-screenshot")) {
           out = tools.clip(String(toolValue.text || "Screenshot captured."))
@@ -892,8 +910,8 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
 (note: ${prepNotes.join("; ")})`
       out = String(out == null ? "" : out) + noteOutcome(shown, c.args, isError)
       const durationMs = elapsed()
-      emit({ type: "tool.end", id: c.id, name: shown, output: out, isError, durationMs, ...(stats ? { stats } : {}), ...(artifacts ? { artifacts } : {}), ...(screenshot ? { screenshot } : {}) })
-      results.push({ type: "tool_result", id: c.id, name: shown, output: out, isError, durationMs, ...(stats ? { stats } : {}), ...(artifacts ? { artifacts } : {}), ...(screenshot ? { screenshot } : {}) })
+      emit({ type: "tool.end", id: c.id, name: shown, output: out, isError, durationMs, ...(stats ? { stats } : {}), ...(artifacts ? { artifacts } : {}), ...(screenshot ? { screenshot } : {}), ...(autoApproved ? { autoApproved: true } : {}) })
+      results.push({ type: "tool_result", id: c.id, name: shown, output: out, isError, durationMs, ...(stats ? { stats } : {}), ...(artifacts ? { artifacts } : {}), ...(screenshot ? { screenshot } : {}), ...(autoApproved ? { autoApproved: true } : {}) })
     }
     // the stuck-guard stopped mid-batch: give the untouched calls an error result
     // so the stored history stays valid without another provider request.

@@ -259,9 +259,11 @@
             <div class="drop-menu" id="access-menu" hidden>
               <div class="drop-title">Permission mode</div>
               <button class="drop-item" data-access="ask">✋ Ask before changes<small>Asks permission before edits & commands</small></button>
+              <button class="drop-item" data-access="auto">⚡ Auto<small>Safe steps run on their own; risky ones still ask</small></button>
               <button class="drop-item" data-access="full">🚀 Full Access<small>Acts without asking — model won't request permission</small></button>
             </div>
           </div>
+          <button class="mode-pill plan-chip" id="btn-plan" title="Plan mode (Blueprint): the agent only reads and plans; nothing changes until you approve the plan" aria-pressed="false"><span class="ic">📐</span> <span id="plan-label">Plan</span></button>
           <span class="spacer"></span>
           <div class="menu-wrap">
             <button class="mode-pill" id="btn-model" title="Model">

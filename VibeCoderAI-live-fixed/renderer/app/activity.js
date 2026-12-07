@@ -424,6 +424,17 @@ function actOut(key) {
   return actEls.get(key)?.querySelector(".act-out")
 }
 
+/** Small "auto-approved" mark on a tool row the Auto access mode let through. */
+function markAutoApproved(el) {
+  if (!el || el.querySelector(".act-auto")) return
+  const mark = document.createElement("span")
+  mark.className = "act-auto"
+  mark.textContent = "auto-approved"
+  mark.title = "Auto mode judged this step low risk and ran it without asking"
+  const st = el.querySelector(".act-state")
+  if (st) st.before(mark)
+}
+
 function actDone(key, ok = true) {
   const el = actEls.get(key)
   if (!el) return
@@ -620,6 +631,14 @@ function questionCardEl(form) {
       desc.className = "q-desc"
       desc.textContent = f.description
       box.appendChild(desc)
+    }
+    // a longer markdown body (the plan on a "Plan ready" card)
+    if (f.detail) {
+      const detail = document.createElement("div")
+      detail.className = "q-detail md"
+      if (typeof window.renderMarkdownInto === "function") window.renderMarkdownInto(detail, String(f.detail))
+      else detail.textContent = String(f.detail)
+      box.appendChild(detail)
     }
 
     // selected option values (or a parsed number/boolean)

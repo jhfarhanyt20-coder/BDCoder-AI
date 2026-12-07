@@ -679,6 +679,8 @@ async function applyPermissionMode(sessionID = state.activeSessionID) {
     sessionID,
     permissions: permissionsFor(pillState.access),
     full: pillState.access === "full",
+    // Auto: the engine's rule check approves low-risk calls; risky ones still ask
+    access: pillState.access,
   })
   if (!res.ok) showError("Could not apply the permission mode", res.error || "Unknown error", { key: "permissions" })
   else hideError("permissions")

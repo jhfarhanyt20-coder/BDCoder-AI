@@ -48,7 +48,7 @@ Options
   -m, --model <profile or provider/model>  (or group:fallback)  -a, --agent <id>
   --attach            --url <loopback URL>  (token from $VIBE_TOKEN)
   --yes               approve prompts, never bypass Guardrails/Locks
-  --access full|ask   save the CLI's permission mode across restarts
+  --access ask|auto|full  save the CLI's permission mode (auto: safe steps run, risky ones ask)
   --json              NDJSON runs or JSON inspection; no ANSI
   --theme <name>      --plain    --reasoning    --thinking <none|low|medium|high>
   --verbose           --quiet    --all    --global    --file <path>
@@ -474,9 +474,9 @@ async function runCommand(ctx, argv) {
     case "access":
       if (!sub) print({ access: settings.loadSettings(ctx.home).access })
       else {
-        if (!["ask", "full"].includes(sub)) throw new Error("Use vibe access ask or vibe access full.")
+        if (!["ask", "auto", "full"].includes(sub)) throw new Error("Use vibe access ask, vibe access auto or vibe access full.")
         settings.saveSettings({ access: sub }, ctx.home)
-        show({ access: sub, saved: true }, () => log(sub === "full" ? "Full Access saved. Permission requests auto-approved; hard Locks and agent denies still apply." : "Ask before changes saved."))
+        show({ access: sub, saved: true }, () => log(sub === "full" ? "Full Access saved. Permission requests auto-approved; hard Locks and agent denies still apply." : sub === "auto" ? "Auto saved. Low-risk steps run without a prompt; risky ones still ask. Hard Locks stay." : "Ask before changes saved."))
       }
       break
     case "schedule":

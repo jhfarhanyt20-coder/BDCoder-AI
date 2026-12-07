@@ -22,6 +22,8 @@ const api = {
   // usage
   getAllUsage: call("getAllUsage"),
   clearSessionRules: call("clearSessionRules"),
+  // Blueprint (plan mode) of a chat: {sessionID} reads it, {sessionID, on} sets it
+  planMode: call("planMode"),
 
   // browser control
   browserCreateTab: call("browserCreateTab"),

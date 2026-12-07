@@ -54,7 +54,7 @@ const COMMAND_INFO = {
   steps: "step snapshots", step: "undo one step", diff: "preview changes", history: "show the saved conversation", export: "export this session",
   usage: "tokens and cost", skills: "playbooks you can load", skill: "load a playbook", playbooks: "playbooks", agents: "agent definitions",
   recipes: "prompt recipes", recipe: "run a recipe", memory: "saved notes", mcp: "MCP servers", plugins: "plugins", extensions: "extensions",
-  tools: "available tools", doctor: "check the setup", config: "settings", theme: "terminal colours", access: "Ask or Full Access",
+  tools: "available tools", doctor: "check the setup", config: "settings", theme: "terminal colours", access: "Ask, Auto or Full Access", plan: "plan mode on/off",
   computer: "Computer Use on/off", connectors: "GitHub / Facebook sign-in", provider: "add or test providers", permissions: "permission rules",
   locks: "hard locks", forms: "pending questions", crew: "helpers and their work", shells: "running shells", shell: "shell output and input",
   trail: "audit log", todos: "the task list", browser: "the real desktop browser", marketplace: "catalog", registry: "catalog",
@@ -536,7 +536,8 @@ class TerminalScreen {
       for (let i = 0; i < visibleCount; i++) canvas.put(inputX + 3, inputY + 1 + i, inputLines[start + i] || "", { bg: "surface" })
     } else canvas.put(inputX + 3, inputY + 1, short(this.busy ? "BDCoder is working… (Ctrl+C stops)" : "Ask BDCoder to work in this project...", inputWidth - 5), { fg: "muted", bg: "surface" })
     const identity = `${this.context.agent || "Pilot"} · ${this.context.provider || "Select provider"}${this.context.model ? " · " + this.context.model : ""}`
-    const mode = inputWidth < 58 ? this.context.yes ? "Full" : "Ask" : this.context.yes ? "Full Access" : "Ask before changes"
+    const accessKey = this.context.yes ? "full" : this.context.access === "auto" ? "auto" : "ask"
+    const mode = (this.context.plan ? (inputWidth < 58 ? "Plan · " : "Plan mode · ") : "") + (inputWidth < 58 ? { full: "Full", auto: "Auto", ask: "Ask" }[accessKey] : { full: "Full Access", auto: "Auto", ask: "Ask before changes" }[accessKey])
     const percent = this.context.percent == null ? "" : inputWidth < 58 ? `  ${this.context.percent}%` : `  ${this.context.percent}% context`
     canvas.put(inputX + 3, inputY + inputHeight - 1, short(identity, inputWidth - mode.length - percent.length - 7), { fg: "accent", bg: "surface" })
     const accessX = inputX + Math.max(3, inputWidth - mode.length - percent.length - 2)

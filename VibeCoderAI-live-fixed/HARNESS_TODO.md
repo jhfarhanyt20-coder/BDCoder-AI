@@ -963,3 +963,33 @@ Released and verified 2026-12-04: tag v0.3.33, CI green, assets BDCoderAI-0.3.33
   dead third-party card removed, honest web-search line); App Updates is the last
   tab.
 - Tests: `side-session-test`, `signin-guard-test`, `browser-site-approval-test`.
+
+## 25. Unreleased (next: 0.3.34) — tool split, Blueprint plan mode, Auto access
+
+Local commits on master, not pushed, not tagged; release only on the user's word.
+
+- **Tool registry split** (pure move): `core/tools/index.js` is now only requires +
+  `ALL` (same order) + `byName`/`specs` + the same exports. Families: `common.js`
+  (clip), `files.js`, `shell.js`, `todo.js`, `question.js`, `web.js`, `playbooks.js`,
+  `memory.js`, `subagent.js`, `session.js`, `plan.js`. A new tool family = its own
+  file + one require and one `ALL` entry in `index.js`.
+- **Blueprint (hard plan mode)**: tools `plan_enter` / `plan_exit` (`core/tools/plan.js`),
+  policy `core/perm/blueprint.js`. `session.planMode` is saved on the chat; the loop
+  refuses every non-read tool before any permission prompt (Full Access cannot lift
+  it; helpers of that chat too; only read-only helpers may start). `plan_exit` shows
+  a one-click card with the plan (forms `detail`, markdown) and "Approve & run" /
+  "Keep planning". App: 📐 Plan chip in the composer (`#btn-plan`, IPC `planMode`).
+  CLI: `/plan [on|off]`, status label "Plan mode ·". SDK `session.planMode`, control
+  `session.plan`.
+- **Auto access mode** (third mode; default stays Ask): `core/perm/auto.js` rule
+  check runs only for prompts the rules would ask about. Low risk (reads, edits
+  inside the project, ordinary build/test/lint/local git) runs without a prompt;
+  deletes, outside paths, push/force/reset --hard, installs/downloads/network,
+  system/registry/services, credential files, browser clicks/typing, posting,
+  media generation and anything unknown ask. Locks, deny rules and critical prompts
+  unchanged. Trail `permission.decision` with `source: "auto"`; tool rows show
+  "auto-approved" (app + CLI). App: access menu "⚡ Auto". CLI: `--access auto`,
+  `vibe access auto`, `/access auto`. SDK `session.setAccess`, control `session.access`.
+  Not done (optional): asking a cheap model to score calls the rules cannot place;
+  those still ask.
+- Tests: `test/blueprint-test.cjs`, `test/auto-access-test.cjs` (in `npm test`).

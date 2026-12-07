@@ -808,6 +808,7 @@ function toolRow(part) {
   if (st.status === "error" || st.status === "failed") actDone(key, false)
   else if (st.status === "completed" || st.status === "success") actDone(key, true)
   else el.classList.add("running")
+  if (st.autoApproved === true) markAutoApproved(el)
   if (name === "subagent" || name === "task") syncSubagentCard(el, subagentMeta(st, input, part.id))
   return el
 }
@@ -1125,6 +1126,7 @@ async function editAndResend(msg, text) {
 function openSession(id) {
   if (state.subagentView) leaveSubagentView(false)
   state.activeSessionID = id
+  refreshPlanChip(id)
   // the Stop button belongs to the chat that is open: show it only while this one works
   if (state.running !== busySessions.has(id)) setRunning(busySessions.has(id))
   resetCompactionUi()
@@ -1323,6 +1325,7 @@ async function performSend(queued = null) {
     const s = res.data?.data ?? res.data
     targetSessionID = s.id ?? s.sessionID
     state.activeSessionID = targetSessionID
+    await carryPlanChip(targetSessionID)
     await refreshSessions()
     if (!sameSession()) return false
   }

@@ -13,6 +13,7 @@ const { loadSettings, saveSettings } = require("./settings")
 const { runCommand, HELP, formatHelp } = require("./actions")
 const { findHost, loopbackUrl } = require("./connection")
 const { runEvents, closeEngine, stopSessionWork } = require("./run")
+const { normalizeAccess, syncSessionAccess } = require("./access")
 
 const OPTIONS = {
   "-m": "model", "--model": "model", "-C": "dir", "--dir": "dir",
@@ -56,7 +57,8 @@ function parseArgs(argv) {
   if (flags.steps === 0) throw new Error("--steps must be at least 1.")
   if (flags.thinking) flags.thinking = flags.thinking.toLowerCase()
   if (flags.thinking && !["none", "low", "medium", "high"].includes(flags.thinking)) throw new Error("--thinking must be none, low, medium or high.")
-  if (flags.access && !["ask", "full"].includes(flags.access)) throw new Error("--access must be ask or full.")
+  if (flags.access) flags.access = String(flags.access).toLowerCase()
+  if (flags.access && !["ask", "auto", "full"].includes(flags.access)) throw new Error("--access must be ask, auto or full.")
   return { flags, rest }
 }
 
@@ -122,6 +124,8 @@ async function main(argv = process.argv.slice(2)) {
     saveSettings({ access: flags.access })
     flags.yes = flags.access === "full"
   } else if (flags.yes === undefined) flags.yes = stored.access === "full"
+  // Auto is judged per call by the engine; --yes still means Full Access.
+  flags.accessMode = flags.yes ? "full" : normalizeAccess(flags.access || stored.access)
   flags.thinking = flags.thinking || stored.thinking || undefined
   configureTheme(flags.theme || stored.theme, { color: !flags.json && !flags.plain })
   let vibe, connection
@@ -169,6 +173,7 @@ async function main(argv = process.argv.slice(2)) {
         ? await vibe.session.get(rest[1] || flags.session)
         : await selectSession(vibe, dir, flags, stored)
       let iterable
+      await syncSessionAccess(vibe, session, flags.accessMode)
       if (command === "run") {
         const expanded = expandFileMentions(prompt, session.dir)
         for (const miss of expanded.missing) console.error(c.yellow(`Not attached: ${miss}`))

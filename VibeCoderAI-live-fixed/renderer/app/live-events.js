@@ -240,6 +240,13 @@ vibe.onEvent(async (event) => {
     updateRunBadge()
     return
   }
+  if (type === "plan.mode") {
+    if (sid === state.activeSessionID) {
+      renderPlanChip(data.on === true)
+      addHarnessNote(data.on === true ? "Plan mode on" : "Plan mode off", data.on === true ? "The agent only reads and plans; nothing changes until you approve the plan." : data.by === "approve" ? "Plan approved: the agent now carries it out." : "The agent can make changes again.")
+    }
+    return
+  }
   if (type === "session.permission.locked" && sid === state.activeSessionID) {
     addHarnessNote("Hard lock blocked this action", `${data.tool || "action"}${data.subject ? ` — ${data.subject}` : ""}`, "locked")
     return
@@ -776,6 +783,7 @@ vibe.onEvent(async (event) => {
     runningJobs.delete(`tool:${data.id}`)
     renderBgJob()
     const el = actEls.get(`tool:${data.id}`)
+    if (data.autoApproved === true) markAutoApproved(el)
     const info = toolArgs.get(`tool:${data.id}`)
     if (el && info) {
       renderToolDetails(el, info.name, info.input, {

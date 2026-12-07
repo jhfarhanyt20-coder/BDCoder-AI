@@ -537,6 +537,14 @@ function createControl(engine) {
     },
     "session.queue": (a) => engine.queuePrompt(a.sessionId, { id: a.id || "pending_" + crypto.randomBytes(8).toString("hex"), text: a.text, files: a.files }),
     "session.stop": (a) => engine.stop(a.sessionId),
+    // Access mode of one chat: ask | auto | full (no mode = read it)
+    "session.access": (a) => a.mode === undefined
+      ? { sessionId: a.sessionId, access: engine.accessMode(engine.getSession(a.sessionId)) }
+      : engine.setAccessMode(a.sessionId, a.mode),
+    // Blueprint (plan mode) of one chat (no `on` = read it)
+    "session.plan": (a) => a.on === undefined
+      ? { sessionId: a.sessionId, planMode: engine.getSession(a.sessionId).planMode === true }
+      : engine.setPlanMode(a.sessionId, a.on === true, { by: "user" }),
     "registry.list": () => publicData(catalog.listRegistries(home)),
     "registry.add": (a) => catalog.addRegistry({ ...a, home }),
     "registry.remove": (a) => catalog.removeRegistry({ ...a, home }),

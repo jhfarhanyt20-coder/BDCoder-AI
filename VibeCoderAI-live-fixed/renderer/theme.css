@@ -4029,3 +4029,19 @@ body {
 }
 .code-chip:hover { color: var(--text); background: var(--hover); }
 .code-chip.on { color: var(--text); border-color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+
+/* Blueprint (plan mode) chip, plan card body and the Auto access mark */
+.mode-pill.plan-chip { color: var(--muted); }
+.mode-pill.plan-chip.on { color: var(--text); border-color: var(--accent); background: var(--accent-soft); }
+.q-detail {
+  margin: 8px 0 10px; padding: 10px 12px; max-height: 360px; overflow: auto;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--row-bg);
+  font-size: calc(13px * var(--fs-scale, 1)); line-height: 1.5; color: var(--text);
+}
+.q-detail > :first-child { margin-top: 0; }
+.q-detail > :last-child { margin-bottom: 0; }
+.act-auto {
+  margin-left: 6px; padding: 0 6px; border-radius: 999px; white-space: nowrap;
+  font-size: calc(10px * var(--fs-scale, 1)); line-height: 16px;
+  color: var(--ok); border: 1px solid color-mix(in srgb, var(--ok) 40%, transparent);
+}

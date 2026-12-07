@@ -8,10 +8,11 @@ const { loadSettings, loadHistory, saveSettings, rememberPrompt } = require("./s
 const { runCommand, modelChoices, splitCommand } = require("./actions")
 const { expandFileMentions } = require("./attachments")
 const { stopSessionWork } = require("./run")
+const { ACCESS_MODES, normalizeAccess, syncSessionAccess } = require("./access")
 const { homeDir } = require("../core/util")
 const { redactText } = require("../core/harness/guard")
 
-const LOCAL_COMMANDS = ["help", "model", "models", "fallback", "agent", "new", "sessions", "use", "rename", "delete", "compact", "undo", "redo", "steps", "step", "diff", "history", "export", "usage", "skills", "skill", "playbooks", "agents", "recipes", "recipe", "memory", "mcp", "plugins", "extensions", "tools", "doctor", "config", "theme", "access", "computer", "connectors", "provider", "permissions", "locks", "forms", "crew", "shells", "shell", "trail", "todos", "browser", "marketplace", "registry", "auth", "profile", "reasoning", "thinking", "verbose", "yes", "dir", "clear", "exit", "quit"]
+const LOCAL_COMMANDS = ["help", "model", "models", "fallback", "agent", "new", "sessions", "use", "rename", "delete", "compact", "undo", "redo", "steps", "step", "diff", "history", "export", "usage", "skills", "skill", "playbooks", "agents", "recipes", "recipe", "memory", "mcp", "plugins", "extensions", "tools", "doctor", "config", "theme", "access", "plan", "computer", "connectors", "provider", "permissions", "locks", "forms", "crew", "shells", "shell", "trail", "todos", "browser", "marketplace", "registry", "auth", "profile", "reasoning", "thinking", "verbose", "yes", "dir", "clear", "exit", "quit"]
 const HELP = `BDCoder chat
 
   /model [id]       pick/switch model    /agent [id]     pick/switch persona
@@ -31,7 +32,8 @@ const HELP = `BDCoder chat
   /auth add <id>    masked API key       /profile        advanced profiles
   /theme [name]     terminal colors      /reasoning      show/hide thinking
   /thinking [level] reasoning effort     /verbose        detailed tool output
-  /access [full|ask] saved approval mode  /doctor         setup diagnostics
+  /access [ask|auto|full] approval mode  /doctor         setup diagnostics
+  /plan [on|off]    plan mode: read and plan first, run after you approve
   /yes              toggle saved Full Access (hard Locks still apply)
   /computer [on|off] Computer Use: screen, mouse and keyboard (Ctrl+Alt+Esc stops)
   /connectors       GitHub/Facebook sign-in (/connectors facebook connect)
@@ -42,7 +44,7 @@ Management commands accept the same arguments as vibe help (for example,
 /mcp resources server or /config set compaction.keep.tokens 12000).
 Enter sends. Alt+Enter/Ctrl+J inserts a newline. Bracketed paste stays one draft.
 Ctrl+P opens commands; Tab completes /commands and @files; ↑/↓ recalls history.
-Mouse wheel/PgUp scroll chat. F4 or click the access label to choose Full Access.
+Mouse wheel/PgUp scroll chat. F4 or click the access label to choose Ask, Auto or Full Access.
 Paste with Ctrl+V (or right-click); the whole clipboard lands as one draft.
 Ctrl+C interrupts; Ctrl+B moves blocking shells to the background.
 Theme changes do not change the desktop UI or your terminal font size.`
@@ -115,6 +117,7 @@ async function runChat({ vibe, dir, profile, flags = {}, agent, session: initial
   let autoCrew = Promise.resolve()
   let draft = ""
   let yesMode = flags.yes === undefined ? stored.access === "full" : !!flags.yes
+  let accessMode = yesMode ? "full" : normalizeAccess(flags.access || stored.access)
   let closing = false
   const settingsNow = { ...stored, reasoning: !!(flags.reasoning || stored.reasoning), verbose: !!(flags.verbose || stored.verbose) }
   const rendererFor = (id) => {
@@ -123,6 +126,7 @@ async function runChat({ vibe, dir, profile, flags = {}, agent, session: initial
       verbose: settingsNow.verbose, showReasoning: settingsNow.reasoning, quiet: !!flags.quiet,
       onEvent: screen ? (event, state) => {
         if (id === session.id) screen.event(event, state)
+        if (id === session.id && event.type === "plan.mode") screen.setContext({ plan: event.on === true })
         else if (["shell.completed", "subagent.end"].includes(event.type)) screen.write(`Another session completed background work: ${id}`)
       } : undefined,
     }))
@@ -204,7 +208,7 @@ async function runChat({ vibe, dir, profile, flags = {}, agent, session: initial
       workspace: path.basename(dir), directory: dir, title: session.title,
       agent: persona?.name || session.agent || "Pilot", provider: providerName(p, profiles), model: p?.model || "",
       percent: p?.contextLimit ? Math.round(100 * (Number(session.usage?.lastInput) || 0) / p.contextLimit) : null,
-      limit: p?.contextLimit, mode: vibe.mode, yes: rendererFor(session.id).state.yes,
+      limit: p?.contextLimit, mode: vibe.mode, yes: rendererFor(session.id).state.yes, access: accessMode, plan: session.planMode === true,
       commands: LOCAL_COMMANDS.filter((n) => n !== "quit"),
       sessionId: session.id, sessions: await sidebarSessions(),
     })
@@ -397,22 +401,37 @@ async function runChat({ vibe, dir, profile, flags = {}, agent, session: initial
         const enabled = !rendererFor(session.id).state.yes
         saveSettings({ access: enabled ? "full" : "ask" }, home)
         yesMode = enabled
+        accessMode = enabled ? "full" : "ask"
+        await syncSessionAccess(vibe, session, accessMode)
         for (const renderer of renderers.values()) renderer.state.yes = enabled
         screen?.setContext({ yes: enabled })
         log(c.dim(enabled ? "Full Access saved. Permission prompts auto-approved; hard Locks and agent rules stay in force." : "Ask before changes saved.")); return null
       }
       case "access": {
-        const selected = args[0] ? { id: args[0] } : await input.pick([
+        const selected = args[0] ? { id: String(args[0]).toLowerCase() } : await input.pick([
           { id: "ask", label: "Ask before changes", description: "Review each permission request before the action runs." },
+          { id: "auto", label: "Auto", description: "Safe steps (reads, project edits, build/test/git status) run on their own; risky ones still ask." },
           { id: "full", label: "Full Access", description: "Automatically approve permission requests. Hard Locks and agent denies remain." },
         ], "Permission mode")
         if (!selected) return null
-        if (!["ask", "full"].includes(selected.id)) throw new Error("Use /access ask or /access full.")
+        if (!ACCESS_MODES.includes(selected.id)) throw new Error("Use /access ask, /access auto or /access full.")
         saveSettings({ access: selected.id }, home)
+        accessMode = selected.id
         yesMode = selected.id === "full"
         for (const renderer of renderers.values()) renderer.state.yes = yesMode
-        screen?.setContext({ yes: yesMode })
-        log(c.dim(yesMode ? "Full Access saved. No repeated permission prompts." : "Ask before changes saved."))
+        await syncSessionAccess(vibe, session, accessMode)
+        screen?.setContext({ yes: yesMode, access: accessMode })
+        log(c.dim(yesMode ? "Full Access saved. No repeated permission prompts." : accessMode === "auto" ? "Auto saved. Low-risk steps run without a prompt (marked auto-approved); risky ones still ask. Hard Locks stay." : "Ask before changes saved."))
+        return null
+      }
+      case "plan": {
+        // Blueprint (plan mode): the agent only reads and plans until the plan is approved.
+        const now = await vibe.session.planMode(session.id)
+        const arg = String(args[0] || "").toLowerCase()
+        const want = arg === "on" ? true : arg === "off" ? false : !(now && now.planMode)
+        await vibe.session.planMode(session.id, want)
+        screen?.setContext({ plan: want })
+        log(c.dim(want ? "Plan mode on: the agent only reads and plans, then shows the plan for your approval. /plan again turns it off." : "Plan mode off: the agent can make changes again."))
         return null
       }
       case "theme": {
@@ -535,6 +554,7 @@ async function runChat({ vibe, dir, profile, flags = {}, agent, session: initial
             if (!/not running/i.test(error.message)) throw error
           }
         }
+        await syncSessionAccess(vibe, session, accessMode)
         for await (const event of vibe.session.prompt(session.id, expanded.text, { files: expanded.files, reasoningEffort: flags.thinking, summaryModel: flags.summaryModel, maxSteps: flags.steps })) await enqueue(event)
         await eventQueue
         await refresh()

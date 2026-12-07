@@ -545,7 +545,7 @@ class SubAgentManager {
         // Hard depth=1: no child catalog ever contains the spawn tool. Children
         // also never own the user's attention: questions belong to the parent.
         // Crew review/merge tools belong to the parent that started the helpers.
-        return agentCatalog(agent, [...seen.values()]).filter((tool) => tool.name !== "subagent" && tool.name !== "question" && tool.name !== "new_session" && !/^crew/.test(tool.name))
+        return agentCatalog(agent, [...seen.values()]).filter((tool) => tool.name !== "subagent" && tool.name !== "question" && tool.name !== "new_session" && tool.name !== "plan_enter" && tool.name !== "plan_exit" && !/^crew/.test(tool.name))
       }
       const system = buildSystem({
         agentName: agent.name,

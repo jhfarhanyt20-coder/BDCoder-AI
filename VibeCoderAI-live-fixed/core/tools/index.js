@@ -17,6 +17,7 @@
  *   memory.js    memory
  *   subagent.js  subagentResult, subagentStatus, subagentStop
  *   session.js   new_session
+ *   plan.js      plan_enter, plan_exit (Blueprint, hard plan mode)
  * To add a tool family: create its file, require it here and add its tools to ALL.
  */
 const { clip } = require("./common")
@@ -29,8 +30,9 @@ const { playbook, skill } = require("./playbooks")
 const { memory } = require("./memory")
 const { subagentResult, subagentStatus, subagentStop } = require("./subagent")
 const { newSession } = require("./session")
+const { planEnter, planExit } = require("./plan")
 
-const ALL = [read, write, edit, multiedit, apply_patch, list, bash, shellList, shellOutput, shellInput, diagnostics, grep, glob, todowrite, question, webfetch, playbook, skill, memory, subagentResult, subagentStatus, subagentStop, newSession]
+const ALL = [read, write, edit, multiedit, apply_patch, list, bash, shellList, shellOutput, shellInput, diagnostics, grep, glob, todowrite, question, webfetch, playbook, skill, memory, subagentResult, subagentStatus, subagentStop, newSession, planEnter, planExit]
 
 // Browser tools (optional - require electron backend)
 try {

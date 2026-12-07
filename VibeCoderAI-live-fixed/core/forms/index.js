@@ -15,6 +15,7 @@
 const MAX_QUESTIONS = 8
 const MAX_OPTIONS = 50
 const MAX_TEXT = 800
+const MAX_DETAIL = 20000
 
 const text = (value, max = MAX_TEXT) => {
   const s = String(value ?? "").replace(/\s+/g, " ").trim()
@@ -42,7 +43,9 @@ function normalizeQuestions(input) {
       .slice(0, MAX_OPTIONS)
     const multiple = source.multiple === true || source.type === "multiselect" || source.type === "multi"
     // quick: one click on an option answers (no typed answer, no Answer button)
-    return { header, question, multiple, options, ...(source.quick === true && !multiple && options.length ? { quick: true } : {}) }
+    // detail: optional longer markdown shown above the options (a plan to approve); newlines are kept
+    const detail = String(source.detail ?? "").replace(/\r\n/g, "\n").trim().slice(0, MAX_DETAIL)
+    return { header, question, multiple, options, ...(source.quick === true && !multiple && options.length ? { quick: true } : {}), ...(detail ? { detail } : {}) }
   })
 }
 
@@ -57,6 +60,7 @@ function formPayload(sessionID, id, questions) {
     // Always offer "type your own answer", like the question tool in OpenCode.
     custom: q.quick !== true,
     ...(q.quick === true ? { quick: true } : {}),
+    ...(q.detail ? { detail: q.detail } : {}),
   }))
   return {
     id,

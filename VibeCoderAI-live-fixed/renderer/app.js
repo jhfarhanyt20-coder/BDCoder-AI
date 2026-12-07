@@ -1537,6 +1537,7 @@ async function newTask() {
   if (!res.ok) return alert(res.error)
   const s = res.data?.data ?? res.data
   state.activeSessionID = s.id ?? s.sessionID
+  carryPlanChip(state.activeSessionID)
   // A brand-new chat is never running, even while another chat still works:
   // without this the first message was queued into it ("Session is not running").
   if (state.running) setRunning(false)

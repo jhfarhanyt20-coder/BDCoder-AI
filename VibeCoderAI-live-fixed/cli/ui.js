@@ -134,6 +134,8 @@ async function askQuestionForm(rl, form, state, log = console.log, signal) {
     lines.push("")
     lines.push(c.cyan("? ") + c.bold(q.header || `Question ${i + 1}`))
     if (q.question && q.question !== q.header) lines.push("  " + q.question)
+    // a longer body (the plan on a "Plan ready" card), shown as plain text
+    if (q.detail) for (const row of String(q.detail).split("\n").slice(0, 200)) lines.push("  " + c.dim("│ ") + row)
     const options = Array.isArray(q.options) ? q.options : []
     options.forEach((o, n) => {
       lines.push(`  ${c.bold(String(n + 1))}. ${o.label}${o.description ? c.dim(" — " + o.description) : ""}`)
@@ -320,9 +322,12 @@ function createRenderer(opts = {}) {
           state.toolErrors++
         } else if (state.verbose) {
           const first = String(ev.output || "").split("\n")[0]
-          note(`  ${ev.durationMs ? `${ev.durationMs}ms` : "done"}${first ? " — " + clip(first, 120) : ""}`)
-        }
+          note(`  ${ev.durationMs ? `${ev.durationMs}ms` : "done"}${first ? " — " + clip(first, 120) : ""}${ev.autoApproved ? " (auto-approved)" : ""}`)
+        } else if (ev.autoApproved && !state.quiet) note("  auto-approved")
         state.textSinceTool = false
+        break
+      case "plan.mode":
+        line(c.cyan("📐 ") + c.bold(ev.on ? "Plan mode on" : "Plan mode off") + c.dim(ev.on ? "  the agent only reads and plans; nothing changes until you approve" : ev.by === "approve" ? "  plan approved: the agent carries it out" : "  the agent can make changes again"))
         break
       case "todo.update":
         state.todos = Array.isArray(ev.todos) ? ev.todos : []

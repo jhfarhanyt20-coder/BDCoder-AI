@@ -598,9 +598,10 @@ function onEngineEvent(ev) {
         })
       }
       const metadata = { ...(ev.stats || {}), ...(Number.isFinite(ev.durationMs) ? { durationMs: ev.durationMs } : {}), ...(Array.isArray(ev.artifacts) ? { artifacts: ev.artifacts } : {}) }
+      const auto = ev.autoApproved === true ? { autoApproved: true } : {}
       emitUI(ev.isError ? "session.tool.failed" : "session.tool.success", sid, ev.isError
-        ? { id: ev.id, name: ev.name, error: { message: output }, content, metadata }
-        : { id: ev.id, name: ev.name, content, metadata })
+        ? { id: ev.id, name: ev.name, error: { message: output }, content, metadata, ...auto }
+        : { id: ev.id, name: ev.name, content, metadata, ...auto })
       break
     }
     case "run.start": emitUI("session.pulse.started", sid, data); break
@@ -970,6 +971,11 @@ const handlers = {
     const rows = sessions.map((s) => ({ id: s.id, title: s.title, tokens: (Number(s.usage?.totalInput) || 0) + (Number(s.usage?.totalOutput) || 0), inputTokens: Number(s.usage?.totalInput) || 0, outputTokens: Number(s.usage?.totalOutput) || 0, estimatedCost: s.usage?.totalCost !== undefined ? Number(s.usage.totalCost) : null }))
     return { sessions: rows, totalTokens: rows.reduce((n, r) => n + r.tokens, 0), totalCost: rows.reduce((n, r) => n + (r.estimatedCost || 0), 0), unknownCost: rows.some((r) => r.estimatedCost === null), using: id ? { ...sessions[0].usage } : undefined }
   },
+  planMode: async (a = {}) => {
+    const s = requireSession(idOf(a))
+    if (a.on === undefined) return { sessionId: s.id, planMode: s.planMode === true }
+    return engine.setPlanMode(s.id, a.on === true, { by: "user" })
+  },
   clearSessionRules: async (a = {}) => { const id = idOf(a); if (id) { const s = requireSession(id); s.rules = []; engine.store.save(s) }; return { cleared: true } },
   // notes left by chats this chat moved into their own session
   sideNotes: async (a = {}) => { try { const s = engine.getSession(a.sessionID || a.sessionId); return Array.isArray(s && s.sideNotes) ? s.sideNotes : [] } catch { return [] } },
@@ -1068,8 +1074,8 @@ const handlers = {
     const s = requireSession(idOf(a)); const permissions = Array.isArray(a.permissions) ? a.permissions : []
     s.rules = permissions.map((p) => ({ tool: String(p.action || "*"), pattern: String(p.resource || "*"), action: ["allow", "ask", "deny"].includes(String(p.effect)) ? String(p.effect) : "ask", exact: false }))
     // Full Access: no permission prompt (and so no notification) for this chat.
-    if (a.full === true) s.fullAccess = true
-    else delete s.fullAccess
+    // Auto: a fast rule check approves low-risk calls; risky ones still ask.
+    engine.setAccessMode(s.id, a.access === "auto" ? "auto" : a.full === true ? "full" : "ask")
     engine.store.save(s)
     // Switching to Full Access also answers this chat's prompts already waiting
     // (never a critical one).
@@ -1587,7 +1593,7 @@ const handlers = {
 }
 
 const preloadNames = [
-  "info","setMode","windowTheme","windowMinimize","windowMaximize","windowClose","trustList","trustRevoke","getAllUsage","clearSessionRules","browserCreateTab","browserCloseTab","browserListTabs","browserCurrent","browserNavigate","browserScreenshot","browserEvaluate","browserSnapshot","browserClick","browserFill","browserPress","browserScroll","browserClickAt","browserType",
+  "info","setMode","windowTheme","windowMinimize","windowMaximize","windowClose","trustList","trustRevoke","getAllUsage","clearSessionRules","planMode","browserCreateTab","browserCloseTab","browserListTabs","browserCurrent","browserNavigate","browserScreenshot","browserEvaluate","browserSnapshot","browserClick","browserFill","browserPress","browserScroll","browserClickAt","browserType",
   "listSessions","sideNotes","createSession","getMessages","renameSession","deleteSession","revertSession","undoSession","listSnapshots","listStepSnapshots","previewSnapshot","undoStepSession","redoSession","listRedo","getTrail","prompt","queuePrompt","resumeRun","interrupt","compactSession","getCompactionSettings","setCompactionSettings",
   "listShells","shellOutput","shellInput","backgroundSession","backgroundShell","cancelShell","setPermissions","listPermissionRequests","replyPermission","listForms","replyForm","cancelForm",
   "listModels","listAllModels","listModelLimits","setModel","providerCatalog","providerList","providerSave","providerRemove","providerDraftSave","providerDraftLoad","providerDraftRemove","providerDisabled","providerKey","providerModels","providerModel","providerMeta","fallbackGet","fallbackSave","fallbackReset",

@@ -103,6 +103,7 @@ function convertMessages(session) {
                 : []),
             ] : [],
             ...(richMetadata ? { metadata: richMetadata } : {}),
+            ...(res && res.autoApproved === true ? { autoApproved: true } : {}),
           },
         })
       }

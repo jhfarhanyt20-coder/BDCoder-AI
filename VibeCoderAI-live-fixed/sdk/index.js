@@ -37,6 +37,9 @@ function createVibe(opts = {}) {
       snapshotPreview: async (id, options) => e.previewSnapshot(id, options),
       redos: async (id) => e.listRedo(id),
       switchModel: async (id, profile) => e.switchModel(id, profile),
+      // access: "ask" | "auto" | "full"; planMode(id) reads, planMode(id, on) sets
+      setAccess: async (id, mode) => e.setAccessMode(id, mode),
+      planMode: async (id, on) => (on === undefined ? { sessionId: id, planMode: e.getSession(id).planMode === true } : e.setPlanMode(id, on === true, { by: "user" })),
       prompt: (id, text, o) => e.prompt(id, text, o),
       resume: (id, o) => e.resume(id, o),
       interrupt: async (id) => e.interrupt(id),
@@ -159,6 +162,8 @@ function connect({ url, token }) {
       snapshotPreview: (id, options = {}) => call("POST", `/session/${id}/snapshot-preview`, options),
       redos: (id) => call("GET", `/session/${id}/redos`),
       switchModel: (id, profile) => call("POST", `/session/${id}/model`, { profile }),
+      setAccess: (id, mode) => call("POST", "/control/session.access", { sessionId: id, mode }),
+      planMode: (id, on) => call("POST", "/control/session.plan", { sessionId: id, ...(on === undefined ? {} : { on: on === true }) }),
       async *prompt(id, text, o = {}) {
         const ctl = new AbortController()
         if (o.signal) o.signal.addEventListener("abort", () => ctl.abort(), { once: true })
