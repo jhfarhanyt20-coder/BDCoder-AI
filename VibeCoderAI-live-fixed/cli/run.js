@@ -27,10 +27,11 @@ async function stopSessionWork(vibe, id) {
 }
 
 /** Subscription captures child/idle events; event IDs prevent double rendering. */
-async function runEvents(vibe, iterable, { rl, flags = {}, sessionId } = {}) {
+async function runEvents(vibe, iterable, { rl, flags = {}, sessionId, renderOpts = {} } = {}) {
   const renderer = createRenderer({
     vibe, rl, yes: !!flags.yes, json: !!flags.json, verbose: !!flags.verbose,
     quiet: !!flags.quiet, showReasoning: !!flags.reasoning,
+    ...renderOpts,
   })
   const changed = new EventEmitter()
   const off = sessionId && vibe.event?.subscribe

@@ -24,6 +24,8 @@ const OPTIONS = {
   "--limit": "limit", "--since": "since",
   "--steps": "steps",
   "--access": "access",
+  // headless (vibe run -p, vibe review)
+  "-p": "prompt", "--prompt-file": "promptFile", "--max-steps": "steps", "--base": "base", "--pr": "pr",
   // vibe schedule add
   "--name": "name", "--kind": "kind", "--prompt": "prompt",
   "--once": "once", "--daily": "daily", "--weekly": "weekly", "--every": "every", "--time": "time",
@@ -58,7 +60,9 @@ function parseArgs(argv) {
   if (flags.thinking) flags.thinking = flags.thinking.toLowerCase()
   if (flags.thinking && !["none", "low", "medium", "high"].includes(flags.thinking)) throw new Error("--thinking must be none, low, medium or high.")
   if (flags.access) flags.access = String(flags.access).toLowerCase()
-  if (flags.access && !["ask", "auto", "full"].includes(flags.access)) throw new Error("--access must be ask, auto or full.")
+  if (flags.access === "read-only") flags.access = "readonly"
+  // readonly (vibe run -p / vibe review) is per run and never saved.
+  if (flags.access && flags.access !== "readonly" && !["ask", "auto", "full"].includes(flags.access)) throw new Error("--access must be ask, auto, full or readonly.")
   return { flags, rest }
 }
 
@@ -110,7 +114,10 @@ async function selectSession(vibe, dir, flags, stored) {
 
 async function main(argv = process.argv.slice(2)) {
   const { flags, rest } = parseArgs(argv)
+  // `vibe -p "<prompt>"` / `vibe --prompt-file f` is `vibe run` without the word.
+  if (!rest.length && (flags.prompt !== undefined || flags.promptFile !== undefined)) rest.unshift("run")
   const command = rest[0]
+  const headless = require("./headless").detect(command, flags)
   if (flags.version) return console.log(require("../package.json").version)
   if (flags.help || command === "help" || !command && !process.stdin.isTTY) return console.log(formatHelp(HELP, { color: !!process.stdout.isTTY && !flags.json }))
   const dir = path.resolve(flags.dir || process.cwd())
@@ -156,7 +163,7 @@ async function main(argv = process.argv.slice(2)) {
   const interactive = !command || command === "chat" || command === "attach"
   if (interactive && (!process.stdin.isTTY || flags.json)) throw new Error('vibe chat needs a terminal. Use vibe run "<prompt>" --json for scripts.')
   let input = null
-  if (process.stdin.isTTY && !flags.json) input = new TerminalInput({ fullScreen: interactive && !flags.plain && process.env.TERM !== "dumb" })
+  if (process.stdin.isTTY && !flags.json && !headless) input = new TerminalInput({ fullScreen: interactive && !flags.plain && process.env.TERM !== "dumb" })
   try {
     if (interactive) {
       const session = await selectSession(vibe, dir, flags, stored)
@@ -164,11 +171,18 @@ async function main(argv = process.argv.slice(2)) {
       if (vibe.engine) { try { vibe.engine.startScheduler?.() } catch {} }
       return await require("./chat").runChat({ vibe, dir: session.dir, session, flags, input, home, stored, connection })
     }
+    if (headless) {
+      const run = require("./headless")
+      if (command === "review") return await run.review({ vibe, flags, dir, stored, selectSession })
+      return await run.runHeadless({ vibe, flags, dir, stored, words: rest.slice(1), selectSession })
+    }
     if (command === "run" || command === "resume") {
       const { expandFileMentions } = require("./chat")
       const prompt = command === "run" ? rest.slice(1).join(" ").trim() : null
       if (command === "run" && !prompt) throw new Error('usage: vibe run "<prompt>"')
       if (command === "resume" && !rest[1] && !flags.session) throw new Error("usage: vibe resume <session>")
+      // CI: VIBE_API_KEY / VIBE_BASE_URL pick the provider with no config file.
+      if (command === "run") await require("./headless").applyEnvProvider(vibe, flags)
       const session = command === "resume"
         ? await vibe.session.get(rest[1] || flags.session)
         : await selectSession(vibe, dir, flags, stored)
@@ -227,7 +241,9 @@ async function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) {
   main().catch((error) => {
-    const json = process.argv.includes("--json")
+    const argv = process.argv
+    const out = argv.find((a, i) => a.startsWith("--output=") || argv[i - 1] === "--output")
+    const json = argv.includes("--json") || /^(?:--output=)?(?:json|stream-json)$/i.test(String(out || ""))
     if (json) process.stdout.write(JSON.stringify({ type: "error", message: error.message }) + "\n")
     else console.error("Error: " + error.message)
     process.exitCode = 1

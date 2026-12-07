@@ -7,11 +7,15 @@ const { THEMES, configureTheme, safeText, providerName } = require("./theme")
 const settings = require("./settings")
 const { publicData } = require("../core/control")
 
-const COMMANDS = ["help", "chat", "run", "resume", "serve", "attach", "trust", "models", "provider", "fallback", "profile", "auth", "sessions", "session", "compact", "undo", "redo", "steps", "diff", "usage", "skills", "playbooks", "agents", "recipes", "mcp", "plugins", "extensions", "tools", "doctor", "memory", "config", "access", "computer", "search", "connectors", "schedule", "permissions", "locks", "forms", "crew", "shells", "shell", "trail", "todos", "browser", "marketplace", "registry", "theme", "init", "completion"]
+const COMMANDS = ["help", "chat", "run", "review", "resume", "serve", "attach", "trust", "models", "provider", "fallback", "profile", "auth", "sessions", "session", "compact", "undo", "redo", "steps", "diff", "usage", "skills", "playbooks", "agents", "recipes", "mcp", "plugins", "extensions", "tools", "doctor", "memory", "config", "access", "computer", "search", "connectors", "schedule", "permissions", "locks", "forms", "crew", "shells", "shell", "trail", "todos", "browser", "marketplace", "registry", "theme", "init", "completion"]
 const HELP = `vibe - BDCoder coding agent CLI
 
   vibe / vibe chat             interactive agent, pickers and multiline composer
   vibe run "<prompt>"          run a task; stream tools, Crew and shell results
+  vibe run -p "<prompt>"       headless (CI): --output text|json|stream-json, --prompt-file,
+                               stdin, --access readonly, --max-steps; exit 0 done, 1 error,
+                               2 needs permission (never waits); env VIBE_API_KEY/VIBE_MODEL/VIBE_BASE_URL
+  vibe review [--base <ref>] [--pr <n>]  read-only bug review of a diff (text or --output json)
   vibe resume <session>        continue the same interrupted turn
   vibe attach                  use a running desktop/serve engine (real browser)
   vibe serve [--port 4096]      authenticated local HTTP + SSE host

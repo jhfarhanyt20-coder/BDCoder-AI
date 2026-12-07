@@ -67,6 +67,8 @@ async function askPermission(rl, ev, state, log = console.log, signal) {
   const subject = clip(ev.subject, 220)
   // A risky Computer Use action is never auto-approved by --yes / Full Access.
   if (state.yes && !ev.critical) return "once"
+  // Headless (vibe run -p, vibe review): nobody can answer, so never wait.
+  if (state.headless) { state.onNeedPermission?.(ev); log(c.dim(`(headless: ${ev.tool} needs permission, denied)`)); return "deny" }
   // A risky action with no terminal to ask: leave it for another client (the
   // desktop app's card when attached) instead of denying it here.
   if (ev.critical && (!rl || !process.stdin.isTTY)) {
@@ -183,6 +185,8 @@ function createRenderer(opts = {}) {
     json: !!opts.json,
     quiet: !!opts.quiet,
     verbose: !!opts.verbose,
+    headless: !!opts.headless,
+    onNeedPermission: opts.onNeedPermission,
     failed: false,
     toolErrors: 0,
     costKnown: false,
@@ -253,6 +257,7 @@ function createRenderer(opts = {}) {
     if (ev.type === "error" && !ev.subagentId || ev.type === "done" && !ev.subagentId && ev.reason === "error") state.failed = true
     if (ev.type === "done" && !ev.subagentId && ev.reason === "interrupted") state.interrupted = true
     if (ev.type === "usage") addUsage(ev)
+    try { opts.onRaw?.(ev, state) } catch {}
     if (state.json) {
       out.write(JSON.stringify(ev) + "\n")
       // Machine mode still has to keep the run moving: nobody can answer a
@@ -260,7 +265,12 @@ function createRenderer(opts = {}) {
       if (ev.type === "permission.ask") {
         // A risky Computer Use action waits for a person (e.g. the desktop app's
         // card when attached); --yes never approves it.
-        if (!ev.critical) await opts.vibe?.permission?.reply?.(ev.permissionId, state.yes ? "once" : "deny")
+        if (state.headless) {
+          // Headless never waits, not even for a risky action: deny and report.
+          const allow = state.yes && !ev.critical
+          if (!allow) state.onNeedPermission?.(ev)
+          await opts.vibe?.permission?.reply?.(ev.permissionId, allow ? "once" : "deny")
+        } else if (!ev.critical) await opts.vibe?.permission?.reply?.(ev.permissionId, state.yes ? "once" : "deny")
       }
       if (ev.type === "question.ask" && ev.form) {
         await opts.vibe?.forms?.cancel?.(ev.form.id, "No terminal is attached (JSON mode).")
