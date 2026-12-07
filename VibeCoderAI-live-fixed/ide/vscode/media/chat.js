@@ -64,7 +64,7 @@
     if (it.kind === "thinking") {
       // Live: a compact box with the newest 3 lines rising and fading at the top.
       // Done: one line "Thought for Ns" that opens on click (like the app).
-      const open = it.open === undefined ? composer.showThinking && !it.live : it.open
+      const open = R.thoughtOpen(it)
       const secs = it.live ? Math.max(0, Math.round((Date.now() - (it.startedAt || Date.now())) / 1000)) : 0
       return `<div class="thought${it.live ? " live" : ""}${open ? " open" : ""}" data-i="${i}"><div class="thought-head" data-think="${i}"><span class="th-label">${esc(R.thoughtLabel(it))}</span><span class="th-dur" data-since="${it.live ? it.startedAt || "" : ""}">${it.live ? secs + "s" : ""}</span><span class="th-chev">▸</span></div><div class="th-body">${esc(it.text)}</div></div>`
     }
@@ -271,6 +271,7 @@
   function toggleItem(i) {
     const it = state.items[i]
     if (!it) return
+    if (it.kind === "thinking" && it.live) return // the live box stays compact; it folds by itself when thinking ends
     const el = document.querySelector(`[data-i="${i}"]`)
     const now = el ? el.classList.contains("open") : false
     it.open = !now

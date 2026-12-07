@@ -229,6 +229,26 @@ async function main() {
     assert.strictEqual(th.items.filter((i) => i.kind === "thinking").length, 2, "a new thought after a tool gets its own box")
     R.applyEvent(th, { type: "done", reason: "stop", time: 15000 })
     assert.ok(th.items.every((i) => i.kind !== "thinking" || !i.live), "done ends a live thought")
+    // every way a thought can end folds it to one line; only a click opens it
+    const ends = { text: { type: "text.delta", delta: "Hi" }, tool: { type: "tool.start", id: "x", name: "read", args: {} }, done: { type: "done", reason: "stop" }, stop: { type: "done", reason: "interrupted" }, error: { type: "error", message: "boom" }, step: { type: "step.start" }, permission: { type: "permission.ask", permissionId: "p", tool: "bash", subject: "ls" }, question: { type: "question.ask", form: { id: "f", fields: [] } } }
+    for (const [why, ev] of Object.entries(ends)) {
+      const z = R.emptyState({ id: "z" })
+      R.applyEvent(z, { type: "reasoning.delta", delta: "a", time: 1000 })
+      z.items[0].open = true // even if it had been opened while live
+      assert.strictEqual(R.thoughtOpen(z.items[0]), false, "the live box is never 'open'")
+      R.applyEvent(z, { ...ev, time: 4000 })
+      const t = z.items.find((i) => i.kind === "thinking")
+      assert.strictEqual(t.live, false, why + " ends the thought")
+      assert.strictEqual(R.thoughtOpen(t), false, why + ": folded to one line")
+      assert.strictEqual(R.thoughtLabel(t), "Thought for 3s", why)
+      t.open = true
+      assert.strictEqual(R.thoughtOpen(t), true, "a click opens it")
+    }
+    const two = R.emptyState({ id: "t" })
+    for (const ev of [{ type: "reasoning.delta", delta: "a", time: 1000 }, { type: "text.delta", delta: "x", time: 3000 }, { type: "reasoning.delta", delta: "b", time: 4000 }, { type: "tool.start", id: "y", name: "bash", args: {}, time: 9000 }]) R.applyEvent(two, ev)
+    assert.deepStrictEqual(two.items.filter((i) => i.kind === "thinking").map((i) => [R.thoughtLabel(i), R.thoughtOpen(i)]), [["Thought for 2s", false], ["Thought for 5s", false]], "several thoughts in one turn, each folded")
+    const back = R.stateFromSession({ id: "h", items: [{ kind: "thinking", text: "saved", live: true, open: true }] })
+    assert.deepStrictEqual([back.items[0].live, R.thoughtOpen(back.items[0])], [false, false], "history shows thoughts folded")
     ok("render: safe markdown, the app's tool labels, permission / plan / offer cards, streaming reducer")
   }
 

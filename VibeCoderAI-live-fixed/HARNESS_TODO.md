@@ -1128,3 +1128,8 @@ Branch only, not merged, not pushed; the extension is not published.
 - Live 2026-12-07 in real VS Code (MiMo-V2.6-Flash): working dots, live Thinking box → "Thought for
   7s", "3 steps · Shell · Read · Edit", math.js opened on the right with the added lines lit and
   closed by itself, the agent then ran node math.js. Not compared pixel-for-pixel with the running app.
+- **Thoughts fold like the app**: the moment thinking ends (text, a tool, a permission or
+  question card, a new step, run end, stop or error) the live box becomes one line "Thought for
+  Ns ▸" and opens only on a click (clicks on the live box are ignored; the old "Show thinking"
+  default no longer opens finished thoughts); saved chats load with thoughts folded. Checked in
+  real VS Code: three thoughts in one turn all folded, a click opened one.

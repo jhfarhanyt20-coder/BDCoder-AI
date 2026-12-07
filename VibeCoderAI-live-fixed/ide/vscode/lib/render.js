@@ -235,6 +235,7 @@
     const th = state.thinking
     if (!th) return
     th.live = false
+    th.open = false // folds to "Thought for Ns"; only a click opens it again
     const end = Number(ev && ev.time) || Date.now()
     th.secs = Math.max(1, Math.round((end - (th.startedAt || end)) / 1000))
     state.thinking = null
@@ -294,7 +295,8 @@
   /** State from an `agent.open` answer (saved transcript + pending cards). */
   function stateFromSession(s) {
     const st = emptyState(s)
-    st.items = (s.items || []).map((i) => ({ ...i }))
+    // Saved thoughts come back folded ("Thought"), never as a live box.
+    st.items = (s.items || []).map((i) => (i.kind === "thinking" ? { ...i, live: false, open: false } : { ...i }))
     st.todos = todoRows(s.todos)
     st.permissions = (s.permissions || []).map((p) => ({ ...p, view: permissionView(p) }))
     st.forms = (s.forms || []).map(formView)
@@ -307,6 +309,11 @@
   function thoughtLabel(item) {
     if (item.live) return "Thinking"
     return item.secs ? `Thought for ${item.secs}s` : "Thought"
+  }
+
+  /** A finished thought is one folded line until the user clicks it; a live one is the compact box. */
+  function thoughtOpen(item) {
+    return !!item && !item.live && item.open === true
   }
 
   /** Mode chip label for the composer. */
@@ -324,5 +331,5 @@
     return out
   }
 
-  return { escapeHtml, markdown, inline, thoughtLabel, rowLabel, rowSubtitle, readRange, timelineBlocks, toolLabel, toolSubject, permissionView, formView, todoRows, emptyState, applyEvent, stateFromSession, modeLabel, mentions, TOOL_LABELS }
+  return { escapeHtml, markdown, inline, thoughtLabel, thoughtOpen, rowLabel, rowSubtitle, readRange, timelineBlocks, toolLabel, toolSubject, permissionView, formView, todoRows, emptyState, applyEvent, stateFromSession, modeLabel, mentions, TOOL_LABELS }
 })
