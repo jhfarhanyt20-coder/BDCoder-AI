@@ -80,7 +80,8 @@ function buildPage(id, data = {}, vs = {}) {
       card("Chat timeline", "Group related activity and choose whether details start collapsed. Your choices are saved on this device.", [
         toggle("Show thinking", "Show the model's thinking text in the chat.", "view.thinking", s["view.thinking"]),
         toggle("Show tool details", "Open tool steps with their output by default.", "view.verbose", s["view.verbose"]),
-        select("Show files the agent opens", "A preview tab beside the chat, without taking focus from what you are typing. Changed lines light up, then fade.", "vscode:chat.showAgentFiles", vs.showAgentFiles || "edits", [{ value: "edits", label: "Edits only" }, { value: "readsAndEdits", label: "Reads and edits" }, { value: "off", label: "Off" }]),
+        select("Show files the agent writes", "When the agent creates or edits a file, an editor slides open on the right and shows the text being written, changed lines lit. Your typing focus stays where it is.", "vscode:chat.showAgentFiles", vs.showAgentFiles || "edits", [{ value: "edits", label: "Creates and edits" }, { value: "readsAndEdits", label: "Also files it reads" }, { value: "off", label: "Off" }]),
+        select("When the agent is done with the file", "", "vscode:chat.agentFilesAfter", vs.agentFilesAfter || "close", [{ value: "close", label: "Close it by itself" }, { value: "keep", label: "Keep it open" }]),
         select("Answer style for new chats", "Default, concise, detailed, review or one of your own styles.", "vscode:appearance.answerStyle", vs.answerStyle || "default", (vs.styles && vs.styles.length ? vs.styles : [{ id: "default", name: "Default" }]).map((x) => ({ value: x.id, label: x.name || x.id }))),
       ]),
     ] }

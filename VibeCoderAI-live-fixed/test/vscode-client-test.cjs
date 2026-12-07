@@ -165,6 +165,16 @@ async function main() {
     const cliLabels = Function("return " + /const TOOL_LABELS = (\{[\s\S]*?\n\})/.exec(screen)[1])()
     for (const [k, v] of Object.entries(cliLabels)) assert.strictEqual(R.toolLabel(k), v, `label for ${k}`)
     assert.strictEqual(R.toolLabel("lsp", { operation: "references" }), "Find references")
+    // step rows in the chat use the desktop app's own words (renderer/app/activity.js)
+    const act = read("renderer/app/activity.js")
+    const appRows = Function("return " + /const TOOL_ROW_LABEL = (\{[\s\S]*?\n\})/.exec(act)[1])()
+    for (const [k, v] of Object.entries(appRows)) assert.strictEqual(R.rowLabel(k), v, `app row label for ${k}`)
+    assert.strictEqual(R.rowSubtitle("read", { path: "C:/p/src/a.js", limit: 5 }, "C:/p", 1234), "src/a.js · first 5 lines · 1.2s", "Read · first 5 lines, like the app")
+    assert.strictEqual(R.rowSubtitle("read", { path: "a.js", offset: 40, limit: 41 }), "a.js · lines 40–80")
+    assert.strictEqual(R.rowSubtitle("bash", { command: "npm test" }, "", 80), "npm test · 80ms")
+    const blocks = R.timelineBlocks([{ kind: "user" }, { kind: "thinking", live: true }, { kind: "tool", name: "read", status: "done" }, { kind: "tool", name: "bash", status: "running" }], true)
+    assert.deepStrictEqual(blocks.map((b) => b.kind), ["single", "group"])
+    assert.deepStrictEqual([blocks[1].steps, blocks[1].labels, blocks[1].running], [2, ["Read", "Shell"], true], "\"2 steps · Read · Shell\", running")
     assert.strictEqual(R.toolLabel("browser_click"), "Browser · click")
     assert.strictEqual(R.toolSubject("bash", { command: "npm   test" }), "npm test")
     const site = R.permissionView({ tool: "browser", subject: "click example.com", permissionId: "p1" })
@@ -710,56 +720,71 @@ async function main() {
     ok("activation: Activity Bar view, every contributed command registered (New chat, Ask about selection, Explain file, Fix diagnostics, Switch model / mode, Manage keys)")
   }
 
-  // ---------- files the agent opens: side preview, no focus taken, changed lines lit then faded ----------
+  // ---------- files the agent writes: live editor on the right, text written in, closes when done ----------
   {
-    const { FileFollower, changedLines } = require("../ide/vscode/lib/follow")
+    const { FileFollower, changedLines, predict, frames, LIVE_SCHEME } = require("../ide/vscode/lib/follow")
     assert.deepStrictEqual(changedLines("a\nb\nc\n", "a\nB\nc\n"), { start: 1, end: 1, removedOnly: false })
     assert.deepStrictEqual(changedLines("a\nc\n", "a\nx\ny\nc\n"), { start: 1, end: 2, removedOnly: false })
     assert.strictEqual(changedLines("same", "same"), null)
-    assert.strictEqual(changedLines("a\nb\nc", "a\nc").removedOnly, true)
+    assert.strictEqual(predict("edit", { oldString: "two", newString: "TWO" }, "one\ntwo\n"), "one\nTWO\n")
+    assert.strictEqual(predict("multiedit", { edits: [{ oldString: "a", newString: "b", replaceAll: true }] }, "a a"), "b b")
+    assert.strictEqual(predict("write", { content: "new\n" }, null), "new\n")
+    const fr = frames("one\ntwo\n", "one\nTWO and more\n", 4)
+    assert.strictEqual(fr.length, 4)
+    assert.ok(fr.every((t) => t.startsWith("one\n") && t.endsWith("\n")) && fr[3] === "one\nTWO and more\n", "the changed part grows, the rest stays")
     const vs = fakeVscode({ folders: [proj] })
-    const shown = [], decos = []
+    const shown = [], decos = [], closed = [], fired = []
+    let provider = null
     vs.ViewColumn = { Beside: -2 }
+    vs.EventEmitter = class { constructor() { this.event = () => new vs.Disposable() } fire(u) { fired.push(u) } }
+    vs.workspace.registerTextDocumentContentProvider = (scheme, p) => { provider = { scheme, p }; return new vs.Disposable() }
     vs.workspace.openTextDocument = async (u) => ({ uri: u, lineCount: 50 })
-    vs.window.showTextDocument = async (doc, opts) => { shown.push({ file: doc.uri.fsPath, opts }); return { viewColumn: 2, revealRange() {}, setDecorations: (d, r) => decos.push({ d, n: r.length }) } }
+    vs.window.showTextDocument = async (doc, opts) => { shown.push({ uri: doc.uri, opts }); return { viewColumn: 2, revealRange() {}, setDecorations: (d, r) => decos.push(r.length) } }
+    vs.window.tabGroups = { all: [{ tabs: [] }], close: async (tab) => { closed.push(tab) } }
     const files = { [path.join(proj, "x.js")]: "one\ntwo\nthree\n" }
-    const fol = new FileFollower({ vscode: vs, sessionId: () => "s1", folder: () => proj, readFile: (f) => (f in files ? files[f] : (() => { throw new Error("ENOENT") })()) })
-    // default "edits": a read opens nothing
+    const fol = new FileFollower({ vscode: vs, sessionId: () => "s1", folder: () => proj, sleep: async () => {}, readFile: (f) => (f in files ? files[f] : (() => { throw new Error("ENOENT") })()) })
+    assert.strictEqual(provider.scheme, LIVE_SCHEME)
+    // a read opens nothing by default
     await fol.onEvent({ type: "tool.start", sessionId: "s1", id: "r1", name: "read", args: { path: "x.js" } })
-    assert.strictEqual(shown.length, 0, "reads stay closed in 'edits only'")
-    // an edit: the file opens beside, as a preview, focus kept, the changed line lit
-    await fol.onEvent({ type: "tool.start", sessionId: "s1", id: "e1", name: "edit", args: { path: "x.js" } })
-    files[path.join(proj, "x.js")] = "one\nTWO\nthree\n"
-    const r = await fol.onEvent({ type: "tool.end", sessionId: "s1", id: "e1", name: "edit", isError: false })
-    assert.deepStrictEqual(r, { file: path.join(proj, "x.js"), start: 1, end: 1 })
-    assert.deepStrictEqual(shown[0].opts, { viewColumn: -2, preview: true, preserveFocus: true }, "beside, preview, never takes focus")
-    assert.strictEqual(decos[0].n, 1, "changed lines are highlighted")
-    // the next one reuses the same side column
-    await fol.onEvent({ type: "tool.start", sessionId: "s1", id: "w1", name: "write", args: { path: path.join(proj, "x.js") } })
-    files[path.join(proj, "x.js")] = "one\nTWO\nthree\nfour\n"
-    await fol.onEvent({ type: "tool.end", sessionId: "s1", id: "w1", name: "write" })
-    assert.strictEqual(shown[1].opts.viewColumn, 2, "reuses the side column")
-    // a failed edit, another chat's events: nothing opens
-    await fol.onEvent({ type: "tool.start", sessionId: "s1", id: "e2", name: "edit", args: { path: "x.js" } })
-    await fol.onEvent({ type: "tool.end", sessionId: "s1", id: "e2", name: "edit", isError: true })
-    await fol.onEvent({ type: "tool.start", sessionId: "other", id: "e3", name: "edit", args: { path: "x.js" } })
-    assert.strictEqual(shown.length, 2)
-    // "reads and edits": a read shows its lines
+    assert.strictEqual(shown.length, 0)
+    // an edit: the live editor opens on the right without focus and the new text is written in
+    const st = await fol.onEvent({ type: "tool.start", sessionId: "s1", id: "e1", name: "edit", args: { path: "x.js", oldString: "two", newString: "TWO TWO" } })
+    assert.strictEqual(st.live, true)
+    assert.ok(st.frames > 1, "written a bit at a time")
+    assert.deepStrictEqual(shown[0].opts, { viewColumn: -2, preview: true, preserveFocus: true }, "on the right, never takes focus")
+    assert.strictEqual(shown[0].uri.scheme, LIVE_SCHEME)
+    assert.strictEqual(provider.p.provideTextDocumentContent(shown[0].uri), "one\nTWO TWO\nthree\n", "the live editor shows the new text")
+    assert.ok(fired.length >= st.frames, "the editor updates with every step")
+    assert.ok(decos.some((n) => n === 1), "changed lines lit")
+    // done: the real file is shown, then the editor closes by itself
+    files[path.join(proj, "x.js")] = "one\nTWO TWO\nthree\n"
+    vs.window.tabGroups.all[0].tabs.push({ input: { uri: shown[0].uri } })
+    const end = await fol.onEvent({ type: "tool.end", sessionId: "s1", id: "e1", name: "edit", isError: false })
+    assert.strictEqual(end.closed, true)
+    await until(() => closed.length === 1, 4000, "editor closed")
+    // a new file fills in from empty
+    const nw = await fol.onEvent({ type: "tool.start", sessionId: "s1", id: "w1", name: "write", args: { path: "new.js", content: "line 1\nline 2\n" } })
+    assert.strictEqual(nw.live, true)
+    assert.strictEqual(provider.p.provideTextDocumentContent(shown[shown.length - 1].uri), "line 1\nline 2\n")
+    // keep open
+    vs._values["bdcoder.chat.agentFilesAfter"] = "keep"
+    files[path.join(proj, "new.js")] = "line 1\nline 2\n"
+    assert.strictEqual((await fol.onEvent({ type: "tool.end", sessionId: "s1", id: "w1", name: "write" })).closed, false)
+    // another chat's events and "off": nothing
+    const before = shown.length
+    await fol.onEvent({ type: "tool.start", sessionId: "other", id: "e9", name: "edit", args: { path: "x.js", oldString: "one", newString: "1" } })
+    vs._values["bdcoder.chat.showAgentFiles"] = "off"
+    await fol.onEvent({ type: "tool.start", sessionId: "s1", id: "e8", name: "edit", args: { path: "x.js", oldString: "one", newString: "1" } })
+    assert.strictEqual(shown.length, before)
+    // "also reads": the read lines are marked in the real file
     vs._values["bdcoder.chat.showAgentFiles"] = "readsAndEdits"
     const rr = await fol.onEvent({ type: "tool.start", sessionId: "s1", id: "r2", name: "read", args: { path: "x.js", offset: 2, limit: 2 } })
-    assert.deepStrictEqual([rr.start, rr.end], [1, 2], "the read range is marked")
-    // "off": nothing
-    vs._values["bdcoder.chat.showAgentFiles"] = "off"
-    await fol.onEvent({ type: "tool.start", sessionId: "s1", id: "e4", name: "edit", args: { path: "x.js" } })
-    files[path.join(proj, "x.js")] = "changed\n"
-    await fol.onEvent({ type: "tool.end", sessionId: "s1", id: "e4", name: "edit" })
-    assert.strictEqual(shown.length, 3)
-    await wait(10)
+    assert.deepStrictEqual([rr.start, rr.end], [1, 2])
     fol.dispose()
     const pages = require("../ide/vscode/lib/settings-pages")
-    const ap = pages.buildPage("appearance", { settings: {} }, { showAgentFiles: "edits" })
-    assert.ok(ap.cards[1].rows.some((x) => x.setting === "vscode:chat.showAgentFiles" && x.value === "edits"), "the setting is on the Settings page too")
-    ok("files the agent opens: beside the chat as a preview without taking focus, changed or read lines marked, setting off / reads and edits / edits only")
+    const ap = pages.buildPage("appearance", { settings: {} }, { showAgentFiles: "edits", agentFilesAfter: "close" })
+    assert.ok(ap.cards[1].rows.some((x) => x.setting === "vscode:chat.showAgentFiles") && ap.cards[1].rows.some((x) => x.setting === "vscode:chat.agentFilesAfter" && x.value === "close"), "both settings on the Settings page")
+    ok("files the agent writes: an editor opens on the right without focus, the text is written in live with changed lines lit, it closes by itself when done (or stays), reads optional")
   }
   // ---------- rules: no runtime dependencies, clean names, CSS uses theme variables ----------
   {

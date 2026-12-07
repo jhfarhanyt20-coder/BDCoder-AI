@@ -450,10 +450,24 @@
             ],
             "enumDescriptions": [
               "Never open files for the agent",
-              "Show files the agent reads (briefly, read lines marked) and the ones it changes",
-              "Show only files the agent edits or writes, with the changed lines lit up"
+              "Also show files the agent reads (read lines marked)",
+              "Open an editor on the right when the agent creates or edits a file and show the text being written"
             ],
-            "markdownDescription": "Show files the agent opens: a preview tab beside the chat, without taking focus from what you are typing.",
+            "markdownDescription": "Show files the agent writes: an editor slides open on the right and shows the change as it is written, without taking focus from what you are typing.",
+            "scope": "window"
+          },
+          "bdcoder.chat.agentFilesAfter": {
+            "type": "string",
+            "default": "close",
+            "enum": [
+              "close",
+              "keep"
+            ],
+            "enumDescriptions": [
+              "Close the side editor by itself when the agent is done with the file",
+              "Keep it open"
+            ],
+            "markdownDescription": "When the agent is done with a file it opened on the right.",
             "scope": "window"
           },
           "bdcoder.appearance.answerStyle": {

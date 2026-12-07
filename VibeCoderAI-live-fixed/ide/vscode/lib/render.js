@@ -98,6 +98,100 @@
     return one.length > 160 ? one.slice(0, 157) + "…" : one
   }
 
+  // ---- The desktop app's step rows (renderer/app/activity.js): same words ----
+  const ROW_LABELS = {
+    read: "Read", write: "Write", edit: "Edit", patch: "Patch",
+    grep: "Search", glob: "Find", list: "List", ls: "List",
+    bash: "Shell", shell: "Shell", terminal: "Shell", exec: "Shell", command: "Shell",
+    webfetch: "Fetch", websearch: "Web search", question: "Ask",
+    task: "Subagent", subagent: "Subagent", skill: "Skill", todowrite: "Plan",
+    subagentStatus: "Subagent status", subagentResult: "Subagent result", subagentStop: "Stop subagent",
+    shellList: "Shells", shellOutput: "Shell output", shellInput: "Shell input",
+    crewChanges: "Review changes", crewMerge: "Merge changes", crewDiscard: "Discard changes",
+    apply_patch: "Patch", multiedit: "Edit", diagnostics: "Diagnostics", playbook: "Playbook", memory: "Memory",
+    video_generate: "Video", audio_speech: "Speech", audio_transcribe: "Transcribe",
+  }
+  const COMPUTER_LABELS = { computer_screenshot: "Screenshot", computer_zoom: "Look closer", computer_steps: "Several steps", computer_done: "Computer Use off", computer_ui: "Read screen", computer_windows: "Windows", computer_focus: "Switch window", computer_launch: "Open app", computer_click: "Click", computer_type: "Type", computer_key: "Press keys", computer_scroll: "Scroll", computer_drag: "Drag", computer_wait: "Wait" }
+  function plainToolName(name) {
+    const words = String(name || "").replace(/^mcp__([^_]+)__/, "$1 ").replace(/([a-z0-9])([A-Z])/g, "$1 $2").split(/[\s._-]+/).filter(Boolean)
+    if (!words.length) return "Tool"
+    const t = words.join(" ").toLowerCase()
+    return t.charAt(0).toUpperCase() + t.slice(1)
+  }
+  /** A step row's name, as the app writes it. */
+  function rowLabel(name, args) {
+    if (!name) return "Tool"
+    if (name === "lsp") return LSP_LABELS[args && args.operation] || "Code intelligence"
+    return ROW_LABELS[name] || COMPUTER_LABELS[name] || plainToolName(name)
+  }
+  function relPath(p, folder) {
+    let s = String(p || "")
+    if (!s) return ""
+    const base = String(folder || "").replace(/[\\/]+$/, "")
+    if (base && s.toLowerCase().startsWith(base.toLowerCase())) s = s.slice(base.length).replace(/^[\\/]+/, "")
+    return s.split("\\").join("/")
+  }
+  /** "first 5 lines", "lines 40–80", "from line 40". */
+  function readRange(a) {
+    const off = Number(a && a.offset), lim = Number(a && a.limit)
+    const from = Number.isFinite(off) && off > 0 ? Math.floor(off) : 0
+    if (Number.isFinite(lim) && lim > 0) return from > 1 ? `lines ${from}–${from + Math.floor(lim) - 1}` : `first ${Math.floor(lim)} line${lim === 1 ? "" : "s"}`
+    return from > 1 ? `from line ${from}` : ""
+  }
+  function duration(ms) {
+    const n = Number(ms)
+    if (!Number.isFinite(n) || n < 0) return ""
+    return n < 1000 ? `${Math.round(n)}ms` : `${(n / 1000).toFixed(1)}s`
+  }
+  /** What a step row says after its name, as the app writes it (plus its duration). */
+  function rowSubtitle(name, args, folder, durationMs) {
+    const a = args && typeof args === "object" ? args : {}
+    let sub = ""
+    switch (name) {
+      case "read": sub = [relPath(a.filePath || a.path, folder), readRange(a)].filter(Boolean).join(" · "); break
+      case "list": case "glob": sub = relPath(a.path, folder) || a.pattern || "project folder"; break
+      case "grep": sub = `${a.pattern || ""} ${relPath(a.path, folder)}`.trim(); break
+      case "shell": case "bash": case "terminal": case "exec": case "command": sub = a.command || a.cmd || ""; break
+      case "edit": case "write": case "patch": case "multiedit": sub = relPath(a.filePath || a.path, folder); break
+      case "webfetch": sub = a.url || ""; break
+      case "websearch": sub = a.query || a.url || ""; break
+      case "lsp": sub = [relPath(a.file, folder) + (a.line ? `:${a.line}${a.column ? ":" + a.column : ""}` : ""), a.symbol, a.query].filter(Boolean).join(" · "); break
+      case "todowrite": { const t = Array.isArray(a.todos) ? a.todos : []; const done = t.filter((x) => x && x.status === "completed").length; sub = t.length ? `${done}/${t.length} done${t.length - done ? `, ${t.length - done} open` : ""}` : ""; break }
+      case "computer_type": { const tx = String(a.text || ""); sub = `“${tx.length > 60 ? tx.slice(0, 60) + "…" : tx}”${a.enter ? " + Enter" : ""}`; break }
+      case "computer_key": sub = a.keys || ""; break
+      case "computer_launch": sub = a.program || ""; break
+      default: sub = a.description || a.query || a.prompt || ""
+    }
+    sub = String(sub).replace(/\s+/g, " ").trim()
+    if (sub.length > 160) sub = sub.slice(0, 157) + "…"
+    return [sub, duration(durationMs)].filter(Boolean).join(" · ")
+  }
+  /**
+   * The app's timeline: runs of steps (tools and thoughts) become one group,
+   * "N steps · Read · Shell", everything else stands alone. Returns
+   * [{ kind: "single", index } | { kind: "group", indexes, steps, labels, running, failed }].
+   */
+  function timelineBlocks(items, busy) {
+    const out = []
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i]
+      const step = it && (it.kind === "tool" || it.kind === "thinking")
+      const last = out[out.length - 1]
+      if (step && last && last.kind === "group") last.indexes.push(i)
+      else if (step) out.push({ kind: "group", indexes: [i] })
+      else out.push({ kind: "single", index: i })
+    }
+    for (const b of out) {
+      if (b.kind !== "group") continue
+      const rows = b.indexes.map((i) => items[i])
+      const tools = rows.filter((r) => r.kind === "tool")
+      b.steps = tools.length || rows.length
+      b.labels = [...new Set((tools.length ? tools : rows).map((r) => (r.kind === "tool" ? rowLabel(r.name, r.args) : "Thinking")))]
+      b.failed = tools.some((r) => r.status === "error")
+      b.running = !!busy && b === out[out.length - 1] && rows.some((r) => (r.kind === "tool" && r.status === "running") || (r.kind === "thinking" && r.live))
+    }
+    return out
+  }
   const SITE = /^(navigate|click|fill|press|scroll) (\S+)$/
   /** What a permission card says and which buttons it has. */
   function permissionView(ev) {
@@ -230,5 +324,5 @@
     return out
   }
 
-  return { escapeHtml, markdown, inline, thoughtLabel, toolLabel, toolSubject, permissionView, formView, todoRows, emptyState, applyEvent, stateFromSession, modeLabel, mentions, TOOL_LABELS }
+  return { escapeHtml, markdown, inline, thoughtLabel, rowLabel, rowSubtitle, readRange, timelineBlocks, toolLabel, toolSubject, permissionView, formView, todoRows, emptyState, applyEvent, stateFromSession, modeLabel, mentions, TOOL_LABELS }
 })

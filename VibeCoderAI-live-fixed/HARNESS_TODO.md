@@ -1116,3 +1116,15 @@ Branch only, not merged, not pushed; the extension is not published.
   light up and fade after 4 s; reads too when set. Setting `bdcoder.chat.showAgentFiles`
   off / readsAndEdits / edits (default edits), also on the Appearance settings page. Approvals
   still use the diff view. Not yet seen in real VS Code (update pending); unit-tested with a fake vscode.
+- **Live editor on the right** (`lib/follow.js` rewritten): when the agent creates or edits a
+  file, a read-only `bdcoder-live:` editor opens beside the chat (preserveFocus), the new text is
+  written in step by step (a new file fills in, an edit grows into the new text) with the changed
+  lines lit, the real file is shown when the tool ends, and the editor closes by itself 2.5 s later.
+  Settings: `bdcoder.chat.showAgentFiles` (Creates and edits / Also reads / Off) and
+  `bdcoder.chat.agentFilesAfter` (Close / Keep), both on the Appearance page.
+- **App timeline in the panel**: runs of steps are one "N steps · Shell · Read · Edit" group with
+  the app's rail, row icons on the rail, the app's row words (`TOOL_ROW_LABEL`, test-checked) and
+  subtitles ("src/a.js · first 5 lines · 42ms"), ✓ / ✕, "Show N earlier steps" past 6, collapsible.
+- Live 2026-12-07 in real VS Code (MiMo-V2.6-Flash): working dots, live Thinking box → "Thought for
+  7s", "3 steps · Shell · Read · Edit", math.js opened on the right with the added lines lit and
+  closed by itself, the agent then ran node math.js. Not compared pixel-for-pixel with the running app.

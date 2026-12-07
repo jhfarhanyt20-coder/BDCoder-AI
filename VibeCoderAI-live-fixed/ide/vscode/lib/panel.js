@@ -45,7 +45,7 @@ class ChatPanel {
   }
   composerView() {
     const c = this.cfg()
-    return { ...this.composer, sendWith: c.get("keyboard.sendWith", "enter"), showThinking: !!c.get("appearance.showThinking", false), showDetails: !!c.get("appearance.showToolDetails", false) }
+    return { ...this.composer, folder: this.folder() || "", sendWith: c.get("keyboard.sendWith", "enter"), showThinking: !!c.get("appearance.showThinking", false), showDetails: !!c.get("appearance.showToolDetails", false) }
   }
 
   // ---- webview ----

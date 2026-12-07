@@ -71,15 +71,26 @@
     if (it.kind === "notice") return `<div class="msg notice">${esc(it.text)}</div>`
     if (it.kind === "error") return `<div class="msg error">${esc(it.text)}</div>`
     if (it.kind === "tool") {
-      const label = R.toolLabel(it.name, it.args)
-      const subj = R.toolSubject(it.name, it.args)
+      // The app's step row: rail icon, plain name, what it works on · duration, ✓ / ✕.
+      const label = R.rowLabel(it.name, it.args)
+      const subj = R.rowSubtitle(it.name, it.args, composer.folder, it.durationMs)
       const cls = it.status === "running" ? "running" : it.status === "error" ? "failed" : "done"
       const open = it.open === undefined ? composer.showDetails && it.status !== "running" : it.open
       const ic = icon(window.VcIcons ? window.VcIcons.toolIcon(it.name) : "tool") || "🔧"
-      const mark = it.status === "done" && it.autoApproved ? "auto-approved" : STATE_MARK[it.status] || ""
-      return `<div class="act tool ${cls}${open ? " open" : ""}${/^(bash|shell)$/.test(it.name) ? " shell" : ""}" data-i="${i}"><div class="act-head" data-acti="${i}"><span class="act-ic">${ic}</span><span class="act-title">${esc(label)}</span><span class="act-sub" title="${esc(subj)}">${esc(subj)}</span><span class="act-state">${esc(mark)}</span></div>${it.output ? `<pre class="act-body">${esc(it.output)}</pre>` : ""}</div>`
+      const mark = it.status === "running" ? "●" : it.status === "error" ? "✕" : it.status === "stopped" ? "■" : "✓"
+      return `<div class="act tool ${cls}${open ? " open" : ""}${/^(bash|shell)$/.test(it.name) ? " shell" : ""}" data-i="${i}"><div class="act-head" data-acti="${i}"><span class="act-ic has-vc-icon">${ic}</span><span class="act-title">${esc(label)}</span><span class="act-sub" title="${esc(subj)}">${esc(subj)}</span>${it.autoApproved ? `<span class="act-auto">auto-approved</span>` : ""}<span class="act-state">${esc(mark)}</span></div>${it.output ? `<pre class="act-body">${esc(it.output)}</pre>` : ""}</div>`
     }
     return ""
+  }
+  const groupView = new Map() // first item index -> { collapsed, showAll }
+  function blockHtml(b) {
+    if (b.kind === "single") return itemHtml(state.items[b.index], b.index)
+    const key = b.indexes[0]
+    const gv = groupView.get(key) || {}
+    const hidden = b.indexes.length - 6
+    const trim = hidden > 2 && !gv.showAll
+    const rows = b.indexes.map((i, n) => (trim && n < hidden ? "" : itemHtml(state.items[i], i))).join("")
+    return `<div class="used-group timeline-group steps-visible${b.running ? " is-running" : ""}${b.failed ? " has-failed" : ""}${gv.collapsed ? " collapsed" : ""}" data-group="${key}"><button type="button" class="used-head" data-grouphead="${key}" aria-expanded="${!gv.collapsed}"><span class="used-n">${b.steps} step${b.steps === 1 ? "" : "s"}</span><span class="used-names">${esc(b.labels.join(" · "))}</span><span class="used-chev">▾</span></button>${trim && !gv.collapsed ? `<button type="button" class="steps-more" data-showall="${key}">Show ${hidden} earlier step${hidden === 1 ? "" : "s"}</button>` : ""}<div class="used-list">${rows}</div></div>`
   }
   function renderChat() {
     const box = $("main")
@@ -87,17 +98,20 @@
     document.body.classList.toggle("agent-running", !!state.busy)
     $("welcome").classList.toggle("hidden", state.items.length > 0 || state.permissions.length > 0 || state.forms.length > 0)
     const list = $("items")
-    for (let i = 0; i < state.items.length; i++) {
-      const html = itemHtml(state.items[i], i)
-      if (cache[i] === html && list.children[i]) continue
-      cache[i] = html
+    // The app's timeline: runs of steps sit in one "N steps" group with a rail.
+    const blocks = R.timelineBlocks(state.items, state.busy)
+    for (let b = 0; b < blocks.length; b++) {
+      const html = blockHtml(blocks[b])
+      if (cache[b] === html && list.children[b]) continue
+      cache[b] = html
       const wrap = document.createElement("div")
       wrap.className = "item"
       wrap.innerHTML = html
-      if (list.children[i]) list.replaceChild(wrap, list.children[i])
+      if (list.children[b]) list.replaceChild(wrap, list.children[b])
       else list.appendChild(wrap)
     }
-    while (list.children.length > state.items.length) { list.removeChild(list.lastChild); cache.length = state.items.length }
+    while (list.children.length > blocks.length) list.removeChild(list.lastChild)
+    cache.length = blocks.length
     // The live thinking box always shows its newest lines.
     for (const b of list.querySelectorAll(".thought.live .th-body")) b.scrollTop = b.scrollHeight
     // Working dots while the agent has not answered yet (the app's waiting bubble).
@@ -260,12 +274,22 @@
     const el = document.querySelector(`[data-i="${i}"]`)
     const now = el ? el.classList.contains("open") : false
     it.open = !now
-    cache[i] = null
+    cache.length = 0
     schedule()
   }
 
   document.addEventListener("click", (e) => {
     if ($("settingsView").contains(e.target)) return
+    const gh = e.target.closest("[data-grouphead], [data-showall]")
+    if (gh) {
+      const key = Number(gh.dataset.grouphead !== undefined ? gh.dataset.grouphead : gh.dataset.showall)
+      const gv = groupView.get(key) || {}
+      if (gh.dataset.showall !== undefined) gv.showAll = true
+      else gv.collapsed = !gv.collapsed
+      groupView.set(key, gv)
+      cache.length = 0
+      return schedule()
+    }
     const head = e.target.closest("[data-think], [data-acti]")
     if (head && !e.target.closest("a, button")) return toggleItem(Number(head.dataset.think !== undefined ? head.dataset.think : head.dataset.acti))
     const row = e.target.closest("li[data-open]")
@@ -349,7 +373,7 @@
       case "info": info = { ...info, ...m.info }; renderPickers(); break
       case "composer": composer = { ...composer, ...m.composer }; renderPickers(); cache.length = 0; schedule(); break
       case "session":
-        state = R.stateFromSession(m.session); cache.length = 0; $("items").innerHTML = ""
+        state = R.stateFromSession(m.session); cache.length = 0; groupView.clear(); $("items").innerHTML = ""
         if (m.session.access || m.session.planMode !== undefined) composer.mode = m.session.planMode ? "plan" : m.session.access || "ask"
         if (m.session.style) composer.style = m.session.style
         if (m.session.model !== undefined) composer.model = m.session.model
@@ -357,7 +381,7 @@
         if (view === "history") renderHistory()
         renderRecent()
         break
-      case "blank": state = R.emptyState(null); cache.length = 0; $("items").innerHTML = ""; renderChat(); renderRecent(); post("history"); break
+      case "blank": state = R.emptyState(null); cache.length = 0; groupView.clear(); $("items").innerHTML = ""; renderChat(); renderRecent(); post("history"); break
       case "event":
         if (m.event && m.event.sessionId && state.sessionId && m.event.sessionId !== state.sessionId) break
         R.applyEvent(state, m.event)
