@@ -1144,3 +1144,12 @@ Branch only, not merged, not pushed; the extension is not published.
   background, stop, an input line when the command waits, "Stop all"). Fed by `shells.list` /
   `shells.output` (every 1.5 s while one runs); cards update in place so a click is never lost.
   Live: a background `node -e` ticker showed in the chip and cards, ✕ stopped it and the chip went away.
+
+## 30. Release 0.3.35 — VS Code chat panel, careful Auto mode, fixes
+
+- **Fix**: `renderer/tether.js` crashed at load ("use strict" is not a function); `test/script-start-test.cjs` checks every file for that pattern and loads the chip script.
+- **Auto mode reworked** (`core/perm/auto.js`): asks only for real damage (git push / force / reset --hard / clean / discarding changes, publishing and posting, system-wide installs, download-and-run, sending data out, ssh/scp, registry/services/shutdown/admin users, credentials files, deploys and cloud deletes, stopping system/browser/editor/BDCoder processes by name, writes or deletes outside the project, wiping the project or .git, paid generation, scripts in signed-in pages); everything else runs, unknown commands included. Quoted paths with spaces, `2>&1`, running programs outside the project and read-only system queries no longer ask. Replay of 1,115 real commands: 189 prompts down to 9.
+- **macOS/Linux fixes**: scoped-write guard ignores system links above the scope (/var -> /private/var); Auto treats POSIX system folders and Windows drive paths correctly.
+- **VS Code client** (`ide/vscode`, `core/bridge/agent.js|pages.js|settings.js`): chat panel on the same engine (Tether agent channel or `vibe ide host`), the app's step timeline, Thinking box (folds to "Thought for Ns"), running sweeps, mic, recent chats + Chats, chat delete, running-commands chip, permission/plan/question cards, model/mode/thinking/style pickers, live side editor for files the agent writes (closes when done), app-like Settings (panel + editor tab) with two-way config sync (keys never in VS Code settings), context ring (`contextUsage`, pushed after every step).
+- **App**: running-commands chip breathes with a light sweep while commands run.
+- Tests: script-start, vscode-client, vscode-context-ring, auto-access (new corpus).
