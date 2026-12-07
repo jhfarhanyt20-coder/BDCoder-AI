@@ -24,6 +24,13 @@ const api = {
   clearSessionRules: call("clearSessionRules"),
   // Blueprint (plan mode) of a chat: {sessionID} reads it, {sessionID, on} sets it
   planMode: call("planMode"),
+  // composer: vim keys, custom shortcuts, voice input and answer styles
+  composerGet: call("composerGet"),
+  composerSet: call("composerSet"),
+  voiceStatus: call("voiceStatus"),
+  voiceTranscribe: call("voiceTranscribe"),
+  stylesList: call("stylesList"),
+  sessionStyle: call("sessionStyle"),
 
   // browser control
   browserCreateTab: call("browserCreateTab"),

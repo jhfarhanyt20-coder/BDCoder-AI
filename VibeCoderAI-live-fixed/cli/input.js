@@ -10,6 +10,8 @@ const { PassThrough } = require("node:stream")
 const { execFile } = require("node:child_process")
 const { StringDecoder } = require("node:string_decoder")
 const { c, safeText } = require("./theme")
+const VibeVim = require("../core/composer/vim")
+const VibeKeys = require("../core/composer/keys")
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" })
 const segments = (value) => [...graphemes.segment(value)].map((s) => s.segment)
@@ -62,6 +64,8 @@ class TerminalInput extends EventEmitter {
     this.pending = ""
     this.mouseBuffer = ""
     this.paste = false
+    this.vim = null // vim keys state (core/composer/vim.js) while /vim is on
+    this.bindings = VibeKeys.resolve({}, "cli").bindings
     this.decoder = new StringDecoder("utf8")
     this.keys = new PassThrough()
     readline.emitKeypressEvents(this.keys)
@@ -181,6 +185,56 @@ class TerminalInput extends EventEmitter {
     })
   }
 
+  /**
+   * Message-box options: { vim: bool, bindings: { action: chord } } from
+   * ~/.vibe/composer.json and ~/.vibe/keybindings.json (core/keybindings.js).
+   */
+  setComposer({ vim, bindings } = {}) {
+    if (vim !== undefined) this.vim = vim ? VibeVim.create() : null
+    if (bindings) this.bindings = { ...VibeKeys.resolve({}, "cli").bindings, ...bindings }
+    if (this.active) { this.active.vimMode = this.vim && this.active.multiline ? VibeVim.BADGE[this.vim.mode] : ""; this.draw() }
+  }
+  customAction(id) { return id && VibeKeys.format(this.bindings[id] || "") !== VibeKeys.format((VibeKeys.ACTIONS.find((a) => a.id === id) || {}).cli || "") }
+  /** A custom shortcut from keybindings.json; true when the key was used. */
+  bindingKey(text, key) {
+    const a = this.active
+    if (!a || a.kind === "pick" || !a.multiline) return false
+    const chord = VibeKeys.fromKeypress(text, key)
+    if (!chord) return false
+    const id = VibeKeys.actionFor(this.bindings, chord)
+    if (!id || !this.customAction(id)) {
+      // Enter used to send; when "send" moved elsewhere, Enter adds a new line.
+      if (this.customAction("send") && VibeKeys.same(chord, VibeKeys.parse("Enter"))) { this.insert("\n"); return true }
+      return false
+    }
+    if (id === "send") this.finish(a.text)
+    else if (id === "newLine") this.insert("\n")
+    else if (id === "commandPalette") this.finish({ action: "palette", draft: a.text })
+    else if (id === "permissionMenu") this.finish({ action: "access", draft: a.text })
+    else if (id === "newTask") this.finish({ action: "new", draft: a.text })
+    else if (id === "planMode") this.finish({ action: "command", line: "/plan", draft: a.text })
+    else if (id === "voice") this.finish({ action: "command", line: "/voice", draft: a.text })
+    else if (id === "stop") this.emit("SIGINT")
+    else return false
+    return true
+  }
+  /** Vim keys for the chat composer; true when the key was used. */
+  vimKey(text, key) {
+    const a = this.active
+    if (!this.vim || !a || a.kind === "pick" || !a.multiline || a.secret) return false
+    const names = { escape: "Escape", return: "Enter", enter: "Enter", backspace: "Backspace", delete: "Delete", left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", down: "ArrowDown", home: "Home", end: "End" }
+    const event = key.ctrl ? { key: key.name || "", ctrl: true } : names[key.name] ? { key: names[key.name], shift: !!key.shift, alt: !!key.meta } : { key: text || key.sequence || "", alt: !!key.meta }
+    if (!event.key) return false
+    const out = VibeVim.handle(this.vim, event, { text: a.text, cursor: a.cursor })
+    a.vimMode = VibeVim.BADGE[this.vim.mode]
+    if (!out.handled) return false
+    a.text = out.text
+    a.cursor = Math.max(0, Math.min(a.text.length, out.cursor))
+    if (out.send) { this.vim.mode = "insert"; a.vimMode = VibeVim.BADGE.insert; this.finish(a.text); return true }
+    this.draw()
+    return true
+  }
+
   key(text, key) {
     if (this.screen?.handleKey(key)) return
     if (key.ctrl && key.name === "c") {
@@ -192,6 +246,8 @@ class TerminalInput extends EventEmitter {
     if (key.ctrl && key.name === "b") { this.emit("background"); return }
     const a = this.active
     if (!a) return
+    if (this.vimKey(text, key)) return
+    if (this.bindingKey(text, key)) return
     if (key.ctrl && key.name === "d" && !a.text) { this.close(); return }
     if (key.name === "escape") { this.finish(null); return }
     if (a.kind === "pick") { this.pickKey(text, key); return }
@@ -269,6 +325,7 @@ class TerminalInput extends EventEmitter {
         multiline: !!options.multiline, secret: !!options.secret, history: !!options.history, palette: !!options.palette,
         historyIndex: this.history.length, draft: "", resolve, ...options,
       }
+      if (this.vim && this.active.multiline) this.active.vimMode = VibeVim.BADGE[this.vim.mode]
       this.draw()
     })
   }
@@ -328,7 +385,7 @@ class TerminalInput extends EventEmitter {
       const max = Math.max(2, (this.output.rows || 24) - 5)
       const start = Math.max(0, before.length - max)
       rows.push(...visible.slice(start, start + max).map((s, i) => c.border(i === 0 && start === 0 ? "│ › " : "│   ") + c.text(s)))
-      rows.push(c.border("└─ ") + c.dim(wrapLines("Enter send   Alt+Enter new line   Ctrl+P commands   Tab complete", columns - 3)[0]))
+      rows.push(c.border("└─ ") + c.dim(wrapLines((a.vimMode ? `-- ${a.vimMode} --   ` : "") + "Enter send   Alt+Enter new line   Ctrl+P commands   Tab complete", columns - 3)[0]))
       cursorRow = Math.min(before.length - start, rows.length - 2)
       cursorCol = 4 + cellWidth(before[before.length - 1])
     } else {

@@ -227,8 +227,10 @@ function createWindow() {
     const dock = session.fromPartition("persist:vibecoder-browser")
     dock.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
     dock.setPermissionCheckHandler(() => false)
-    win.webContents.session.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
-    win.webContents.session.setPermissionCheckHandler(() => false)
+    // Denied as before, except the microphone for voice input on the app's own page.
+    const mic = require("./mic-permission.cjs")
+    win.webContents.session.setPermissionRequestHandler(mic.requestHandler(win, APP_ENTRY))
+    win.webContents.session.setPermissionCheckHandler(mic.checkHandler(win, APP_ENTRY))
   } catch {}
 
   // dev mode: open the devtools (F12 toggles them anytime)

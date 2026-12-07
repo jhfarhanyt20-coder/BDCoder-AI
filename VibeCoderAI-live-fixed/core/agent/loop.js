@@ -562,7 +562,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
         "- When the task is done, stop using the computer and report what you saw: only what you verified on the screen.",
       ].join("\n")
     : "")
-  const sys = () => buildSystem({ agentName, cwd: session.dir, model: profile.model, home: engine?.home, extra: [agentSystem, extraSystem, playbookText, recipeText, computerText(), toolindex.catalogText(indexState), engine && typeof engine.planModeText === "function" ? engine.planModeText(session) : ""].filter(Boolean).join("\n\n") })
+  const sys = () => buildSystem({ agentName, cwd: session.dir, model: profile.model, home: engine?.home, extra: [agentSystem, extraSystem, playbookText, recipeText, computerText(), toolindex.catalogText(indexState), engine && typeof engine.planModeText === "function" ? engine.planModeText(session) : "", engine && typeof engine.outputStyleText === "function" ? engine.outputStyleText(session) : ""].filter(Boolean).join("\n\n") })
   emit({
     type: "run.start",
     agent: agentName,

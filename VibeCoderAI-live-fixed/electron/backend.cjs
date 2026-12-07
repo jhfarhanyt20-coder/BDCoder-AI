@@ -978,6 +978,35 @@ const handlers = {
     if (a.on === undefined) return { sessionId: s.id, planMode: s.planMode === true }
     return engine.setPlanMode(s.id, a.on === true, { by: "user" })
   },
+  // Composer: vim keys, custom shortcuts (~/.vibe/keybindings.json), voice, answer styles
+  composerGet: async () => {
+    const kb = require("../core/keybindings")
+    return { ...kb.loadComposer(engine.home), keybindings: kb.loadKeybindings(engine.home, "app"), voice: require("../core/voice").voiceConfig(engine.home) }
+  },
+  composerSet: async (a = {}) => {
+    const kb = require("../core/keybindings")
+    if (a.vim !== undefined) kb.setComposer(engine.home, { vim: a.vim === true })
+    if (a.voice && typeof a.voice === "object") require("../core/voice").setVoiceConfig(engine.home, { language: a.voice.language })
+    if (a.keybinding && typeof a.keybinding === "object") kb.setKeybinding(engine.home, String(a.keybinding.id || ""), a.keybinding.chord === undefined ? null : a.keybinding.chord, "app")
+    if (a.resetKeybindings === true) kb.resetKeybindings(engine.home)
+    return { ...kb.loadComposer(engine.home), keybindings: kb.loadKeybindings(engine.home, "app"), voice: require("../core/voice").voiceConfig(engine.home) }
+  },
+  voiceStatus: async (a = {}) => {
+    let profileId = ""
+    try { profileId = (idOf(a) && engine.getSession(idOf(a)).profile) || selectedProfileId() || "" } catch {}
+    return require("../core/voice").status({ home: engine.home, profileId })
+  },
+  voiceTranscribe: async (a = {}) => {
+    let profileId = ""
+    try { profileId = (idOf(a) && engine.getSession(idOf(a)).profile) || selectedProfileId() || "" } catch {}
+    return require("../core/voice").transcribe({ home: engine.home, profileId, bytes: a.bytes, mime: String(a.mime || "audio/webm"), language: a.language })
+  },
+  stylesList: async (a = {}) => require("../core/styles").listStyles({ home: engine.home, dir: a.directory || currentDirectory }).map(({ text, file, ...rest }) => ({ ...rest, preview: String(text || "").slice(0, 200) })),
+  sessionStyle: async (a = {}) => {
+    const s = requireSession(idOf(a))
+    if (a.style === undefined) return { sessionId: s.id, style: engine.outputStyleOf(s) }
+    return engine.setOutputStyle(s.id, a.style)
+  },
   clearSessionRules: async (a = {}) => { const id = idOf(a); if (id) { const s = requireSession(id); s.rules = []; engine.store.save(s) }; return { cleared: true } },
   // notes left by chats this chat moved into their own session
   sideNotes: async (a = {}) => { try { const s = engine.getSession(a.sessionID || a.sessionId); return Array.isArray(s && s.sideNotes) ? s.sideNotes : [] } catch { return [] } },
@@ -1613,7 +1642,7 @@ const handlers = {
 }
 
 const preloadNames = [
-  "info","setMode","windowTheme","windowMinimize","windowMaximize","windowClose","trustList","trustRevoke","getAllUsage","clearSessionRules","planMode","browserCreateTab","browserCloseTab","browserListTabs","browserCurrent","browserNavigate","browserScreenshot","browserEvaluate","browserSnapshot","browserClick","browserFill","browserPress","browserScroll","browserClickAt","browserType",
+  "info","setMode","windowTheme","windowMinimize","windowMaximize","windowClose","trustList","trustRevoke","getAllUsage","clearSessionRules","planMode","composerGet","composerSet","voiceStatus","voiceTranscribe","stylesList","sessionStyle","browserCreateTab","browserCloseTab","browserListTabs","browserCurrent","browserNavigate","browserScreenshot","browserEvaluate","browserSnapshot","browserClick","browserFill","browserPress","browserScroll","browserClickAt","browserType",
   "listSessions","sideNotes","createSession","getMessages","renameSession","deleteSession","revertSession","undoSession","listSnapshots","listStepSnapshots","previewSnapshot","undoStepSession","redoSession","listRedo","getTrail","prompt","queuePrompt","resumeRun","interrupt","compactSession","getCompactionSettings","setCompactionSettings","configCheck",
   "listShells","shellOutput","shellInput","backgroundSession","backgroundShell","cancelShell","setPermissions","listPermissionRequests","replyPermission","listForms","replyForm","cancelForm",
   "listModels","listAllModels","listModelLimits","setModel","providerCatalog","providerList","providerSave","providerRemove","providerDraftSave","providerDraftLoad","providerDraftRemove","providerDisabled","providerKey","providerModels","providerModel","providerMeta","fallbackGet","fallbackSave","fallbackReset",

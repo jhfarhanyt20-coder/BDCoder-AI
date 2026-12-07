@@ -1,0 +1,14 @@
+/* Composer extras: vim badge, mic button, answer-style menu, shortcut editor. */
+.vim-badge { font: 600 10px/1 var(--mono, monospace); letter-spacing: .06em; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--border, #444); color: var(--muted, #aaa); align-self: center; }
+.vim-badge[data-mode="normal"] { color: var(--accent); border-color: var(--accent); }
+.vim-badge[data-mode="visual"] { color: var(--danger); border-color: var(--danger); }
+#input.vim-normal { caret-color: transparent; }
+.voice-btn.recording { color: var(--danger); background: var(--danger-soft-bg); animation: vc-pulse 1.2s ease-in-out infinite; }
+.voice-btn.busy { opacity: .6; cursor: progress; }
+@keyframes vc-pulse { 50% { box-shadow: 0 0 0 4px var(--danger-soft-bg); } }
+#btn-style.on { color: var(--accent); }
+.style-menu { min-width: 240px; }
+.kb-row { gap: 12px; }
+.kb-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.kb-warn { margin: 8px 0; padding: 8px 10px; border-radius: 8px; color: var(--danger); background: var(--danger-soft-bg); font-size: 12px; }
+.kb-actions { display: flex; justify-content: flex-end; margin-top: 10px; }

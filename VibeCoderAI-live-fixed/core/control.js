@@ -551,6 +551,11 @@ function createControl(engine) {
     "session.plan": (a) => a.on === undefined
       ? { sessionId: a.sessionId, planMode: engine.getSession(a.sessionId).planMode === true }
       : engine.setPlanMode(a.sessionId, a.on === true, { by: "user" }),
+    // Answer style of one chat (no `style` = read it) and the styles to choose from
+    "session.style": (a) => a.style === undefined
+      ? { sessionId: a.sessionId, style: engine.outputStyleOf(engine.getSession(a.sessionId)) }
+      : engine.setOutputStyle(a.sessionId, a.style),
+    "styles.list": (a) => require("./styles").listStyles({ home, dir: a.directory ? workspace(a.directory) : undefined }).map(({ text, file, ...rest }) => ({ ...rest, preview: String(text || "").slice(0, 200) })),
     "registry.list": () => publicData(catalog.listRegistries(home)),
     "registry.add": (a) => catalog.addRegistry({ ...a, home }),
     "registry.remove": (a) => catalog.removeRegistry({ ...a, home }),

@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="skin.css" />
   <link rel="stylesheet" href="obsidian.css" />
   <link rel="stylesheet" href="polish.css" />
+  <link rel="stylesheet" href="composer-extras.css" />
 </head>
 <body>
   <div class="window-drag" id="window-drag">
@@ -251,6 +252,8 @@
 
         <div class="composer-foot">
           <button class="icon-btn" id="btn-attach" title="Attach">＋</button>
+          <button class="icon-btn voice-btn" id="btn-voice" type="button" title="Voice input: speak, then check the text before sending" aria-pressed="false">🎤</button>
+          <span class="vim-badge" id="vim-badge" hidden>INSERT</span>
           <div class="menu-wrap">
             <button class="mode-pill" id="btn-access" title="Permission mode">
               <span class="ic">🛡</span> <span id="access-label">Ask before changes</span>
@@ -289,6 +292,16 @@
               <button class="drop-item selected" data-think="Low">◐ Low<small>Default — light reasoning</small></button>
               <button class="drop-item" data-think="Medium">◑ Medium<small>Balanced reasoning</small></button>
               <button class="drop-item" data-think="High">● High<small>Deep reasoning, slower</small></button>
+            </div>
+          </div>
+          <div class="menu-wrap">
+            <button class="mode-pill" id="btn-style" type="button" title="Answer style for this chat">
+              <span class="ic">✎</span> <span id="style-label">Default</span> <span class="chev">▾</span>
+            </button>
+            <div class="drop-menu style-menu" id="style-menu" hidden>
+              <div class="drop-title">Answer style</div>
+              <div id="style-items"></div>
+              <div class="ctx-note">Add your own as .md files in ~/.vibe/styles or &lt;project&gt;/.vibe/styles.</div>
             </div>
           </div>
           <div class="menu-wrap">
@@ -1124,6 +1137,29 @@
         <div class="s-page" data-page="keyboard" hidden>
           <h1 class="s-title">Keyboard Shortcuts</h1>
           <p class="s-sub">Every shortcut BDCoder understands, grouped by where you use it.</p>
+          <div class="s-card">
+            <div class="s-row">
+              <div class="s-col">
+                <div class="s-name">Vim keys in the message box</div>
+                <div class="s-desc">Esc for normal mode (h j k l, w b e, dd, cw, yy, p, u…), i to type again. Enter still sends. Also /vim in the message box and in the CLI.</div>
+              </div>
+              <div class="toggle" id="toggle-vim" role="switch" aria-checked="false" tabindex="0"></div>
+            </div>
+            <div class="s-row">
+              <div class="s-col">
+                <div class="s-name">Voice input language</div>
+                <div class="s-desc" id="voice-status">The 🎤 button records your voice and puts the text in the box for you to check. It never sends by itself.</div>
+              </div>
+              <select id="voice-language"><option value="auto">Auto</option><option value="bn">Bangla</option><option value="en">English</option></select>
+            </div>
+          </div>
+          <div class="s-card kbd-card">
+            <div class="kbd-group">Your shortcuts</div>
+            <div class="s-desc" id="kb-file">Saved in ~/.vibe/keybindings.json (the CLI reads the same file).</div>
+            <div class="kb-warn" id="kb-warn" hidden></div>
+            <div id="kb-list"></div>
+            <div class="kb-actions"><button class="save-btn ghost" id="kb-reset" type="button">Reset all to default</button></div>
+          </div>
           <div class="s-card kbd-card">
             <div class="kbd-group">Chat</div>
               <div class="kbd-row">
@@ -1730,5 +1766,8 @@ Review my latest changes for bugs and unclear names. Focus on: $ARGUMENTS</pre>
     <script src="app/startup.js"></script>
     <script src="schedules.js"></script>
     <script src="sidebar-groups.js"></script>
+    <script src="../core/composer/vim.js"></script>
+    <script src="../core/composer/keys.js"></script>
+    <script src="composer-extras.js"></script>
 </body>
 </html>
