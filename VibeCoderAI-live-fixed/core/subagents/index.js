@@ -37,8 +37,8 @@ const PROFILES = {
   web: {
     name: "Web Researcher",
     description: "Research the web and return a readable summary.",
-    tools: ["webfetch", "read", "write", "todowrite"],
-    systemExtra: "You are a research assistant. Use webfetch to browse URLs, then write a concise, well-sourced summary. Always cite URLs.",
+    tools: ["webfetch", "websearch", "read", "write", "todowrite"],
+    systemExtra: "You are a research assistant. Use websearch to find pages and webfetch to read them, then write a concise, well-sourced summary. Always cite URLs.",
   },
   read: {
     name: "Code Explorer",

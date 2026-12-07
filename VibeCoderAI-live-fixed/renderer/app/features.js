@@ -291,8 +291,60 @@ function renderAgentList() {
   }
 }
 
+/* ---------- Settings → Browser Use → Search the web ---------- */
+// Shows the active search service and lets the user pick one and save its key.
+// The key goes to the backend (encrypted store); it is never read back here.
+let webSearchState = null
+function renderWebSearch(st) {
+  if (!st || !$("websearch-backend")) return
+  webSearchState = st
+  const sel = $("websearch-backend")
+  const want = sel.dataset.touched === "1" ? sel.value : st.picked
+  sel.value = want
+  const def = (st.backends || []).find((b) => b.id === want) || {}
+  if ($("websearch-active")) $("websearch-active").textContent = "Active: " + (st.activeLabel || "DuckDuckGo")
+  const note = $("websearch-note")
+  if (note) {
+    note.textContent = st.note || ""
+    note.hidden = !st.note
+  }
+  if ($("websearch-key-col")) $("websearch-key-col").hidden = !def.needsKey
+  if ($("websearch-key-state")) $("websearch-key-state").textContent = def.needsKey ? (def.hasKey ? "(saved)" : "(not set)") : ""
+  if ($("websearch-key")) $("websearch-key").placeholder = def.hasKey ? "Saved - paste a new key to replace it" : "Paste the key"
+  if ($("btn-websearch-remove")) $("btn-websearch-remove").hidden = !(def.needsKey && def.hasKey)
+}
+async function loadWebSearch() {
+  if (typeof vibe.webSearchStatus !== "function") return
+  const r = await vibe.webSearchStatus()
+  if (r && r.ok !== false) renderWebSearch(r.data ?? r)
+}
+async function saveWebSearch(removeKey = false) {
+  const sel = $("websearch-backend")
+  if (!sel || typeof vibe.webSearchSet !== "function") return
+  const input = $("websearch-key")
+  const key = input ? input.value.trim() : ""
+  const arg = { backend: sel.value }
+  if (removeKey) arg.key = "", arg.keyFor = sel.value
+  else if (key) arg.key = key, arg.keyFor = sel.value
+  const r = await vibe.webSearchSet(arg)
+  if (input) input.value = ""
+  if (r && r.ok === false) return showError("Could not save web search", r.error || "", { key: "websearch" })
+  sel.dataset.touched = ""
+  renderWebSearch(r.data ?? r)
+}
+$("websearch-backend")?.addEventListener("change", () => {
+  $("websearch-backend").dataset.touched = "1"
+  renderWebSearch(webSearchState)
+})
+$("btn-websearch-save")?.addEventListener("click", () => { void saveWebSearch(false) })
+$("btn-websearch-remove")?.addEventListener("click", () => { void saveWebSearch(true) })
+$("websearch-key")?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); void saveWebSearch(false) }
+})
+
 /* ---------- browser use ---------- */
 async function loadBrowserUse() {
+  void loadWebSearch().catch(() => {})
   const btn = $("btn-browser-install")
   if (!btn || !vibe.builtins) return
   const res = await vibe.builtins({ directory: projectDir })

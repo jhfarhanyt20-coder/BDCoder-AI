@@ -16,7 +16,7 @@
 /** Tools that only read, by name. Everything else is refused in Blueprint mode. */
 const READ_TOOLS = new Set([
   "read", "list", "grep", "glob", "diagnostics",
-  "webfetch", "websearch",
+  "webfetch", "websearch", "notebook_read",
   "todowrite", "question", "skill", "playbook", "memory",
   "subagentResult", "subagentStatus", "subagentStop",
   "shellList", "shellOutput",

@@ -31,8 +31,10 @@ const { memory } = require("./memory")
 const { subagentResult, subagentStatus, subagentStop } = require("./subagent")
 const { newSession } = require("./session")
 const { planEnter, planExit } = require("./plan")
+const { websearch } = require("./websearch")
+const { notebook_read, notebook_edit, notebook_run } = require("./notebook")
 
-const ALL = [read, write, edit, multiedit, apply_patch, list, bash, shellList, shellOutput, shellInput, diagnostics, grep, glob, todowrite, question, webfetch, playbook, skill, memory, subagentResult, subagentStatus, subagentStop, newSession, planEnter, planExit]
+const ALL = [read, write, edit, multiedit, apply_patch, list, bash, shellList, shellOutput, shellInput, diagnostics, grep, glob, todowrite, question, webfetch, websearch, playbook, skill, memory, subagentResult, subagentStatus, subagentStop, newSession, planEnter, planExit, notebook_read, notebook_edit, notebook_run]
 
 // Browser tools (optional - require electron backend)
 try {
