@@ -136,18 +136,28 @@
   }
 
   /** Apply one BDCoder event to the chat state. Returns the same state object. */
+  /** A live thought ends ("Thought for Ns") when the model starts answering or acting. */
+  function endThought(state, ev) {
+    const th = state.thinking
+    if (!th) return
+    th.live = false
+    const end = Number(ev && ev.time) || Date.now()
+    th.secs = Math.max(1, Math.round((end - (th.startedAt || end)) / 1000))
+    state.thinking = null
+  }
   function applyEvent(state, ev) {
     if (!ev || !state) return state
     const t = ev.type
     const tools = () => state.items.filter((i) => i.kind === "tool")
+    if (t === "text.delta" || t === "tool.start" || t === "step.end" || t === "done" || t === "error" || t === "permission.ask" || t === "question.ask") endThought(state, ev)
     if (t === "run.start") { state.busy = true; state.error = "" }
-    else if (t === "step.start") { state.current = null; state.thinking = null }
+    else if (t === "step.start") { endThought(state, ev); state.current = null }
     else if (t === "text.delta") {
       if (!state.current) { state.current = { kind: "assistant", text: "" }; state.items.push(state.current) }
       state.current.text += String(ev.delta || "")
     } else if (t === "text.reset") { if (state.current) state.current.text = "" }
     else if (t === "reasoning.delta") {
-      if (!state.thinking) { state.thinking = { kind: "thinking", text: "" }; state.items.push(state.thinking) }
+      if (!state.thinking) { state.thinking = { kind: "thinking", text: "", live: true, startedAt: Number(ev.time) || Date.now() }; state.items.push(state.thinking) }
       state.thinking.text += String(ev.delta || "")
     } else if (t === "tool.start") {
       state.current = null
@@ -179,7 +189,7 @@
     else if (t === "compaction.start") state.items.push({ kind: "notice", text: "Summarizing older messages…" })
     else if (t === "error") { state.error = String(ev.message || "Something went wrong."); state.items.push({ kind: "error", text: state.error }) }
     else if (t === "done") {
-      state.busy = false; state.current = null; state.thinking = null
+      state.busy = false; state.current = null
       for (const r of tools()) if (r.status === "running") r.status = ev.reason === "interrupted" ? "stopped" : "done"
       if (ev.reason === "interrupted") state.items.push({ kind: "notice", text: "Stopped." })
       state.permissions = []
@@ -199,6 +209,12 @@
     return st
   }
 
+  /** "Thinking" while live, then "Thought for 12s" (or "Thought" when the time is unknown). */
+  function thoughtLabel(item) {
+    if (item.live) return "Thinking"
+    return item.secs ? `Thought for ${item.secs}s` : "Thought"
+  }
+
   /** Mode chip label for the composer. */
   function modeLabel(access, planMode) {
     if (planMode) return "Plan mode"
@@ -214,5 +230,5 @@
     return out
   }
 
-  return { escapeHtml, markdown, inline, toolLabel, toolSubject, permissionView, formView, todoRows, emptyState, applyEvent, stateFromSession, modeLabel, mentions, TOOL_LABELS }
+  return { escapeHtml, markdown, inline, thoughtLabel, toolLabel, toolSubject, permissionView, formView, todoRows, emptyState, applyEvent, stateFromSession, modeLabel, mentions, TOOL_LABELS }
 })

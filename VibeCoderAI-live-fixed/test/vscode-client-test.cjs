@@ -204,6 +204,20 @@ async function main() {
     assert.deepStrictEqual(st.todos.map((t) => t.mark), ["✓", "▸"])
     assert.strictEqual(st.busy, false)
     assert.strictEqual(st.queued.length, 0)
+    // thinking: live box while the model thinks, then "Thought for Ns"
+    const th = R.emptyState({ id: "s2" })
+    R.applyEvent(th, { type: "run.start" })
+    R.applyEvent(th, { type: "reasoning.delta", delta: "line 1\n", time: 1000 })
+    assert.strictEqual(th.items[0].live, true)
+    assert.strictEqual(R.thoughtLabel(th.items[0]), "Thinking")
+    R.applyEvent(th, { type: "reasoning.delta", delta: "line 2", time: 5000 })
+    R.applyEvent(th, { type: "tool.start", id: "t", name: "bash", args: { command: "ls" }, time: 11000 })
+    assert.strictEqual(th.items[0].live, false)
+    assert.strictEqual(R.thoughtLabel(th.items[0]), "Thought for 10s")
+    R.applyEvent(th, { type: "reasoning.delta", delta: "again", time: 12000 })
+    assert.strictEqual(th.items.filter((i) => i.kind === "thinking").length, 2, "a new thought after a tool gets its own box")
+    R.applyEvent(th, { type: "done", reason: "stop", time: 15000 })
+    assert.ok(th.items.every((i) => i.kind !== "thinking" || !i.live), "done ends a live thought")
     ok("render: safe markdown, the app's tool labels, permission / plan / offer cards, streaming reducer")
   }
 
@@ -382,6 +396,17 @@ async function main() {
     assert.strictEqual(again.items[1].status, "done")
     const rows = await client.call("sessions", { dir: proj })
     assert.ok(rows.some((r) => r.id === s.id && r.title === "VS Code chat"), "history list for the folder")
+    if (process.platform === "win32") {
+      const flipped = proj.replace(/^([A-Za-z]):/, (_m, d) => (d === d.toUpperCase() ? d.toLowerCase() : d.toUpperCase()) + ":")
+      assert.ok((await client.call("sessions", { dir: flipped })).some((r) => r.id === s.id), "VS Code's c:\ and the app's C:\ are the same folder")
+      const made = await client.call("create", { dir: flipped.replace(/^[A-Z]:/, (x) => x.toLowerCase()), profile: "mock" })
+      assert.ok(/^[A-Z]:/.test(made.dir), "new chats are saved with the drive letter the app uses")
+      await client.call("delete", { sessionId: made.id })
+    }
+    const vst = await client.call("voice.status", { sessionId: s.id })
+    assert.strictEqual(typeof vst.available, "boolean")
+    assert.ok(vst.message, "voice status explains what speech-to-text it would use, or that none is set up")
+    await assert.rejects(client.call("voice.stop", {}), /Not recording/)
     ok("agent channel: info (models, styles, settings), new chat, a streamed turn with a permission card answered from VS Code, transcript, history")
 
     // queue: a message sent while the chat works waits and runs after
@@ -585,6 +610,17 @@ async function main() {
     assert.ok(/script-src 'nonce-[^']+'/.test(html) && !/style="/.test(html) && !/<script>/.test(html), "strict CSP: nonce scripts, no inline styles or scripts")
     assert.ok(html.includes("lib/render.js") && html.includes("media/chat.js"))
     const chatSrc = fs.readFileSync(path.join(ext, "media", "chat.js"), "utf8")
+    // the app's own chat helpers are used unchanged (synced by scripts/build-vsix.cjs)
+    for (const [from, to] of [["icons.js", "icons.js"], ["markdown.js", "markdown.js"], ["vendor/marked.min.js", "marked.min.js"], ["vendor/purify.min.js", "purify.min.js"]]) {
+      assert.strictEqual(fs.readFileSync(path.join(ext, "media", "app", to), "utf8"), fs.readFileSync(path.join(root, "renderer", from), "utf8"), `media/app/${to} is the app's ${from} (run node scripts/build-vsix.cjs --sync-only)`)
+      assert.ok(html.includes(`media/app/${to}`), `${to} is loaded in the panel`)
+    }
+    for (const cls of ["thought", "th-label", "th-body", "act-head", "act-title", "act-ic", "session-list", "is-running", "agent-running", "perm-card", "q-card"]) assert.ok(chatSrc.includes(cls) || fs.readFileSync(path.join(ext, "media", "chat.css"), "utf8").includes(cls), "app markup class " + cls)
+    const css = fs.readFileSync(path.join(ext, "media", "chat.css"), "utf8")
+    for (const k of ["vc-shimmer", "vc-sweep", "mask-image", "prefers-reduced-motion"]) assert.ok(css.includes(k), "running / thinking animation " + k)
+    assert.ok(html.includes('id="mic"'), "mic button in the composer")
+    await wv.send({ type: "voice", action: "start" })
+    assert.ok(wv.posted.some((m) => m.type === "voice"), "the mic answers with a state or a clear message")
     const setSrc = fs.readFileSync(path.join(ext, "media", "settings.js"), "utf8")
     for (const m of setSrc.matchAll(/\$\("([\w-]+)"\)/g)) assert.ok(html.includes(`id="${m[1]}"`), "settings script uses #" + m[1])
     assert.ok(html.indexOf("media/settings.js") < html.indexOf("media/chat.js"), "settings.js loads before chat.js")

@@ -21,6 +21,12 @@ function slimEvent(ev) {
   return out
 }
 
+/** A folder path compared the way the file system does (no case on Windows). */
+function sameDir(dir) {
+  const r = require("path").resolve(String(dir || ""))
+  return process.platform === "win32" ? r.toLowerCase() : r
+}
+
 /** Session summary for a history list. */
 function sessionRow(s, engine) {
   return {
@@ -87,6 +93,7 @@ function attachAgent(peer, { engine, info = {} } = {}) {
   const queues = new Map() // sessionId -> [{ id, text, files, opts }]
   const running = new Set() // prompts this editor started and is draining
   let closed = false
+  let recording = null // voice input in progress
 
   const send = (ev) => { if (!closed) peer.notify("agent.event", slimEvent(ev)) }
   const off = engine.on((ev) => {
@@ -194,11 +201,18 @@ function attachAgent(peer, { engine, info = {} } = {}) {
       }
     },
     "agent.models": () => modelChoices(engine),
-    "agent.sessions": (p = {}) => engine.listSessions(p.dir ? { dir: String(p.dir) } : undefined).map((s) => sessionRow(s, engine)).sort((a, b) => b.updated - a.updated).slice(0, Math.max(1, Math.min(500, Number(p.limit) || 100))),
+    // Chats of a folder. The folder is compared without case on Windows: VS Code says
+    // "c:\work", the app saved "C:\work" for the same folder.
+    "agent.sessions": (p = {}) => {
+      const want = p.dir ? sameDir(String(p.dir)) : null
+      return engine.listSessions().filter((s) => !want || sameDir(s.dir) === want).map((s) => sessionRow(s, engine)).sort((a, b) => b.updated - a.updated).slice(0, Math.max(1, Math.min(500, Number(p.limit) || 100)))
+    },
     "agent.open": (p = {}) => openSession(String(p.sessionId || "")),
     "agent.create": async (p = {}) => {
       const profile = p.profile ? await resolveModel(p.profile) : undefined
-      const s = engine.createSession({ dir: p.dir ? String(p.dir) : undefined, profile, title: p.title ? String(p.title).slice(0, 120) : undefined })
+      // "c:\x" from VS Code is saved as "C:\x", like the app and the CLI save it.
+      const dir = p.dir ? String(p.dir).replace(/^([a-z]):/, (_m, d) => d.toUpperCase() + ":") : undefined
+      const s = engine.createSession({ dir, profile, title: p.title ? String(p.title).slice(0, 120) : undefined })
       applyModes(s.id, p)
       return openSession(s.id)
     },
@@ -240,6 +254,28 @@ function attachAgent(peer, { engine, info = {} } = {}) {
       lastJson = JSON.stringify(settings.readSettings({ home, engine }))
       return { id: p.id, value }
     },
+    // Voice input, like the app's mic button: record on this computer (sox or
+    // ffmpeg), then speech-to-text through the chat's provider or a local whisper.
+    "agent.voice.status": async (p = {}) => {
+      let profileId = ""
+      try { profileId = p.sessionId ? engine.getSession(String(p.sessionId)).profile : "" } catch {}
+      return require("../voice").status({ home, profileId: profileId || p.profile || "" })
+    },
+    "agent.voice.start": async () => {
+      if (recording) throw new Error("Already recording.")
+      recording = await require("../voice").startRecording()
+      return { recording: true, tool: recording.tool }
+    },
+    "agent.voice.stop": async (p = {}) => {
+      const rec = recording
+      recording = null
+      if (!rec) throw new Error("Not recording.")
+      const bytes = await rec.stop()
+      if (p.cancel) return { text: "" }
+      let profileId = ""
+      try { profileId = p.sessionId ? engine.getSession(String(p.sessionId)).profile : "" } catch {}
+      return require("../voice").transcribe({ home, profileId: profileId || p.profile || "", bytes, mime: "audio/wav" })
+    },
     // The BDCoder Settings pages (same pages as the app; core/bridge/pages.js).
     "agent.page": (p = {}) => require("./pages").pageData(engine, String(p.page || ""), { directory: p.directory ? String(p.directory) : undefined }),
     "agent.pageAction": async (p = {}) => {
@@ -255,6 +291,7 @@ function attachAgent(peer, { engine, info = {} } = {}) {
   peer.on("close", () => {
     closed = true
     off()
+    if (recording) { const r = recording; recording = null; r.stop().catch(() => {}) }
     clearTimeout(timer)
     try { watcher && watcher.close() } catch {}
     queues.clear()

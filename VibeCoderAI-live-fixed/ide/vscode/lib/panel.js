@@ -71,15 +71,15 @@ class ChatPanel {
 <div class="top"><span class="status-dot off" id="dot"></span><span class="title" id="title">New chat</span>
 <button class="icon-btn" id="newChat" title="New chat">＋</button><button class="icon-btn" id="historyBtn" title="Chats in this folder">☰</button><button class="icon-btn" id="settingsBtn" title="BDCoder settings">⚙</button></div>
 <div class="banner hidden" id="banner"></div>
-<div class="history hidden" id="history"><h3>Chats in this folder</h3><div id="historyList"></div><button class="btn secondary" id="backBtn">Back to chat</button></div>
-<div class="chat" id="main"><div class="welcome" id="welcome"><b>BDCoder</b><br>Ask about this project, or have BDCoder change it.<br>Type @ to mention a file, or attach your selection.</div><div id="items"></div><div id="cards"></div></div>
+<div class="history hidden" id="history"><div class="history-head"><h3>Chats in this folder</h3><button class="icon-btn" id="historyNew" title="New chat" data-label="New chat">＋ New chat</button></div><div id="historyList"></div></div>
+<div class="chat" id="main"><div class="welcome" id="welcome"><b>BDCoder</b><br>Ask about this project, or have BDCoder change it.<br>Type @ to mention a file, or attach your selection.</div><div id="items"></div><div class="working hidden" id="working"><span></span><span></span><span></span></div><div id="cards"></div></div>
 <div class="settings hidden" id="settingsView"><nav class="snav" id="snav"></nav><div class="spage" id="spage"></div><div class="stoast hidden" id="stoast"></div></div>
 <div class="todos hidden" id="todos"></div>
 <div class="composer" id="composer"><div class="queued hidden" id="queued"></div><div class="chips" id="chips"></div>
 <textarea class="input" id="input" rows="3" placeholder="Ask BDCoder…"></textarea>
 <div class="controls"><select id="model" title="Model"></select><select id="mode" title="Permission mode"><option value="ask">Ask</option><option value="auto">Auto</option><option value="full">Full Access</option><option value="plan">Plan mode</option></select><select id="thinking" title="Thinking level"></select><select id="style" title="Answer style"></select>
-<span class="grow"></span><button class="icon-btn" id="mention" title="Mention a file (@)">@</button><button class="icon-btn" id="attachSel" title="Attach the current selection">⧉</button><button class="icon-btn" id="attachFile" title="Attach files">📎</button><button class="btn send" id="send">Send</button></div></div>
-<script nonce="${nonce}" src="${uri("lib", "render.js")}"></script><script nonce="${nonce}" src="${uri("media", "settings.js")}"></script><script nonce="${nonce}" src="${uri("media", "chat.js")}"></script>
+<span class="grow"></span><button class="icon-btn" id="mention" title="Mention a file (@)">@</button><button class="icon-btn" id="attachSel" title="Attach the current selection">⧉</button><button class="icon-btn" id="attachFile" title="Attach files">📎</button><button class="icon-btn voice-btn" id="mic" title="Voice input: speak, then check the text in the box">🎤</button><button class="btn send" id="send">Send</button></div></div>
+<script nonce="${nonce}" src="${uri("media", "app/purify.min.js")}"></script><script nonce="${nonce}" src="${uri("media", "app/marked.min.js")}"></script><script nonce="${nonce}" src="${uri("media", "app/markdown.js")}"></script><script nonce="${nonce}" src="${uri("media", "app/icons.js")}"></script><script nonce="${nonce}" src="${uri("lib", "render.js")}"></script><script nonce="${nonce}" src="${uri("media", "settings.js")}"></script><script nonce="${nonce}" src="${uri("media", "chat.js")}"></script>
 </body></html>`
   }
   post(type, data = {}) { if (this.view) this.view.webview.postMessage({ type, ...data }) }
@@ -113,7 +113,8 @@ class ChatPanel {
       if (this.sessionId) await this.open(this.sessionId)
     } catch (e) { this.post("error", { text: e.message }) }
   }
-  folder() { return this.d.folders()[0] || undefined }
+  // "c:\x" from VS Code is the same folder the app saves as "C:\x".
+  folder() { const f = this.d.folders()[0]; return f ? f.replace(/^([a-z]):/, (_m, d) => d.toUpperCase() + ":") : undefined }
 
   async onMessage(m) {
     if (await this.settings.onMessage(m, (type, data) => this.post(type, data))) return
@@ -141,6 +142,7 @@ class ChatPanel {
       case "setMode": return this.setMode(m.mode)
       case "setThinking": this.composer.thinking = m.level || ""; return
       case "setStyle": this.composer.style = m.style || "default"; if (this.sessionId) await c.call("mode", { sessionId: this.sessionId, style: this.composer.style }); return
+      case "voice": return this.voice(m.action)
       case "attachSelection": return this.attachSelection()
       case "attachFile": return this.attachFiles()
       case "mention": return this.mention(!!m.typed)
@@ -182,6 +184,7 @@ class ChatPanel {
     const s = await this.d.client.call("create", { dir: this.folder(), profile: this.composer.model || undefined, title, ...this.modeParams(), style: this.composer.style !== "default" ? this.composer.style : undefined })
     this.sessionId = s.id
     this.session = s
+    this.post("sessionId", { id: s.id })
     return s
   }
   async send(text, { files = [], thinking } = {}) {
@@ -248,6 +251,28 @@ class ChatPanel {
     const pick = await this.vs.window.showQuickPick(items, { placeHolder: "Mention a file", matchOnDescription: true })
     if (pick) this.post("insert", { text: pick.label, replaceAt: typed })
     else this.post("focus")
+  }
+
+  /**
+   * The mic, like the app's: record on this computer, then speech-to-text through
+   * the chat's provider (OpenAI / Groq whisper...) or a local whisper. A clear
+   * message when none is set up.
+   */
+  async voice(action) {
+    const c = this.d.client
+    if (!(await this.ensure())) return this.post("voice", { state: "idle" })
+    try {
+      if (action === "start") {
+        const st = await c.call("voice.status", { sessionId: this.sessionId || undefined, profile: this.composer.model || undefined })
+        if (!st.available) return this.post("voice", { state: "idle", error: st.message || "No speech-to-text is set up." })
+        await c.call("voice.start", {})
+        return this.post("voice", { state: "recording" })
+      }
+      const r = await c.call("voice.stop", { sessionId: this.sessionId || undefined, profile: this.composer.model || undefined }, { timeoutMs: 180000 })
+      return this.post("voice", { state: "idle", text: r.text || "", error: r.text ? "" : "No speech was heard. Try again a little closer to the microphone." })
+    } catch (e) {
+      return this.post("voice", { state: "idle", error: e.message })
+    }
   }
 
   /** BDCoder Settings in an editor tab: the app's left navigation and pages, full width. */

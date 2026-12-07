@@ -5,7 +5,7 @@
 // build a .vsix with `npx @vscode/vsce package`. vsce is fetched by npx at
 // build time; it is never a dependency of the extension or of the BDCoder app.
 //   node scripts/build-vsix.cjs              sync + package (bdcoder-tether-<version>.vsix)
-//   node scripts/build-vsix.cjs --sync-only  only refresh lib/frames.js, lib/peer.js and package.json settings
+//   node scripts/build-vsix.cjs --sync-only  only refresh lib/frames.js, lib/peer.js, media/app/* and package.json settings
 const fs = require("fs")
 const path = require("path")
 const { spawnSync } = require("child_process")
@@ -17,6 +17,15 @@ for (const name of ["frames.js", "peer.js"]) {
   if (!fs.existsSync(from)) { console.error(`Missing ${from}; run this from the BDCoder repository.`); process.exit(1) }
   fs.copyFileSync(from, path.join(ext, "lib", name))
   console.log(`synced lib/${name}`)
+}
+// The desktop app's own chat helpers, used unchanged in the panel: line icons,
+// safe markdown, and the marked / DOMPurify copies the app ships in renderer/vendor.
+const renderer = path.resolve(ext, "..", "..", "renderer")
+const APP_FILES = [["icons.js", "icons.js"], ["markdown.js", "markdown.js"], ["vendor/marked.min.js", "marked.min.js"], ["vendor/purify.min.js", "purify.min.js"]]
+fs.mkdirSync(path.join(ext, "media", "app"), { recursive: true })
+for (const [from, to] of APP_FILES) {
+  fs.copyFileSync(path.join(renderer, from), path.join(ext, "media", "app", to))
+  console.log(`synced media/app/${to}`)
 }
 const pkgFile = path.join(ext, "package.json")
 const pkg = JSON.parse(fs.readFileSync(pkgFile, "utf8"))

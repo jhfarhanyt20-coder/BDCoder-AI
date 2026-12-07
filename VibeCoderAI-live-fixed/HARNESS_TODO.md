@@ -1097,3 +1097,16 @@ Branch only, not merged, not pushed; the extension is not published.
   nothing secret in VS Code settings. The VS Code Settings UI mapping stays; both write the
   same files. Live 2026-12-07: nav, Model settings, Keyboard (Vim switch wrote composer.json
   and VS Code's setting followed), Usage, MCP Servers, wide editor tab.
+- **Panel polish to the app's level** (user: "not professional yet"): the panel now uses the app's
+  own `renderer/icons.js`, `renderer/markdown.js` and its vendored marked / DOMPurify (synced
+  unchanged into `ide/vscode/media/app/`, test-checked), the app's markup (`.msg`/`.bubble`,
+  `.thought`, `.act` rows, `.session-list`) and its animations ported to VS Code colours:
+  live Thinking box (newest 3 lines rising, top fade, label shimmer, seconds counter) that folds
+  to "Thought for Ns"; running rows get the title sweep and a moving highlight; working dots;
+  all off under reduced motion. History: folder match ignores drive-letter case (VS Code says
+  `c:\`, the app saves `C:\`) — that is why the list was empty; new chats are saved with `C:\`.
+  Mic: `agent.voice.status/start/stop` record on this computer (sox/ffmpeg) and transcribe with
+  the chat's provider or a local whisper, with the same "not set up" message as the app.
+  Checked in the browser pane with the real webview code (thinking live → Thought for 10s,
+  running Shell row, markdown + Copy, tasks, history list). Not re-checked in real VS Code: a
+  VS Code update was pending and blocked new windows; the mic was not tried with a real microphone.
