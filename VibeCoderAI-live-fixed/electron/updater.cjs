@@ -46,6 +46,77 @@ let getBusyFn = null
 
 const pkg = (() => { try { return require("../package.json") } catch { return {} } })()
 
+// Windows uses electron-updater with latest.yml (unchanged). macOS and Linux
+// builds are unsigned and their releases carry no latest-mac.yml /
+// latest-linux.yml yet, so there is no in-app install path: they check the
+// GitHub "latest release" API, and "Update Now" opens the release page so the
+// user can download the new installer. VIBE_UPDATER_MODE=auto|manual
+// overrides the choice (tests).
+function updaterMode() {
+  const m = String(process.env.VIBE_UPDATER_MODE || "").toLowerCase()
+  if (m === "auto" || m === "manual") return m
+  return process.platform === "win32" ? "auto" : "manual"
+}
+const manualMode = () => updaterMode() === "manual"
+
+function feed() {
+  const p = (pkg.build && pkg.build.publish) || {}
+  return { owner: p.owner || "jhfarhanyt20-coder", repo: p.repo || "BDCoder-AI" }
+}
+function releasesPage(tag) {
+  const { owner, repo } = feed()
+  return `https://github.com/${owner}/${repo}/releases/${tag ? "tag/" + encodeURIComponent(tag) : "latest"}`
+}
+
+/** "0.3.10" > "0.3.9": numeric compare of dotted versions (pre-release tags ignored). */
+function compareVersions(a, b) {
+  const pa = String(a || "").replace(/^v/i, "").split(/[-+]/)[0].split(".").map((n) => parseInt(n, 10) || 0)
+  const pb = String(b || "").replace(/^v/i, "").split(/[-+]/)[0].split(".").map((n) => parseInt(n, 10) || 0)
+  for (let i = 0; i < Math.max(pa.length, pb.length, 3); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0)
+    if (d) return d > 0 ? 1 : -1
+  }
+  return 0
+}
+
+// Injectable for tests: returns the parsed JSON of the latest stable release.
+let fetchLatestRelease = async () => {
+  const { owner, repo } = feed()
+  const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/releases/latest`, {
+    headers: { Accept: "application/vnd.github+json", "User-Agent": `VibeCoderAI/${pkg.version || "0"}` },
+    signal: AbortSignal.timeout(20000),
+  })
+  if (!res.ok) throw new Error(`GitHub answered ${res.status} for the latest release`)
+  return res.json()
+}
+let openExternalFn = (url) => {
+  try { const { shell } = require("electron"); if (shell && shell.openExternal) return shell.openExternal(url) } catch {}
+  return require("../core/platform").openExternal(url)
+}
+function _setManualHooks({ fetchLatest, openExternal } = {}) {
+  if (typeof fetchLatest === "function") fetchLatestRelease = fetchLatest
+  if (typeof openExternal === "function") openExternalFn = openExternal
+}
+
+async function manualCheck() {
+  emit("checking", {})
+  const rel = await fetchLatestRelease()
+  lastCheckedAt = Date.now()
+  const version = String((rel && (rel.tag_name || rel.name)) || "").replace(/^v/i, "")
+  if (!version) throw new Error("The latest release has no version")
+  const url = (rel && rel.html_url && /^https:\/\/github\.com\//.test(rel.html_url)) ? rel.html_url : releasesPage("v" + version)
+  if (!rel.prerelease && compareVersions(version, pkg.version) > 0) {
+    emit("update-available", {
+      version,
+      releaseName: rel.name || null,
+      releaseDate: rel.published_at || null,
+      notes: typeof rel.body === "string" ? rel.body.slice(0, 20000) : null,
+      manual: true,
+      releaseUrl: url,
+    })
+  } else emit("update-not-available", { version: pkg.version || version, manual: true })
+}
+
 function enabled() {
   return !!(app && app.isPackaged && pkg.version)
 }
@@ -123,8 +194,11 @@ async function checkForUpdates({ silent = false } = {}) {
   }
   if (checkingPromise) return { ok: true, alreadyChecking: true }
   try {
-    const au = ensureAutoUpdater()
-    checkingPromise = au.checkForUpdates().then(() => null, (e) => { throw e })
+    if (manualMode()) checkingPromise = manualCheck()
+    else {
+      const au = ensureAutoUpdater()
+      checkingPromise = au.checkForUpdates().then(() => null, (e) => { throw e })
+    }
     await checkingPromise
     checkingPromise = null
     return { ok: true }
@@ -142,6 +216,18 @@ async function checkForUpdates({ silent = false } = {}) {
  */
 async function downloadUpdate() {
   if (!enabled()) return { ok: false, error: "Updates are only available in the packaged app." }
+  if (manualMode()) {
+    // No in-app install path on macOS / Linux yet: open the release page.
+    const p = lastPayload || {}
+    const url = p.releaseUrl || releasesPage(p.version ? "v" + p.version : "")
+    try { await openExternalFn(url) } catch (err) {
+      const message = String((err && err.message) || err || "Could not open the release page")
+      emit("error", { message })
+      return { ok: false, error: message }
+    }
+    if (lastState === "update-available") emit("update-available", { ...p, opened: true })
+    return { ok: true, manual: true, url }
+  }
   try {
     const au = ensureAutoUpdater()
     // A manual download must still work when the user turned automatic
@@ -172,6 +258,7 @@ async function installUpdate() {
   if (isBusy()) {
     return { ok: false, error: "An agent run is active. Stop it before installing the update." }
   }
+  if (manualMode()) return { ok: false, manual: true, error: `On this system, install the new version from the release page: ${releasesPage()}` }
   try {
     const au = ensureAutoUpdater()
     // quitAndInstall may throw if it is called before a download completed.
@@ -187,6 +274,7 @@ function getStatus() {
     enabled: enabled(),
     version: pkg.version || null,
     channel: "stable",
+    mode: updaterMode(),
     state: lastState || (enabled() ? "idle" : "disabled"),
     payload: lastPayload || null,
     lastCheckedAt: lastCheckedAt || null,
@@ -250,4 +338,8 @@ module.exports = {
   startPeriodicCheck,
   stop,
   PREF_KEY,
+  updaterMode,
+  compareVersions,
+  releasesPage,
+  _setManualHooks,
 }

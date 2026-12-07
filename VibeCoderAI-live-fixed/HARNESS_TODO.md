@@ -1029,3 +1029,17 @@ Branch only, not merged, not pushed; release only on the user's word.
 - Not done: multiedit/apply_patch prompts still answer only on the card; the extension
   was not run inside a real VS Code here (protocol tested with a fake client).
 - Tests: `test/bridge-test.cjs` (in `npm test`, last).
+
+## 27. macOS and Linux (unreleased)
+
+- `core/platform.js`: shell (bash, `/bin/sh` fallback), kill, PATH lookup, npm
+  shims, links, app data folders, Bangla fonts, Ctrl/Cmd labels, Computer Use
+  gating. Windows behaviour unchanged. Details: `docs/PLATFORMS.md`.
+- Updater: Windows keeps electron-updater + `latest.yml`; macOS / Linux check the
+  GitHub latest-release API and Update Now opens the release page (no in-app
+  install path there yet). `VIBE_UPDATER_MODE` overrides (tests).
+- Electron: macOS app/Edit/Window menu, `build/icon.png` (512 px) off Windows.
+- Packaging: `build.mac` (dmg + zip, x64 + arm64, unsigned), `build.linux`
+  (AppImage + deb, x64); `.github/workflows/build-mac-linux.yml` runs `npm test`
+  and builds on macos-latest + ubuntu-latest, artifacts only, never releases.
+- Tests: `test/platform-test.cjs` (in `npm test`).
