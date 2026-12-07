@@ -1,73 +1,83 @@
 "use strict"
-// BDCoder Tether for VS Code: connects this window to a running BDCoder (app or
-// `vibe chat`) through its local bridge. Only the `vscode` API and Node's own
-// modules; protocol in ide/PROTOCOL.md.
+// BDCoder for VS Code: a chat panel that runs on the same BDCoder engine as the
+// app and the CLI, plus the Tether editor bridge (selection, diagnostics, the
+// diff view for edits). Only the `vscode` API and Node's own modules; protocol
+// in ide/PROTOCOL.md.
 const vscode = require("vscode")
 const fs = require("fs")
 const path = require("path")
 const { connectClient } = require("./lib/peer")
 const { homeDir, findBridges } = require("./lib/locks")
+const { findEngine, startEngine, launchApp } = require("./lib/engine")
+const { BDCoderClient } = require("./lib/client")
+const { ChatPanel, VIEW_ID } = require("./lib/panel")
+const { SettingsSync } = require("./lib/sync")
+const { FileFollower } = require("./lib/follow")
 
 const SCHEME = "bdcoder-tether"
-let peer = null
-let bridge = null
+let client = null
+let panel = null
+let sync = null
 let status = null
 let retry = null
 let watcher = null
 let disposed = false
+let output = null
 const docs = new Map() // uri path -> text (virtual before/after documents)
 const diffs = new Map() // diffId -> { resolve, right, left, file }
 let current = null // diffId shown most recently
 const emitter = new vscode.EventEmitter()
 
 function folders() { return (vscode.workspace.workspaceFolders || []).filter((f) => f.uri.scheme === "file").map((f) => f.uri.fsPath) }
-function home() { return homeDir(vscode.workspace.getConfiguration("bdcoder").get("home") || "") }
+function config() { return vscode.workspace.getConfiguration("bdcoder") }
+function home() { return homeDir(config().get("home") || "") }
+function log(text) {
+  if (output) output.appendLine(String(text).trimEnd())
+  // Dev aid: BDCODER_LOG=<file> also writes the log to a file.
+  if (process.env.BDCODER_LOG) { try { fs.appendFileSync(process.env.BDCODER_LOG, new Date().toISOString() + " " + String(text).trimEnd() + "\n") } catch {} }
+}
+const peerNow = () => (client && client.peer) || null
 
 function setStatus() {
   if (!status) return
-  if (peer) {
+  const st = client ? client.status() : { connected: false }
+  if (st.connected) {
     status.text = "$(plug) BDCoder"
-    status.tooltip = `Connected to ${bridge && bridge.app || "BDCoder"} (port ${bridge && bridge.port}). Type @selection in BDCoder to use your selection.`
+    status.tooltip = `Connected to BDCoder ${st.version || ""}${st.mode === "started" ? " (engine started by VS Code)" : ""}. Click to open the chat.`
   } else {
     status.text = "$(debug-disconnect) BDCoder"
-    status.tooltip = "BDCoder is not running for this folder. Start the BDCoder app or `vibe chat`; this connects by itself."
+    status.tooltip = "BDCoder is not connected. Click to open the chat; it starts BDCoder's engine when needed."
   }
 }
 
 function scheduleConnect(ms = 4000) {
-  if (disposed || peer || retry) return
+  if (disposed || peerNow() || retry) return
   retry = setTimeout(() => { retry = null; connect().catch(() => scheduleConnect()) }, ms)
 }
 
-async function connect() {
-  if (peer || disposed) return
-  const list = findBridges(home(), folders())
-  for (const lock of list) {
-    try {
-      const p = await connectClient({ port: lock.port, token: lock.token })
-      peer = p; bridge = lock
-      wire(p)
-      await p.request("hello", { editor: "vscode", name: "VS Code", version: vscode.version, workspaceFolders: folders() }, { timeoutMs: 5000 })
-      setStatus()
-      sendSelection(vscode.window.activeTextEditor, { quiet: true })
-      return
-    } catch {
-      if (peer) { try { peer.close() } catch {} ; peer = null; bridge = null }
-    }
+/** Connect to BDCoder. opts.start lets it start an engine (the chat panel needs one). */
+async function connect(opts = {}) {
+  if (disposed) return
+  const start = !!opts.start && config().get("engine.autoStart", true) !== false
+  try {
+    await client.connect({ start })
+  } catch (e) {
+    log("connect: " + e.message)
+    setStatus()
+    if (opts.start) throw e
   }
   setStatus()
-  scheduleConnect()
+  if (!peerNow()) scheduleConnect()
 }
 
 function wire(p) {
   p.on("close", () => {
-    if (peer === p) { peer = null; bridge = null }
     for (const [id, d] of diffs) { d.resolve({ accepted: false, reason: "disconnected" }); closeDiffTab(id) }
     setStatus()
     scheduleConnect(1500)
   })
   p.handle("openDiff", (params) => openDiff(params))
-  p.handle("closeDiff", (params) => { const d = diffs.get(params.diffId); if (d) { d.resolve({ accepted: false, reason: "answered in BDCoder" }); closeDiffTab(params.diffId) } })
+  p.handle("closeDiff", (params) => { const d = diffs.get(params.diffId); if (d) { const right = d.right; d.resolve({ accepted: false, reason: "answered in BDCoder" }); closeDiffTab(params.diffId, right) } })
   p.handle("openFile", async (params) => {
     const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(params.file))
     const ed = await vscode.window.showTextDocument(doc, { preview: false })
@@ -152,6 +162,7 @@ function selectionParams(editor) {
   }
 }
 function sendSelection(editor, { quiet = false } = {}) {
+  const peer = peerNow()
   if (!peer || !editor || editor.document.uri.scheme !== "file") return false
   peer.request("selection", selectionParams(editor), { timeoutMs: 5000 }).catch(() => {})
   if (!quiet) vscode.window.setStatusBarMessage("BDCoder: selection sent. Type @selection in BDCoder.", 4000)
@@ -159,71 +170,189 @@ function sendSelection(editor, { quiet = false } = {}) {
 }
 let selTimer = null
 function onSelection(e) {
-  if (!vscode.workspace.getConfiguration("bdcoder").get("shareSelection", true)) return
+  if (!config().get("shareSelection", true)) return
   clearTimeout(selTimer)
   selTimer = setTimeout(() => sendSelection(e.textEditor, { quiet: true }), 300)
 }
 let diagTimer = null
 const diagQueue = new Set()
+function diagnosticsOf(uri) {
+  const names = ["error", "warning", "info", "hint"]
+  return vscode.languages.getDiagnostics(uri).slice(0, 200).map((d) => ({
+    range: { start: { line: d.range.start.line, character: d.range.start.character }, end: { line: d.range.end.line, character: d.range.end.character } },
+    severity: names[d.severity] || "error", message: d.message, source: d.source,
+  }))
+}
 function onDiagnostics(e) {
-  if (!peer) return
+  if (!peerNow()) return
   for (const uri of e.uris) if (uri.scheme === "file") diagQueue.add(uri.toString())
   clearTimeout(diagTimer)
   diagTimer = setTimeout(() => {
-    const names = ["error", "warning", "info", "hint"]
     for (const s of diagQueue) {
       const uri = vscode.Uri.parse(s)
-      const list = vscode.languages.getDiagnostics(uri).slice(0, 200).map((d) => ({
-        range: { start: { line: d.range.start.line, character: d.range.start.character }, end: { line: d.range.end.line, character: d.range.end.character } },
-        severity: names[d.severity] || "error", message: d.message, source: d.source,
-      }))
-      if (peer) peer.notify("diagnostics", { file: uri.fsPath, diagnostics: list })
+      const peer = peerNow()
+      if (peer) peer.notify("diagnostics", { file: uri.fsPath, diagnostics: diagnosticsOf(uri) })
     }
     diagQueue.clear()
   }, 800)
 }
 
 async function openInBDCoder(uri) {
-  if (!peer) { await connect(); if (!peer) return vscode.window.showWarningMessage("BDCoder is not running for this folder. Start the BDCoder app or `vibe chat` first.") }
+  if (!peerNow()) { await connect(); if (!peerNow()) return vscode.window.showWarningMessage("BDCoder is not running for this folder. Open the BDCoder chat, or start the BDCoder app or `vibe chat`.") }
   const editor = vscode.window.activeTextEditor
   const file = uri && uri.fsPath ? uri.fsPath : editor && editor.document.uri.fsPath
   if (!file) return
   const line = editor && editor.document.uri.fsPath === file ? editor.selection.active.line + 1 : undefined
   if (editor && editor.document.uri.fsPath === file) sendSelection(editor, { quiet: true })
-  await peer.request("openFile", { file, line }, { timeoutMs: 5000 }).catch(() => {})
+  await peerNow().request("openFile", { file, line }, { timeoutMs: 5000 }).catch(() => {})
   vscode.window.setStatusBarMessage(`BDCoder: mention it as @${vscode.workspace.asRelativePath(file)}${line ? ":" + line : ""}`, 6000)
+}
+
+// ---- chat commands ----
+function relFile(editor) { return editor && editor.document.uri.scheme === "file" ? vscode.workspace.asRelativePath(editor.document.uri) : "" }
+async function askAboutSelection() {
+  const ed = vscode.window.activeTextEditor
+  if (!ed || ed.selection.isEmpty) return vscode.window.showInformationMessage("BDCoder: select some code first.")
+  sendSelection(ed, { quiet: true })
+  const a = ed.selection.start.line + 1, b = ed.selection.end.line + 1
+  await panel.ask(`@${relFile(ed)}:${a === b ? a : a + "-" + b} `)
+}
+async function explainFile(uri) {
+  const ed = vscode.window.activeTextEditor
+  const rel = uri && uri.fsPath ? vscode.workspace.asRelativePath(uri) : relFile(ed)
+  if (!rel) return vscode.window.showInformationMessage("BDCoder: open a file first.")
+  await panel.ask(`Explain @${rel}: what it does, its main parts and how it fits in this project.`, { send: true })
+}
+async function fixDiagnostics() {
+  const ed = vscode.window.activeTextEditor
+  if (!ed || ed.document.uri.scheme !== "file") return vscode.window.showInformationMessage("BDCoder: open a file with problems first.")
+  const list = diagnosticsOf(ed.document.uri)
+  if (!list.length) return vscode.window.showInformationMessage("BDCoder: VS Code reports no problems in this file.")
+  const peer = peerNow()
+  if (peer) peer.notify("diagnostics", { file: ed.document.uri.fsPath, diagnostics: list })
+  const lines = list.slice(0, 40).map((d) => `- line ${d.range.start.line + 1}: ${d.severity}: ${d.message}${d.source ? ` (${d.source})` : ""}`).join("\n")
+  await panel.ask(`Fix the problems VS Code reports in @${relFile(ed)} (@diagnostics):\n${lines}`, { send: true })
+}
+async function pickModel() {
+  if (!(await panel.ensure())) return
+  const m = await client.call("models")
+  const items = []
+  for (const p of m.providers) {
+    items.push({ label: p.label, kind: vscode.QuickPickItemKind.Separator })
+    for (const x of p.models) items.push({ label: x.label, description: p.hasKey ? (x.isDefault ? "default" : "") : "no key", key: x.key })
+  }
+  if (m.fallbacks.length) {
+    items.push({ label: "Fallback chain", kind: vscode.QuickPickItemKind.Separator })
+    for (const g of m.fallbacks) items.push({ label: g.label, description: g.models.join(" → "), key: g.key })
+  }
+  const pick = await vscode.window.showQuickPick(items, { placeHolder: "Model for this chat", matchOnDescription: true })
+  if (!pick || !pick.key) return
+  await panel.setModel(pick.key)
+  panel.post("composer", { composer: panel.composerView() })
+  vscode.window.setStatusBarMessage(`BDCoder: model ${pick.key}`, 3000)
+}
+async function pickMode() {
+  const modes = [
+    { label: "Ask", description: "Ask before every change", mode: "ask" },
+    { label: "Auto", description: "Low-risk steps run, risky ones ask", mode: "auto" },
+    { label: "Full Access", description: "Every non-critical prompt is approved", mode: "full" },
+    { label: "Plan mode", description: "Read and plan only, then Approve & run", mode: "plan" },
+  ]
+  const pick = await vscode.window.showQuickPick(modes, { placeHolder: "Permission mode for this chat" })
+  if (!pick) return
+  await panel.setMode(pick.mode)
+  panel.post("composer", { composer: panel.composerView() })
+}
+async function manageKeys() {
+  // Keys never go into VS Code settings: they live in BDCoder's own encrypted key store.
+  if (!(await panel.ensure())) return
+  const m = await client.call("models")
+  const pick = await vscode.window.showQuickPick(m.providers.map((p) => ({ label: p.label, description: p.hasKey ? "key saved" : "no key", id: p.provider })), { placeHolder: "Provider whose API key to set (saved in BDCoder's key store, not in VS Code)" })
+  if (!pick) return
+  const key = await vscode.window.showInputBox({ prompt: `API key for ${pick.label}. It is stored encrypted by BDCoder, never in VS Code settings. Leave empty to remove it.`, password: true, ignoreFocusOut: true })
+  if (key === undefined) return
+  await client.call("call", { action: "profiles.key", args: { id: pick.id, key } })
+  vscode.window.showInformationMessage(key ? `BDCoder: key saved for ${pick.label}.` : `BDCoder: key removed for ${pick.label}.`)
+}
+/** Open the BDCoder desktop app (for pages that live only there). */
+function openApp() {
+  try {
+    if (!launchApp()) vscode.window.showInformationMessage("BDCoder: open the BDCoder app to change this. It is not installed in the usual place on this computer.")
+  } catch (e) { vscode.window.showWarningMessage("BDCoder: could not open the app: " + e.message) }
 }
 
 function activate(context) {
   disposed = false
+  output = vscode.window.createOutputChannel("BDCoder")
+  client = new BDCoderClient({
+    connectClient, findBridges, findEngine: () => findEngine({ setting: config().get("engine.path") || "", env: config().get("home") ? { ...process.env, VIBE_HOME: home() } : process.env }),
+    startEngine: (spec, opts) => startEngine(spec, { ...opts, onLog: (t) => log(t) }),
+    folders, home,
+    hello: () => ({ editor: "vscode", name: "VS Code", version: vscode.version, workspaceFolders: folders() }),
+    allowStart: () => config().get("engine.autoStart", true) !== false,
+  })
+  client.on("peer", (p) => wire(p))
+  client.on("connected", () => { setStatus(); sendSelection(vscode.window.activeTextEditor, { quiet: true }) })
+  client.on("disconnected", () => setStatus())
+  sync = new SettingsSync({ vscode, client, memento: context.globalState, log })
+  // Files the agent reads or changes open beside the chat (setting bdcoder.chat.showAgentFiles).
+  const follower = new FileFollower({ vscode, sessionId: () => panel && panel.sessionId, folder: () => panel && panel.folder() })
+  client.on("event", (ev) => { follower.onEvent(ev).catch((e) => log("follow: " + e.message)) })
+  context.subscriptions.push({ dispose: () => follower.dispose() })
+  panel = new ChatPanel({
+    vscode, client, extensionUri: context.extensionUri, folders, log, sync, openApp,
+    extensionVersion: (context.extension && context.extension.packageJSON && context.extension.packageJSON.version) || "",
+    connect: (o) => connect(o), sendSelection: (ed) => sendSelection(ed, { quiet: true }),
+  })
+
   status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100)
-  status.command = "bdcoder.reconnect"
+  status.command = "bdcoder.openChat"
   status.show()
   setStatus()
   context.subscriptions.push(
-    status,
+    status, output,
+    vscode.window.registerWebviewViewProvider(VIEW_ID, panel, { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.workspace.registerTextDocumentContentProvider(SCHEME, { onDidChange: emitter.event, provideTextDocumentContent: (uri) => docs.get(uri.path) || "" }),
     vscode.commands.registerCommand("bdcoder.openInBDCoder", openInBDCoder),
     vscode.commands.registerCommand("bdcoder.sendSelection", async () => {
-      if (!peer) await connect()
-      if (!sendSelection(vscode.window.activeTextEditor)) vscode.window.showWarningMessage(peer ? "BDCoder: open a file and select some code first." : "BDCoder is not running for this folder.")
+      if (!peerNow()) await connect()
+      if (!sendSelection(vscode.window.activeTextEditor)) vscode.window.showWarningMessage(peerNow() ? "BDCoder: open a file and select some code first." : "BDCoder is not running for this folder.")
     }),
     vscode.commands.registerCommand("bdcoder.acceptChange", (uri) => answer(true, uri)),
     vscode.commands.registerCommand("bdcoder.rejectChange", (uri) => answer(false, uri)),
-    vscode.commands.registerCommand("bdcoder.reconnect", async () => { if (peer) { peer.close(); peer = null } ; await connect(); vscode.window.setStatusBarMessage(peer ? "BDCoder: connected" : "BDCoder: not found", 3000) }),
+    vscode.commands.registerCommand("bdcoder.reconnect", async () => { client.disconnect(); await connect({ start: true }).catch((e) => vscode.window.showWarningMessage("BDCoder: " + e.message)); vscode.window.setStatusBarMessage(peerNow() ? "BDCoder: connected" : "BDCoder: not found", 3000) }),
+    vscode.commands.registerCommand("bdcoder.newChat", async () => { panel.reveal(); await panel.newChat() }),
+    vscode.commands.registerCommand("bdcoder.openChat", () => panel.reveal()),
+    vscode.commands.registerCommand("bdcoder.askAboutSelection", askAboutSelection),
+    vscode.commands.registerCommand("bdcoder.explainFile", explainFile),
+    vscode.commands.registerCommand("bdcoder.fixDiagnostics", fixDiagnostics),
+    vscode.commands.registerCommand("bdcoder.switchModel", pickModel),
+    vscode.commands.registerCommand("bdcoder.switchMode", pickMode),
+    vscode.commands.registerCommand("bdcoder.manageKeys", manageKeys),
+    vscode.commands.registerCommand("bdcoder.openSettings", (page) => panel.openSettingsEditor(typeof page === "string" ? page : undefined)),
+    vscode.commands.registerCommand("bdcoder.openVsCodeSettings", () => vscode.commands.executeCommand("workbench.action.openSettings", "@ext:jhfarhanyt20-coder.bdcoder-tether")),
+    vscode.commands.registerCommand("bdcoder.manageMcp", () => panel.openSettingsEditor("mcp")),
+    vscode.commands.registerCommand("bdcoder.openMemory", () => panel.openSettingsEditor("memory")),
+    vscode.commands.registerCommand("bdcoder.manageSkills", () => panel.openSettingsEditor("skills")),
     vscode.window.onDidChangeTextEditorSelection(onSelection),
     vscode.window.onDidChangeActiveTextEditor((ed) => sendSelection(ed, { quiet: true })),
     vscode.languages.onDidChangeDiagnostics(onDiagnostics),
-    vscode.workspace.onDidChangeWorkspaceFolders(() => { if (peer) peer.close(); else connect() }),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      sync.onDidChange(e).catch(() => {})
+      if (e.affectsConfiguration("bdcoder")) panel.post("composer", { composer: panel.composerView() })
+    }),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => { if (peerNow()) client.disconnect(); connect() }),
     { dispose: () => deactivate() },
   )
   // A BDCoder that starts later writes a lock file: connect as soon as it appears.
   try {
     const dir = path.join(home(), "ide")
     fs.mkdirSync(dir, { recursive: true })
-    watcher = fs.watch(dir, () => { if (!peer) scheduleConnect(300) })
+    watcher = fs.watch(dir, () => { if (!peerNow()) scheduleConnect(300) })
   } catch {}
   connect().catch(() => scheduleConnect())
+  // For other extensions and dev checks: the connection and the chat view.
+  return { client, panel, sync }
 }
 
 function deactivate() {
@@ -231,7 +360,7 @@ function deactivate() {
   clearTimeout(retry); retry = null
   try { watcher && watcher.close() } catch {}
   for (const [, d] of diffs) d.resolve({ accepted: false, reason: "editor closed" })
-  if (peer) { try { peer.close(1001, "VS Code closed") } catch {} ; peer = null }
+  if (client) { try { client.dispose() } catch {} }
 }
 
 module.exports = { activate, deactivate }

@@ -1053,3 +1053,94 @@ Contents: sections 25-27 (tool split, Blueprint plan mode in the permission menu
 - Repeat guard (`core/agent/repeat-guard.js`): a reply stuck in a word loop is stopped mid-stream, never saved, asked again once; looping or very long old replies are shortened before they are sent back.
 - Running-commands chip fixed right above the composer; AMOLED is the default theme on first start.
 - Live checks: Colab T4 GPU run through the agent browser (0.3.33 tools); Tether in real VS Code 1.148 (connect, diff accept, selection). Not live-checked: Reject in VS Code, voice with a real mic, a real language server, macOS/Linux (CI artifacts only, not attached to releases).
+
+## 29. Unreleased — BDCoder for VS Code (chat client)
+
+Branch only, not merged, not pushed; the extension is not published.
+
+- **Agent channel on Tether** (`core/bridge/agent.js`, PROTOCOL §6): after `hello` an
+  editor may run chats on the same engine: `agent.info/models/sessions/open/create/
+  prompt/stop/permission/answer/dismiss/model/mode/rename/delete/settings.get/
+  settings.set/call` and the `agent.event` / `agent.settings` notifications. Same
+  token and socket as Tether; lock file and hello say `agent: true`;
+  `VIBE_TETHER_AGENT=off` turns it off. A prompt to a busy chat is queued and runs when
+  free. Tool output in events is cut to 24 000 characters, image data left out.
+- **Shared settings** (`core/bridge/settings.js`): 18 settings written through the
+  existing helpers (config.js compaction/toolIndex, cli.json model/thinking/view/
+  computerUse, composer.json vim/voice, websearch.json backend, Crew on the running engine).
+  No keys.
+- **CLI**: `vibe ide host` = headless engine with only Tether; prints
+  `{port, token, pid, version, agent}` and exits when stdin closes.
+- **Extension** `ide/vscode/` 0.2.0 (id unchanged `jhfarhanyt20-coder.bdcoder-tether`):
+  Activity Bar view "BDCoder" (webview `media/chat.js` + `chat.css`, theme variables, strict
+  CSP), `lib/client.js` (attach or start the engine), `lib/engine.js` (discovery: setting,
+  PATH, installed app via ELECTRON_RUN_AS_NODE), `lib/panel.js`, `lib/render.js` (markdown,
+  labels, reducer; shared by webview and tests), `lib/settings-map.js` (generates
+  `contributes.configuration`), `lib/sync.js` (two-way sync, offline changes kept).
+  Commands: New chat, Open chat, Ask about selection, Explain file, Fix diagnostics in file,
+  Switch model, Switch permission mode, Manage keys (BDCoder key store), Manage MCP servers,
+  Skills, Memory, Settings. Tether editor features unchanged.
+- Live check 2026-12-07 in VS Code 1.148 (scratch VIBE_HOME with copied providers):
+  engine started by VS Code, reply from google-gemini/gemini-3.5-flash-lite, write
+  permission card + diff, Allow clicked on the card and Accept clicked in the diff (both
+  wrote the file), model switch to agness/agnes-2.5-flash, VS Code → config.json and
+  cli.json → VS Code. Not live-checked: attaching to a running app (installed 0.3.34 has no
+  agent channel; the panel then says to update), the Plan / question cards with a real model,
+  images, light/high-contrast themes (only dark seen), macOS/Linux.
+- Tests: `test/vscode-client-test.cjs` (in `npm test`, last).
+- **BDCoder Settings in VS Code** (user request "সেটিংসটা আমাদের অ্যাপের মতো করে দিও"):
+  the app's Settings navigation, page names, order, texts and controls
+  (`ide/vscode/lib/settings-pages.js`, `settings-view.js`, `media/settings.js`), drawn from
+  `agent.page` / `agent.pageAction` (`core/bridge/pages.js`). In the chat panel (⚙: list,
+  then page) and in an editor tab (BDCoder: Settings; nav on the left). App-only parts
+  (notifications, terminal, connectors sign-in, Marketplace, add provider, Playwright, app
+  updates, persistent-memory switch) say so with an "Open BDCoder" button. Provider keys are
+  typed in VS Code's password box and go to BDCoder's key store; web search keys likewise;
+  nothing secret in VS Code settings. The VS Code Settings UI mapping stays; both write the
+  same files. Live 2026-12-07: nav, Model settings, Keyboard (Vim switch wrote composer.json
+  and VS Code's setting followed), Usage, MCP Servers, wide editor tab.
+- **Panel polish to the app's level** (user: "not professional yet"): the panel now uses the app's
+  own `renderer/icons.js`, `renderer/markdown.js` and its vendored marked / DOMPurify (synced
+  unchanged into `ide/vscode/media/app/`, test-checked), the app's markup (`.msg`/`.bubble`,
+  `.thought`, `.act` rows, `.session-list`) and its animations ported to VS Code colours:
+  live Thinking box (newest 3 lines rising, top fade, label shimmer, seconds counter) that folds
+  to "Thought for Ns"; running rows get the title sweep and a moving highlight; working dots;
+  all off under reduced motion. History: folder match ignores drive-letter case (VS Code says
+  `c:\`, the app saves `C:\`) — that is why the list was empty; new chats are saved with `C:\`.
+  Mic: `agent.voice.status/start/stop` record on this computer (sox/ffmpeg) and transcribe with
+  the chat's provider or a local whisper, with the same "not set up" message as the app.
+  Checked in the browser pane with the real webview code (thinking live → Thought for 10s,
+  running Shell row, markdown + Copy, tasks, history list). Not re-checked in real VS Code: a
+  VS Code update was pending and blocked new windows; the mic was not tried with a real microphone.
+- **Recent chats on the empty panel** + a "☰ Chats" button in the header (the full list was
+  already there behind ☰). **Files the agent opens** (`ide/vscode/lib/follow.js`): an edited or
+  written file opens beside the chat as a preview tab without taking focus, the changed lines
+  light up and fade after 4 s; reads too when set. Setting `bdcoder.chat.showAgentFiles`
+  off / readsAndEdits / edits (default edits), also on the Appearance settings page. Approvals
+  still use the diff view. Not yet seen in real VS Code (update pending); unit-tested with a fake vscode.
+- **Live editor on the right** (`lib/follow.js` rewritten): when the agent creates or edits a
+  file, a read-only `bdcoder-live:` editor opens beside the chat (preserveFocus), the new text is
+  written in step by step (a new file fills in, an edit grows into the new text) with the changed
+  lines lit, the real file is shown when the tool ends, and the editor closes by itself 2.5 s later.
+  Settings: `bdcoder.chat.showAgentFiles` (Creates and edits / Also reads / Off) and
+  `bdcoder.chat.agentFilesAfter` (Close / Keep), both on the Appearance page.
+- **App timeline in the panel**: runs of steps are one "N steps · Shell · Read · Edit" group with
+  the app's rail, row icons on the rail, the app's row words (`TOOL_ROW_LABEL`, test-checked) and
+  subtitles ("src/a.js · first 5 lines · 42ms"), ✓ / ✕, "Show N earlier steps" past 6, collapsible.
+- Live 2026-12-07 in real VS Code (MiMo-V2.6-Flash): working dots, live Thinking box → "Thought for
+  7s", "3 steps · Shell · Read · Edit", math.js opened on the right with the added lines lit and
+  closed by itself, the agent then ran node math.js. Not compared pixel-for-pixel with the running app.
+- **Thoughts fold like the app**: the moment thinking ends (text, a tool, a permission or
+  question card, a new step, run end, stop or error) the live box becomes one line "Thought for
+  Ns ▸" and opens only on a click (clicks on the live box are ignored; the old "Show thinking"
+  default no longer opens finished thoughts); saved chats load with thoughts folded. Checked in
+  real VS Code: three thoughts in one turn all folded, a click opened one.
+- **Delete chats** from the panel (user request): a trash button on hover in the chats list and the
+  recent list; VS Code's modal "Delete the chat …?" first (nothing is deleted without "Delete"),
+  then `agent.delete` (removes it for the app and CLI too); deleting the open chat starts a new one.
+  Note: VS Code does not show modal dialogs in extension-test mode; checked in a normal dev host.
+- **Running-commands chip** like the app (user request): "1 shell" / "N shells" right above the
+  composer, opening upward into the app's terminal cards (command, time, live output, move to the
+  background, stop, an input line when the command waits, "Stop all"). Fed by `shells.list` /
+  `shells.output` (every 1.5 s while one runs); cards update in place so a click is never lost.
+  Live: a background `node -e` ticker showed in the chip and cards, ✕ stopped it and the chip went away.

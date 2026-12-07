@@ -146,6 +146,24 @@ async function main(argv = process.argv.slice(2)) {
   } else vibe = createVibe({ permission: "ask", computerUse: stored.computerUse !== false && process.platform === "win32" })
   const info = await vibe.control.call("info", { directory: dir })
   const home = info.home || homeDir()
+  // `vibe ide host`: a headless engine for an editor (the VS Code extension
+  // starts it when neither the app nor `vibe chat` runs). It opens only the
+  // Tether bridge, prints one JSON line { port, token, pid, version } and
+  // exits when the editor closes its stdin.
+  if (command === "ide" && rest[1] === "host") {
+    if (!vibe.engine) throw new Error("vibe ide host starts its own engine. Do not combine it with --attach.")
+    const status = await vibe.engine.startTether({ workspaces: [dir] })
+    if (!status.running) throw new Error("Tether is turned off (VIBE_TETHER=off).")
+    const tether = vibe.engine.tether
+    process.stdout.write(JSON.stringify({ port: tether.port, token: tether.token, pid: process.pid, version: require("../package.json").version, agent: !!tether.agent }) + "\n")
+    const stop = () => { try { vibe.engine.stopTether() } catch {} ; closeEngine(vibe); process.exit(0) }
+    process.stdin.on("end", stop)
+    process.stdin.on("close", stop)
+    process.stdin.resume()
+    process.on("SIGTERM", stop)
+    process.on("SIGINT", stop)
+    return new Promise(() => {})
+  }
   if (command === "serve") {
     if (!vibe.engine) throw new Error("vibe serve starts a standalone engine. Do not combine it with --attach.")
     const { server, token } = createServer(vibe.engine)

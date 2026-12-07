@@ -61,6 +61,9 @@ class TetherServer {
     this.app = opts.app || "BDCoder"
     this.version = opts.version || ""
     this.onEvent = typeof opts.onEvent === "function" ? opts.onEvent : () => {}
+    // Optional agent channel (core/bridge/agent.js): fn(peer, info) registers
+    // the agent.* methods on an editor's connection after its hello.
+    this.agent = typeof opts.agent === "function" ? opts.agent : null
     this.secret = crypto.randomBytes(32)
     this.nonce = crypto.randomBytes(16).toString("hex")
     this.server = null
@@ -123,7 +126,7 @@ class TetherServer {
   _lockData() {
     return {
       app: this.app, version: this.version, protocol: PROTOCOL,
-      port: this.port, token: this.token, pid: process.pid,
+      port: this.port, token: this.token, pid: process.pid, agent: !!this.agent,
       workspaceFolders: this.workspaces,
       editors: this.editors().map(({ id, kind, name, workspaceFolders }) => ({ id, kind, name, workspaceFolders })),
     }
@@ -186,11 +189,17 @@ class TetherServer {
       info.name = String(p.name || info.kind).slice(0, 80)
       info.version = String(p.version || "").slice(0, 40)
       info.workspaceFolders = (Array.isArray(p.workspaceFolders) ? p.workspaceFolders : []).slice(0, 20).map((w) => path.resolve(String(w)))
+      const first = !info.ready
       info.ready = true
       if (!this.activeId || !this.peers.has(this.activeId)) this.activeId = id
       this._writeLock()
       this._event({ type: "tether.connected", editor: this._public(info) })
-      return { app: this.app, version: this.version, protocol: PROTOCOL, editorId: id, workspaceFolders: this.workspaces }
+      let agent = false
+      if (this.agent) {
+        if (first) { try { this.agent(peer, info); info.agent = true } catch {} }
+        agent = info.agent === true
+      }
+      return { app: this.app, version: this.version, protocol: PROTOCOL, editorId: id, workspaceFolders: this.workspaces, agent }
     })
     peer.handle("selection", (p) => {
       const text = String(p.text || "")
