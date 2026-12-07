@@ -1051,3 +1051,38 @@ Contents: sections 25-27 (tool split, Blueprint plan mode in the permission menu
 - Repeat guard (`core/agent/repeat-guard.js`): a reply stuck in a word loop is stopped mid-stream, never saved, asked again once; looping or very long old replies are shortened before they are sent back.
 - Running-commands chip fixed right above the composer; AMOLED is the default theme on first start.
 - Live checks: Colab T4 GPU run through the agent browser (0.3.33 tools); Tether in real VS Code 1.148 (connect, diff accept, selection). Not live-checked: Reject in VS Code, voice with a real mic, a real language server, macOS/Linux (CI artifacts only, not attached to releases).
+
+## 29. Unreleased — BDCoder for VS Code (chat client)
+
+Branch only, not merged, not pushed; the extension is not published.
+
+- **Agent channel on Tether** (`core/bridge/agent.js`, PROTOCOL §6): after `hello` an
+  editor may run chats on the same engine: `agent.info/models/sessions/open/create/
+  prompt/stop/permission/answer/dismiss/model/mode/rename/delete/settings.get/
+  settings.set/call` and the `agent.event` / `agent.settings` notifications. Same
+  token and socket as Tether; lock file and hello say `agent: true`;
+  `VIBE_TETHER_AGENT=off` turns it off. A prompt to a busy chat is queued and runs when
+  free. Tool output in events is cut to 24 000 characters, image data left out.
+- **Shared settings** (`core/bridge/settings.js`): 18 settings written through the
+  existing helpers (config.js compaction/toolIndex, cli.json model/thinking/view/
+  computerUse, composer.json vim/voice, websearch.json backend, Crew on the running engine).
+  No keys.
+- **CLI**: `vibe ide host` = headless engine with only Tether; prints
+  `{port, token, pid, version, agent}` and exits when stdin closes.
+- **Extension** `ide/vscode/` 0.2.0 (id unchanged `jhfarhanyt20-coder.bdcoder-tether`):
+  Activity Bar view "BDCoder" (webview `media/chat.js` + `chat.css`, theme variables, strict
+  CSP), `lib/client.js` (attach or start the engine), `lib/engine.js` (discovery: setting,
+  PATH, installed app via ELECTRON_RUN_AS_NODE), `lib/panel.js`, `lib/render.js` (markdown,
+  labels, reducer; shared by webview and tests), `lib/settings-map.js` (generates
+  `contributes.configuration`), `lib/sync.js` (two-way sync, offline changes kept).
+  Commands: New chat, Open chat, Ask about selection, Explain file, Fix diagnostics in file,
+  Switch model, Switch permission mode, Manage keys (BDCoder key store), Manage MCP servers,
+  Skills, Memory, Settings. Tether editor features unchanged.
+- Live check 2026-12-07 in VS Code 1.148 (scratch VIBE_HOME with copied providers):
+  engine started by VS Code, reply from google-gemini/gemini-3.5-flash-lite, write
+  permission card + diff, Allow clicked on the card and Accept clicked in the diff (both
+  wrote the file), model switch to agness/agnes-2.5-flash, VS Code → config.json and
+  cli.json → VS Code. Not live-checked: attaching to a running app (installed 0.3.34 has no
+  agent channel; the panel then says to update), the Plan / question cards with a real model,
+  images, light/high-contrast themes (only dark seen), macOS/Linux.
+- Tests: `test/vscode-client-test.cjs` (in `npm test`, last).

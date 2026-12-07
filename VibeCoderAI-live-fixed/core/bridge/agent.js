@@ -1,0 +1,258 @@
+"use strict"
+// Tether agent channel (ide/PROTOCOL.md §6): lets an editor run chats on this
+// same BDCoder engine — sessions, prompts, the event stream, permission and
+// question answers, models, modes and shared settings. It is registered on an
+// editor's connection after `hello`, so it is guarded by the same lock-file
+// token as the rest of Tether. VIBE_TETHER_AGENT=off leaves it out.
+const fs = require("fs")
+const crypto = require("crypto")
+const settings = require("./settings")
+
+const MAX_OUTPUT = 24000 // tool output forwarded per event (the full text stays in the session)
+const ACCESS = ["ask", "auto", "full"]
+
+/** An event as sent to the editor: big tool output cut, binary payloads left out. */
+function slimEvent(ev) {
+  if (!ev || typeof ev !== "object") return ev
+  const out = { ...ev }
+  if (typeof out.output === "string" && out.output.length > MAX_OUTPUT) out.output = out.output.slice(0, MAX_OUTPUT) + `\n… (${out.output.length - MAX_OUTPUT} more characters in BDCoder)`
+  if (out.screenshot) out.screenshot = true
+  if (out.type === "image" && out.data) { delete out.data; out.omitted = true }
+  return out
+}
+
+/** Session summary for a history list. */
+function sessionRow(s, engine) {
+  return {
+    id: s.id, title: s.title || "New session", dir: s.dir, profile: s.profile,
+    updated: s.updated || s.updatedAt || s.time || s.created || 0,
+    busy: !!(engine && engine.isBusy && engine.isBusy(s.id)),
+  }
+}
+
+/** A session's messages as plain transcript items for the panel. */
+function transcript(session) {
+  const items = []
+  const tools = new Map()
+  for (const msg of Array.isArray(session.messages) ? session.messages : []) {
+    for (const part of Array.isArray(msg.parts) ? msg.parts : []) {
+      if (!part || part.agentOnly) continue
+      if (part.type === "text" && msg.role === "user") items.push({ kind: "user", text: String(part.text || "") })
+      else if (part.type === "text" && msg.role === "assistant") items.push({ kind: "assistant", text: String(part.text || "") })
+      else if (part.type === "reasoning" && part.text) items.push({ kind: "thinking", text: String(part.text) })
+      else if (part.type === "tool_call") { const row = { kind: "tool", id: part.id, name: part.name, args: part.args || {}, status: "running" }; tools.set(part.id, row); items.push(row) }
+      else if (part.type === "tool_result") {
+        const row = tools.get(part.id)
+        const output = String(part.output || "")
+        const cut = output.length > MAX_OUTPUT ? output.slice(0, MAX_OUTPUT) + "\n…" : output
+        if (row) { row.status = part.isError ? "error" : "done"; row.output = cut }
+        else if (msg.role !== "user") items.push({ kind: "tool", id: part.id, name: part.name, args: {}, status: part.isError ? "error" : "done", output: cut })
+      } else if (part.type === "image" && msg.role === "user") items.push({ kind: "user", text: "[image]" })
+    }
+  }
+  for (const row of tools.values()) if (row.status === "running") row.status = "done"
+  return items
+}
+
+/** Pending permission prompts of a chat (and its helpers), public fields only. */
+function pendingPermissions(engine, sessionId) {
+  const out = []
+  for (const [permissionId, p] of engine.pending || []) {
+    const s = p.session || {}
+    if (sessionId && s.id !== sessionId && s.parentId !== sessionId && !(p.inherits && p.inherits.id === sessionId)) continue
+    out.push({ type: "permission.ask", permissionId, tool: p.tool, subject: p.subject, sessionId: s.parentId || s.id, ...(p.remembers ? { remembers: p.remembers } : {}), ...(p.critical ? { critical: true } : {}) })
+  }
+  return out
+}
+
+/** Pickable models: each enabled provider with its models, then fallback groups. */
+function modelChoices(engine) {
+  const list = []
+  for (const p of engine.listProfiles()) {
+    if (p.disabled) continue
+    const ids = [...new Set([p.model, ...(Array.isArray(p.models) ? p.models.map((m) => m && m.id) : [])].filter(Boolean))]
+    list.push({ provider: p.id, label: p.name || p.label || p.id, hasKey: p.hasKey !== false || p.noAuth === true, models: ids.map((id) => ({ key: `${p.id}/${id}`, label: id, isDefault: id === p.model })) })
+  }
+  let fallbacks = []
+  try { fallbacks = require("../llm/groups").listGroups(engine.home).filter((g) => g.models && g.models.length).map((g) => ({ key: `group:${g.id}`, label: g.name || g.id, models: g.models })) } catch {}
+  return { providers: list, fallbacks }
+}
+
+function attachAgent(peer, { engine, info = {} } = {}) {
+  if (!engine) throw new Error("attachAgent needs an engine")
+  const { createControl } = require("../control")
+  const control = createControl(engine)
+  const home = engine.home
+  const watched = new Set()
+  const queues = new Map() // sessionId -> [{ id, text, files, opts }]
+  const running = new Set() // prompts this editor started and is draining
+  let closed = false
+
+  const send = (ev) => { if (!closed) peer.notify("agent.event", slimEvent(ev)) }
+  const off = engine.on((ev) => {
+    if (!ev || !ev.sessionId || String(ev.type || "").startsWith("tether.")) return
+    if (watched.has(ev.sessionId)) send(ev)
+  })
+
+  // Settings files changed by the app, the CLI or a hand edit -> tell the editor.
+  let watcher = null, timer = null, lastJson = ""
+  const pushSettings = () => {
+    try {
+      const snap = settings.readSettings({ home, engine })
+      const json = JSON.stringify(snap)
+      if (json !== lastJson) { lastJson = json; if (!closed) peer.notify("agent.settings", { settings: snap }) }
+    } catch {}
+  }
+  try {
+    watcher = fs.watch(home, (_e, name) => {
+      if (name && !settings.WATCHED_FILES.has(String(name))) return
+      clearTimeout(timer)
+      timer = setTimeout(pushSettings, 250)
+    })
+    watcher.on("error", () => {})
+  } catch {}
+
+  const resolveModel = (wanted) => control.call("profiles.resolve", { id: String(wanted || "") }).then((r) => r.id)
+
+  const drain = async (sessionId, text, opts) => {
+    running.add(sessionId)
+    try {
+      for await (const _ev of engine.prompt(sessionId, text, opts)) { void _ev } // events reach the editor through engine.on
+    } catch (e) {
+      send({ type: "error", sessionId, message: String(e && e.message || e) })
+      send({ type: "done", sessionId, reason: "error" })
+    } finally {
+      running.delete(sessionId)
+    }
+    const next = (queues.get(sessionId) || []).shift()
+    if (next && !closed) {
+      if (!(queues.get(sessionId) || []).length) queues.delete(sessionId)
+      setImmediate(() => startPrompt(sessionId, next.text, { ...next.opts, pendingID: next.id }).catch((e) => send({ type: "error", sessionId, message: e.message })))
+    }
+  }
+  const startPrompt = async (sessionId, text, opts) => {
+    watched.add(sessionId)
+    if (engine.isBusy(sessionId)) {
+      const id = "pending_" + crypto.randomBytes(8).toString("hex")
+      engine.queuePrompt(sessionId, { id, text, files: opts.files })
+      if (!queues.has(sessionId)) queues.set(sessionId, [])
+      queues.get(sessionId).push({ id, text, opts })
+      // A run started elsewhere (the app): pick the queue up when it ends.
+      if (!running.has(sessionId)) waitIdle(sessionId)
+      send({ type: "prompt.queued", sessionId, pendingID: id, text })
+      return { queued: true, pendingID: id }
+    }
+    drain(sessionId, text, opts)
+    return { started: true }
+  }
+  const waitIdle = (sessionId) => {
+    const offIdle = engine.on((ev) => {
+      if (ev.sessionId !== sessionId || ev.type !== "done") return
+      offIdle()
+      setTimeout(() => {
+        const next = (queues.get(sessionId) || []).shift()
+        if (!next || closed) return
+        if (!(queues.get(sessionId) || []).length) queues.delete(sessionId)
+        if (engine.isBusy(sessionId)) { (queues.get(sessionId) || queues.set(sessionId, []).get(sessionId)).unshift(next); return waitIdle(sessionId) }
+        startPrompt(sessionId, next.text, { ...next.opts, pendingID: next.id }).catch(() => {})
+      }, 50)
+    })
+  }
+
+  const openSession = (id) => {
+    const s = engine.getSession(id)
+    watched.add(s.id)
+    return {
+      id: s.id, title: s.title, dir: s.dir, profile: s.profile,
+      access: engine.accessMode(s), planMode: s.planMode === true, style: engine.outputStyleOf(s),
+      todos: Array.isArray(s.todos) ? s.todos : [],
+      busy: engine.isBusy(s.id),
+      items: transcript(s),
+      permissions: pendingPermissions(engine, s.id),
+      forms: engine.listForms(s.id),
+      queued: (s.pendingPrompts || []).map((p) => ({ id: p.id, text: p.text })),
+    }
+  }
+  const applyModes = (id, { access, planMode, style } = {}) => {
+    if (access !== undefined) engine.setAccessMode(id, ACCESS.includes(access) ? access : "ask")
+    if (planMode !== undefined) engine.setPlanMode(id, planMode === true, { by: "user" })
+    if (style !== undefined && style !== null && style !== "") engine.setOutputStyle(id, style)
+  }
+
+  const H = {
+    "agent.info": (p = {}) => {
+      let version = ""
+      try { version = require("../../package.json").version } catch {}
+      let styles = []
+      try { styles = require("../styles").listStyles({ home, dir: p.directory || undefined }).map((s) => ({ id: s.id, name: s.name || s.id, description: s.description || "" })) } catch {}
+      return {
+        app: "BDCoder", version, home, editorId: info.id,
+        models: modelChoices(engine),
+        styles, access: ACCESS, thinking: settings.THINKING,
+        settings: settings.readSettings({ home, engine }),
+        settingsList: settings.SETTINGS.map(({ store, key, ...rest }) => rest),
+      }
+    },
+    "agent.models": () => modelChoices(engine),
+    "agent.sessions": (p = {}) => engine.listSessions(p.dir ? { dir: String(p.dir) } : undefined).map((s) => sessionRow(s, engine)).sort((a, b) => b.updated - a.updated).slice(0, Math.max(1, Math.min(500, Number(p.limit) || 100))),
+    "agent.open": (p = {}) => openSession(String(p.sessionId || "")),
+    "agent.create": async (p = {}) => {
+      const profile = p.profile ? await resolveModel(p.profile) : undefined
+      const s = engine.createSession({ dir: p.dir ? String(p.dir) : undefined, profile, title: p.title ? String(p.title).slice(0, 120) : undefined })
+      applyModes(s.id, p)
+      return openSession(s.id)
+    },
+    "agent.prompt": (p = {}) => {
+      const sessionId = String(p.sessionId || "")
+      const text = String(p.text || "")
+      const files = (Array.isArray(p.files) ? p.files : []).filter((f) => f && f.data && String(f.mime || "").startsWith("image/")).slice(0, 8).map((f) => ({ mime: String(f.mime), data: String(f.data) }))
+      if (!sessionId) throw new Error("agent.prompt needs a sessionId")
+      if (!text.trim() && !files.length) throw new Error("Write a message first.")
+      engine.getSession(sessionId)
+      const opts = { files }
+      if (p.reasoningEffort && settings.THINKING.includes(p.reasoningEffort)) opts.reasoningEffort = p.reasoningEffort
+      return startPrompt(sessionId, text, opts)
+    },
+    "agent.stop": (p = {}) => { const id = String(p.sessionId || ""); queues.delete(id); engine.interrupt(id); return { ok: true } },
+    "agent.permission": (p = {}) => {
+      const decision = ["once", "always", "deny"].includes(p.decision) ? p.decision : "deny"
+      return { ok: engine.replyPermission(String(p.permissionId || ""), decision, { via: "editor" }) }
+    },
+    "agent.answer": (p = {}) => ({ ok: engine.replyForm(String(p.formId || ""), p.answer) }),
+    "agent.dismiss": (p = {}) => ({ ok: engine.cancelForm(String(p.formId || ""), p.message ? String(p.message) : undefined) }),
+    "agent.model": async (p = {}) => {
+      const id = await resolveModel(p.profile)
+      const s = engine.switchModel(String(p.sessionId || ""), id)
+      return { sessionId: s.id, profile: s.profile }
+    },
+    "agent.mode": (p = {}) => {
+      const id = String(p.sessionId || "")
+      applyModes(id, p)
+      const s = engine.getSession(id)
+      return { sessionId: id, access: engine.accessMode(s), planMode: s.planMode === true, style: engine.outputStyleOf(s) }
+    },
+    "agent.rename": (p = {}) => sessionRow(engine.renameSession(String(p.sessionId || ""), String(p.title || "").slice(0, 120)), engine),
+    "agent.delete": (p = {}) => { engine.removeSession(String(p.sessionId || "")); return { ok: true } },
+    "agent.unwatch": (p = {}) => { watched.delete(String(p.sessionId || "")); return { ok: true } },
+    "agent.settings.get": () => ({ settings: settings.readSettings({ home, engine }) }),
+    "agent.settings.set": (p = {}) => {
+      const value = settings.writeSetting({ home, engine }, p.id, p.value)
+      lastJson = JSON.stringify(settings.readSettings({ home, engine }))
+      return { id: p.id, value }
+    },
+    // Anything the CLI's control API offers (skills, MCP, memory, fallback, ...).
+    "agent.call": (p = {}) => control.call(String(p.action || ""), p.args && typeof p.args === "object" ? p.args : {}),
+  }
+  for (const [method, fn] of Object.entries(H)) peer.handle(method, fn)
+
+  peer.on("close", () => {
+    closed = true
+    off()
+    clearTimeout(timer)
+    try { watcher && watcher.close() } catch {}
+    queues.clear()
+  })
+  return { methods: Object.keys(H), close: () => { closed = true; off() } }
+}
+
+module.exports = { attachAgent, slimEvent, transcript, sessionRow, pendingPermissions, modelChoices }

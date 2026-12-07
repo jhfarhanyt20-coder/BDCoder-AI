@@ -121,3 +121,51 @@ BDCoder prompt keeps waiting.
    answer the request; close the view on `closeDiff`.
 4. Handle `openFile` and `showMessage`.
 5. Reconnect when the socket closes (BDCoder restarted: new port and token).
+
+## 6. Agent channel (chats from the editor)
+
+A BDCoder that offers it says so with `"agent": true` in the lock file and in the
+`hello` answer. The editor can then run chats on that same engine — the same
+sessions, providers, keys, models, MCP servers, skills and memory as the app and
+the CLI. It uses the same connection and the same token as §2; nothing else is
+opened. `VIBE_TETHER_AGENT=off` leaves the channel out (`agent: false`).
+
+When neither the app nor `vibe chat` runs, an editor may start a headless engine
+with `vibe ide host --dir <folder>` (`ELECTRON_RUN_AS_NODE=1 "BDCoder AI.exe"
+<resources>/app.asar/cli/vibe.js ide host` works too). It prints one JSON line
+`{ port, token, pid, version, agent }`, writes the usual lock file, and exits when
+its stdin is closed.
+
+### 6.1 Requests (editor → BDCoder)
+
+| Method | Params | Answer |
+|---|---|---|
+| `agent.info` | `{ directory? }` | `{ version, home, models: { providers: [{ provider, label, hasKey, models: [{ key, label, isDefault }] }], fallbacks: [{ key, label, models }] }, styles, access, thinking, settings, settingsList }` |
+| `agent.models` | `{}` | `models` as above |
+| `agent.sessions` | `{ dir?, limit? }` | `[{ id, title, dir, profile, updated, busy }]`, newest first |
+| `agent.open` | `{ sessionId }` | `{ id, title, profile, access, planMode, style, todos, busy, items, permissions, forms, queued }`; also subscribes to its events |
+| `agent.create` | `{ dir, profile?, title?, access?, planMode?, style? }` | same as `agent.open` |
+| `agent.prompt` | `{ sessionId, text, files?: [{ mime, data }], reasoningEffort? }` | `{ started: true }`, or `{ queued: true, pendingID }` while the chat works (it runs when free) |
+| `agent.stop` | `{ sessionId }` | `{ ok }` |
+| `agent.permission` | `{ permissionId, decision: "once" \| "always" \| "deny" }` | `{ ok }` |
+| `agent.answer` / `agent.dismiss` | `{ formId, answer? }` | `{ ok }` — questions, the plan card ("Approve & run") and the new-session card are forms |
+| `agent.model` | `{ sessionId, profile }` (`provider`, `provider/model` or `group:<id>`) | `{ sessionId, profile }` |
+| `agent.mode` | `{ sessionId, access?: "ask"\|"auto"\|"full", planMode?, style? }` | `{ sessionId, access, planMode, style }` |
+| `agent.rename` / `agent.delete` / `agent.unwatch` | `{ sessionId, title? }` | |
+| `agent.settings.get` | `{}` | `{ settings: { "<id>": value } }` (ids in `core/bridge/settings.js`) |
+| `agent.settings.set` | `{ id, value }` | `{ id, value }` (written through BDCoder's own helpers; bad values are refused) |
+| `agent.call` | `{ action, args }` | any action of the CLI's control API (`core/control.js`) |
+
+API keys never travel in settings; `agent.call` `profiles.key` stores a key in
+BDCoder's encrypted key store.
+
+### 6.2 Notifications (BDCoder → editor)
+
+- `agent.event` `{ ...event }` — every engine event of an opened or created chat
+  (`run.start`, `step.start`, `text.delta`, `text.reset`, `reasoning.delta`,
+  `tool.start`, `tool.end`, `permission.ask`, `permission.replied`,
+  `question.ask`, `question.replied`, `todo.update`, `plan.mode`, `side.created`,
+  `prompt.queued`, `prompts.attached`, `notice`, `error`, `done`, …). Tool output
+  is cut to 24 000 characters; image data is left out.
+- `agent.settings` `{ settings }` — the shared settings changed (the app, the CLI
+  or a hand edit of `config.json`, `cli.json`, `composer.json`, `websearch.json`).

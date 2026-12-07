@@ -1,45 +1,481 @@
 {
   "name": "bdcoder-tether",
-  "displayName": "BDCoder Tether",
-  "description": "Connects VS Code to BDCoder AI: send your selection as context, open files from the agent and accept or reject its edits in the diff view.",
-  "version": "0.1.0",
+  "displayName": "BDCoder",
+  "description": "BDCoder AI inside VS Code: a chat panel on the same BDCoder engine as the app and the CLI (models, modes, permissions, plans), plus your selection as context and agent edits in the diff view.",
+  "version": "0.2.0",
   "publisher": "jhfarhanyt20-coder",
   "license": "UNLICENSED",
-  "author": { "name": "Jamil Hussain" },
-  "repository": { "type": "git", "url": "https://github.com/jhfarhanyt20-coder/BDCoder-AI" },
-  "engines": { "vscode": "^1.80.0" },
-  "categories": ["Other"],
+  "author": {
+    "name": "Jamil Hussain"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jhfarhanyt20-coder/BDCoder-AI"
+  },
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "AI",
+    "Other"
+  ],
   "main": "./extension.js",
-  "activationEvents": ["onStartupFinished"],
+  "activationEvents": [
+    "onStartupFinished",
+    "onView:bdcoder.chat"
+  ],
   "contributes": {
     "commands": [
-      { "command": "bdcoder.openInBDCoder", "title": "Open in BDCoder", "category": "BDCoder" },
-      { "command": "bdcoder.sendSelection", "title": "Send selection", "category": "BDCoder" },
-      { "command": "bdcoder.acceptChange", "title": "Accept change", "category": "BDCoder", "icon": "$(check)" },
-      { "command": "bdcoder.rejectChange", "title": "Reject change", "category": "BDCoder", "icon": "$(close)" },
-      { "command": "bdcoder.reconnect", "title": "Reconnect", "category": "BDCoder" }
+      {
+        "command": "bdcoder.newChat",
+        "title": "New chat",
+        "category": "BDCoder",
+        "icon": "$(add)"
+      },
+      {
+        "command": "bdcoder.openChat",
+        "title": "Open chat",
+        "category": "BDCoder"
+      },
+      {
+        "command": "bdcoder.askAboutSelection",
+        "title": "Ask about selection",
+        "category": "BDCoder"
+      },
+      {
+        "command": "bdcoder.explainFile",
+        "title": "Explain file",
+        "category": "BDCoder"
+      },
+      {
+        "command": "bdcoder.fixDiagnostics",
+        "title": "Fix diagnostics in file",
+        "category": "BDCoder"
+      },
+      {
+        "command": "bdcoder.switchModel",
+        "title": "Switch model",
+        "category": "BDCoder"
+      },
+      {
+        "command": "bdcoder.switchMode",
+        "title": "Switch permission mode",
+        "category": "BDCoder"
+      },
+      {
+        "command": "bdcoder.manageKeys",
+        "title": "Manage keys",
+        "category": "BDCoder"
+      },
+      {
+        "command": "bdcoder.manageMcp",
+        "title": "Manage MCP servers",
+        "category": "BDCoder"
+      },
+      {
+        "command": "bdcoder.manageSkills",
+        "title": "Skills",
+        "category": "BDCoder"
+      },
+      {
+        "command": "bdcoder.openMemory",
+        "title": "Memory",
+        "category": "BDCoder"
+      },
+      {
+        "command": "bdcoder.openSettings",
+        "title": "Settings",
+        "category": "BDCoder",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "bdcoder.openInBDCoder",
+        "title": "Open in BDCoder",
+        "category": "BDCoder"
+      },
+      {
+        "command": "bdcoder.sendSelection",
+        "title": "Send selection",
+        "category": "BDCoder"
+      },
+      {
+        "command": "bdcoder.acceptChange",
+        "title": "Accept change",
+        "category": "BDCoder",
+        "icon": "$(check)"
+      },
+      {
+        "command": "bdcoder.rejectChange",
+        "title": "Reject change",
+        "category": "BDCoder",
+        "icon": "$(close)"
+      },
+      {
+        "command": "bdcoder.reconnect",
+        "title": "Reconnect",
+        "category": "BDCoder"
+      }
     ],
     "menus": {
       "editor/title": [
-        { "command": "bdcoder.acceptChange", "when": "bdcoder.diffOpen && resourceScheme == bdcoder-tether", "group": "navigation@1" },
-        { "command": "bdcoder.rejectChange", "when": "bdcoder.diffOpen && resourceScheme == bdcoder-tether", "group": "navigation@2" }
+        {
+          "command": "bdcoder.acceptChange",
+          "when": "bdcoder.diffOpen && resourceScheme == bdcoder-tether",
+          "group": "navigation@1"
+        },
+        {
+          "command": "bdcoder.rejectChange",
+          "when": "bdcoder.diffOpen && resourceScheme == bdcoder-tether",
+          "group": "navigation@2"
+        }
       ],
       "editor/context": [
-        { "command": "bdcoder.sendSelection", "when": "editorHasSelection", "group": "bdcoder@1" },
-        { "command": "bdcoder.openInBDCoder", "group": "bdcoder@2" }
+        {
+          "command": "bdcoder.askAboutSelection",
+          "when": "editorHasSelection",
+          "group": "bdcoder@0"
+        },
+        {
+          "command": "bdcoder.explainFile",
+          "group": "bdcoder@3"
+        },
+        {
+          "command": "bdcoder.sendSelection",
+          "when": "editorHasSelection",
+          "group": "bdcoder@1"
+        },
+        {
+          "command": "bdcoder.openInBDCoder",
+          "group": "bdcoder@2"
+        }
       ],
       "commandPalette": [
-        { "command": "bdcoder.acceptChange", "when": "bdcoder.diffOpen" },
-        { "command": "bdcoder.rejectChange", "when": "bdcoder.diffOpen" }
+        {
+          "command": "bdcoder.acceptChange",
+          "when": "bdcoder.diffOpen"
+        },
+        {
+          "command": "bdcoder.rejectChange",
+          "when": "bdcoder.diffOpen"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "bdcoder.newChat",
+          "when": "view == bdcoder.chat",
+          "group": "navigation@1"
+        },
+        {
+          "command": "bdcoder.openSettings",
+          "when": "view == bdcoder.chat",
+          "group": "navigation@2"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "bdcoder.explainFile",
+          "when": "!explorerResourceIsFolder",
+          "group": "bdcoder@1"
+        }
       ]
     },
-    "configuration": {
-      "title": "BDCoder Tether",
-      "properties": {
-        "bdcoder.home": { "type": "string", "default": "", "description": "BDCoder data folder (default: VIBE_HOME or ~/.vibe). The bridge lock files live in its ide/ folder." },
-        "bdcoder.shareSelection": { "type": "boolean", "default": true, "description": "Keep BDCoder told about the current selection, so @selection works in BDCoder without a command." }
+    "configuration": [
+      {
+        "id": "bdcoder-general",
+        "title": "BDCoder: General",
+        "order": 1,
+        "properties": {
+          "bdcoder.home": {
+            "type": "string",
+            "default": "",
+            "markdownDescription": "BDCoder data folder (default: VIBE_HOME or ~/.vibe). Sessions, providers, keys, MCP, skills and memory are read from here.",
+            "scope": "window"
+          },
+          "bdcoder.engine.path": {
+            "type": "string",
+            "default": "",
+            "markdownDescription": "Where BDCoder is: the app's install folder, a vibe.js file or a `vibe` command. Empty = find it by itself (PATH, then the installed app).",
+            "scope": "window"
+          },
+          "bdcoder.engine.autoStart": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "When the BDCoder app or `vibe chat` is not running for this folder, start BDCoder's engine in the background for the chat panel.",
+            "scope": "window"
+          },
+          "bdcoder.shareSelection": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "Keep BDCoder told about the current selection, so @selection works without a command.",
+            "scope": "window"
+          }
+        }
+      },
+      {
+        "id": "bdcoder-models",
+        "title": "BDCoder: Models",
+        "order": 2,
+        "properties": {
+          "bdcoder.models.defaultModel": {
+            "type": "string",
+            "default": "",
+            "markdownDescription": "Provider/model for new chats, e.g. `openai/gpt-5`. Empty = BDCoder's selected model. Shared with the BDCoder app and CLI.",
+            "scope": "application"
+          },
+          "bdcoder.models.thinking": {
+            "type": "string",
+            "default": "default",
+            "enum": [
+              "default",
+              "none",
+              "low",
+              "medium",
+              "high"
+            ],
+            "markdownDescription": "How hard the model thinks before answering. Shared with the BDCoder app and CLI.",
+            "scope": "application"
+          },
+          "bdcoder.models.compaction.auto": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "Summarize old history when the context window fills up. Shared with the BDCoder app and CLI.",
+            "scope": "application"
+          },
+          "bdcoder.models.compaction.background": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "Prepare the next summary before the limit is reached. Shared with the BDCoder app and CLI.",
+            "scope": "application"
+          },
+          "bdcoder.models.compaction.keepTokens": {
+            "type": "integer",
+            "default": 0,
+            "minimum": 0,
+            "markdownDescription": "Recent history kept after a summary, in tokens. 0 = automatic. Shared with the BDCoder app and CLI.",
+            "scope": "application"
+          },
+          "bdcoder.models.compaction.replyReserve": {
+            "type": "integer",
+            "default": 0,
+            "minimum": 0,
+            "markdownDescription": "Tokens kept free for the reply. 0 = automatic. Shared with the BDCoder app and CLI.",
+            "scope": "application"
+          },
+          "bdcoder.models.compaction.maxRuns": {
+            "type": "integer",
+            "default": 0,
+            "minimum": 0,
+            "markdownDescription": "Automatic summaries allowed per chat. 0 = no limit. Shared with the BDCoder app and CLI.",
+            "scope": "application"
+          },
+          "bdcoder.models.compaction.summaryModel": {
+            "type": "string",
+            "default": "",
+            "markdownDescription": "Provider that writes the summary. Empty = the chat's own model. Shared with the BDCoder app and CLI.",
+            "scope": "application"
+          }
+        }
+      },
+      {
+        "id": "bdcoder-permissions",
+        "title": "BDCoder: Permissions",
+        "order": 3,
+        "properties": {
+          "bdcoder.permissions.defaultMode": {
+            "type": "string",
+            "default": "ask",
+            "enum": [
+              "ask",
+              "auto",
+              "full",
+              "plan"
+            ],
+            "enumDescriptions": [
+              "Ask before every change",
+              "Auto: low-risk steps run, risky ones ask",
+              "Full Access: every non-critical prompt is approved",
+              "Plan mode: read and plan only, then Approve & run"
+            ],
+            "markdownDescription": "Permission mode for new chats started in VS Code. Change it per chat in the panel.",
+            "scope": "window"
+          },
+          "bdcoder.permissions.computerUse": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "Let the agent use the mouse and keyboard (Windows; risky actions always ask). Shared with the BDCoder app and CLI.",
+            "scope": "application"
+          }
+        }
+      },
+      {
+        "id": "bdcoder-web",
+        "title": "BDCoder: Browser and web search",
+        "order": 4,
+        "properties": {
+          "bdcoder.web.searchBackend": {
+            "type": "string",
+            "default": "duckduckgo",
+            "enum": [
+              "duckduckgo",
+              "brave",
+              "tavily",
+              "serper",
+              "exa"
+            ],
+            "markdownDescription": "Web search backend. DuckDuckGo needs no key; keys for the others stay in BDCoder's key store (BDCoder: Manage keys). Shared with the BDCoder app and CLI.",
+            "scope": "application"
+          }
+        }
+      },
+      {
+        "id": "bdcoder-subagents",
+        "title": "BDCoder: Subagents (Crew)",
+        "order": 5,
+        "properties": {
+          "bdcoder.subagents.enabled": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "Allow the agent to start helper agents (Crew). Applies to the running BDCoder engine.",
+            "scope": "application"
+          },
+          "bdcoder.subagents.maxParallel": {
+            "type": "integer",
+            "default": 4,
+            "minimum": 1,
+            "maximum": 16,
+            "markdownDescription": "Helpers that may run at once (1-16). Applies to the running BDCoder engine.",
+            "scope": "application"
+          }
+        }
+      },
+      {
+        "id": "bdcoder-mcp",
+        "title": "BDCoder: MCP and tools",
+        "order": 6,
+        "properties": {
+          "bdcoder.mcp.toolIndex": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "Load big tool families (MCP servers, connectors, browser) on demand when there are many tools. Manage servers with BDCoder: Manage MCP servers. Shared with the BDCoder app and CLI.",
+            "scope": "application"
+          },
+          "bdcoder.mcp.toolIndexThreshold": {
+            "type": "integer",
+            "default": 30,
+            "minimum": 1,
+            "markdownDescription": "Number of tools after which the index is used. Shared with the BDCoder app and CLI.",
+            "scope": "application"
+          }
+        }
+      },
+      {
+        "id": "bdcoder-keyboard",
+        "title": "BDCoder: Keyboard",
+        "order": 7,
+        "properties": {
+          "bdcoder.keyboard.vimKeys": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "Vim keys in the message box (the app and the CLI). Shared with the BDCoder app and CLI.",
+            "scope": "application"
+          },
+          "bdcoder.keyboard.sendWith": {
+            "type": "string",
+            "default": "enter",
+            "enum": [
+              "enter",
+              "ctrlEnter"
+            ],
+            "enumDescriptions": [
+              "Enter sends, Shift+Enter adds a line",
+              "Ctrl+Enter (Cmd+Enter) sends, Enter adds a line"
+            ],
+            "markdownDescription": "Which key sends a message in the VS Code chat panel.",
+            "scope": "window"
+          }
+        }
+      },
+      {
+        "id": "bdcoder-voice",
+        "title": "BDCoder: Voice",
+        "order": 8,
+        "properties": {
+          "bdcoder.voice.language": {
+            "type": "string",
+            "default": "auto",
+            "enum": [
+              "auto",
+              "bn",
+              "en"
+            ],
+            "enumDescriptions": [
+              "Detect by itself",
+              "Bangla",
+              "English"
+            ],
+            "markdownDescription": "Voice input language. Shared with the BDCoder app and CLI.",
+            "scope": "application"
+          }
+        }
+      },
+      {
+        "id": "bdcoder-appearance",
+        "title": "BDCoder: Appearance",
+        "order": 9,
+        "properties": {
+          "bdcoder.appearance.showThinking": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "Show the model's thinking text in the chat. Shared with the BDCoder app and CLI.",
+            "scope": "application"
+          },
+          "bdcoder.appearance.showToolDetails": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "Open tool steps with their output by default. Shared with the BDCoder app and CLI.",
+            "scope": "application"
+          },
+          "bdcoder.appearance.answerStyle": {
+            "type": "string",
+            "default": "default",
+            "markdownDescription": "Answer style for new chats started in VS Code: default, concise, detailed, review or one of your own styles.",
+            "scope": "window"
+          }
+        }
       }
-    }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "bdcoder",
+          "title": "BDCoder",
+          "icon": "media/bdcoder.svg"
+        }
+      ]
+    },
+    "views": {
+      "bdcoder": [
+        {
+          "type": "webview",
+          "id": "bdcoder.chat",
+          "name": "Chat",
+          "icon": "media/bdcoder.svg"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "bdcoder.openChat",
+        "key": "ctrl+alt+b",
+        "mac": "cmd+alt+b"
+      },
+      {
+        "command": "bdcoder.askAboutSelection",
+        "key": "ctrl+alt+l",
+        "mac": "cmd+alt+l",
+        "when": "editorHasSelection"
+      }
+    ]
   },
   "scripts": {
     "sync": "node scripts/build-vsix.cjs --sync-only",

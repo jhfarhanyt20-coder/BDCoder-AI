@@ -1,50 +1,80 @@
-# BDCoder Tether for VS Code
+# BDCoder for VS Code
 
-Connects VS Code to BDCoder AI (the desktop app or `vibe chat`).
+BDCoder AI inside VS Code. The chat panel runs on the **same BDCoder engine** as
+the desktop app and the `vibe` CLI: the same chats, providers, keys, models,
+fallback chain, MCP servers, skills and memory (`~/.vibe`).
 
-- **@selection**: select code in VS Code, then type `@selection` in a BDCoder
-  message. BDCoder sees the file, the line range and the text.
-- **@file:line**: `@src/app.js:42` or `@src/app.js:40-60` in a message adds those lines.
-- **Diff approvals**: when the agent wants to edit or write a file, the change
-  opens in VS Code's diff view. Click ✓ **Accept change** or ✕ **Reject change**
-  in the editor title bar (or the buttons in the notification). The prompt in
-  BDCoder works too; the first answer wins.
-- **Open from BDCoder**: the agent can open a file at a line in VS Code.
-- **Diagnostics**: VS Code's problems are available to BDCoder as `@diagnostics`.
+## Chat panel
 
-Commands (Ctrl+Shift+P):
+Click the **B** in the Activity Bar.
 
-- `BDCoder: Open in BDCoder` — point BDCoder at the current file and line.
-- `BDCoder: Send selection` — send the selection now.
-- `BDCoder: Accept change` / `BDCoder: Reject change`.
-- `BDCoder: Reconnect`.
+- Message box with Send / Stop; answers stream in with markdown and code blocks
+  (Copy button). Messages sent while BDCoder works wait in a queue.
+- Tool steps fold open and closed, with the same plain names as the app
+  (Read, Edit, Shell, Search, Web search, Crew, …).
+- **Permission cards**: Allow / Always allow / Reject, and "Allow this site" for
+  browser steps. Edits also open in VS Code's diff view — answer there or on the card.
+- **Plan card** (Plan mode): read the plan, then *Approve & run* or *Keep planning*.
+- Questions from the agent, the todo list, and the "start a new chat" card.
+- ☰ lists the chats of this folder; ＋ starts a new chat.
+- Composer: model picker (every configured provider/model and fallback chain),
+  permission mode (Ask / Auto / Full Access / Plan mode), thinking level, answer style.
+- `@` mentions a file (`@src/app.js`, `@src/app.js:40-60`), `@selection` and
+  `@diagnostics`; ⧉ attaches the current selection; 📎 attaches files (images are sent
+  as images, other files as `@` mentions).
+- Colours follow the VS Code theme (light, dark, high contrast).
 
-The status bar shows `BDCoder` with a plug icon while connected.
+## Commands (Ctrl+Shift+P → "BDCoder")
+
+New chat · Open chat (Ctrl+Alt+B) · Ask about selection (Ctrl+Alt+L) · Explain file ·
+Fix diagnostics in file · Switch model · Switch permission mode · Manage keys ·
+Manage MCP servers · Skills · Memory · Settings · Open in BDCoder · Send selection ·
+Accept change / Reject change · Reconnect.
 
 ## How it connects
 
-BDCoder writes `~/.vibe/ide/<port>.json` (or `%VIBE_HOME%\ide`) with a port and a
-per-session token. The extension reads it, checks that BDCoder runs and covers
-this folder, and connects to `127.0.0.1:<port>`. Nothing leaves your computer.
-See [`../PROTOCOL.md`](../PROTOCOL.md).
+1. If the BDCoder app or `vibe chat` runs, the extension attaches to it through
+   Tether: BDCoder writes `~/.vibe/ide/<port>.json` with a port and a per-run token;
+   the extension connects to `127.0.0.1:<port>`.
+2. Otherwise it starts BDCoder's engine in the background: `vibe ide host`
+   (found through the `bdcoder.engine.path` setting, then `vibe` on PATH, then the
+   installed BDCoder app, whose own runtime runs the CLI). It stops when VS Code closes.
 
-Settings: `bdcoder.home` (data folder), `bdcoder.shareSelection` (keep BDCoder
-told about the selection; default on).
+Nothing leaves your computer except the model requests BDCoder itself makes.
+Protocol: [`../PROTOCOL.md`](../PROTOCOL.md) (§6 is the chat channel).
+
+## Settings
+
+VS Code Settings → Extensions → BDCoder has pages like the app: General, Models,
+Permissions, Browser and web search, Subagents, MCP and tools, Keyboard, Voice,
+Appearance. Settings marked "Shared with the BDCoder app and CLI" are BDCoder's own
+(`config.json`, `cli.json`, `composer.json`, `websearch.json`): a change in VS Code
+is written there, and a change in the app or CLI shows up in VS Code. A change made
+while BDCoder is not connected is written when it connects.
+
+API keys are **never** stored in VS Code settings. *BDCoder: Manage keys* saves a key
+in BDCoder's own encrypted key store.
 
 ## Build a .vsix (dev step)
 
-The extension has no npm dependencies. Packaging uses `@vscode/vsce` through
-`npx` only at build time; it is not a dependency of this extension or of the
-BDCoder app.
+The extension has no npm dependencies. Packaging uses `@vscode/vsce` through `npx`
+only at build time; it is not a dependency of this extension or of the BDCoder app.
 
 ```text
 cd VibeCoderAI-live-fixed/ide/vscode
-node scripts/build-vsix.cjs        # syncs lib/ from core/bridge, then: npx @vscode/vsce package
-code --install-extension bdcoder-tether-0.1.0.vsix
+node scripts/build-vsix.cjs        # sync lib/ and the Settings pages, then: npx @vscode/vsce package
+code --install-extension bdcoder-tether-0.2.0.vsix
 ```
 
-`node scripts/build-vsix.cjs --sync-only` only refreshes `lib/frames.js` and
-`lib/peer.js` from `core/bridge/` (the test suite checks they are identical).
+`node scripts/build-vsix.cjs --sync-only` only refreshes `lib/frames.js`, `lib/peer.js`
+(copies of `core/bridge/`) and `contributes.configuration` in `package.json` (generated
+from `lib/settings-map.js`). The tests check both.
 
-To try it without packaging: open `ide/vscode` in VS Code and press F5
-(Extension Development Host).
+To try it without packaging:
+
+```text
+code --extensionDevelopmentPath=<repo>/VibeCoderAI-live-fixed/ide/vscode <a folder>
+```
+
+Set `bdcoder.engine.path` to `<repo>/VibeCoderAI-live-fixed/cli/vibe.js` to use the
+engine from a source checkout. `BDCODER_LOG=<file>` also writes the extension's log to a file.

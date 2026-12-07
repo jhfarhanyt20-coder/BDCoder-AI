@@ -48,6 +48,8 @@ const HELP = `vibe - BDCoder coding agent CLI
                                (or --symbol style: vibe lsp references src/a.ts myFunc); vibe lsp status
   vibe ide [attach <editor>]   Tether: editors (VS Code) connected to BDCoder; attach picks the
                                one used for @selection and diff-view approvals (/ide in chat)
+  vibe ide host               headless engine for the VS Code extension (Tether only; it
+                               prints {port, token} and exits when the editor closes it)
   vibe connectors [github|facebook connect|status|disconnect]  sign in for the agent
   vibe schedule               run a task by itself at a set time (list/add/edit/
                                show/history/run/enable/disable/remove)

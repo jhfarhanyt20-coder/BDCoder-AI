@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 "use strict"
-// Dev step only: sync the shared Tether wire code into lib/, then build a .vsix
-// with `npx @vscode/vsce package`. vsce is fetched by npx at build time; it is
-// never a dependency of the extension or of the BDCoder app.
-//   node scripts/build-vsix.cjs            sync + package (bdcoder-tether-<version>.vsix)
-//   node scripts/build-vsix.cjs --sync-only  only refresh lib/frames.js and lib/peer.js
+// Dev step only: sync the shared Tether wire code into lib/, write the
+// Settings pages (contributes.configuration) from lib/settings-map.js, then
+// build a .vsix with `npx @vscode/vsce package`. vsce is fetched by npx at
+// build time; it is never a dependency of the extension or of the BDCoder app.
+//   node scripts/build-vsix.cjs              sync + package (bdcoder-tether-<version>.vsix)
+//   node scripts/build-vsix.cjs --sync-only  only refresh lib/frames.js, lib/peer.js and package.json settings
 const fs = require("fs")
 const path = require("path")
 const { spawnSync } = require("child_process")
@@ -17,6 +18,11 @@ for (const name of ["frames.js", "peer.js"]) {
   fs.copyFileSync(from, path.join(ext, "lib", name))
   console.log(`synced lib/${name}`)
 }
+const pkgFile = path.join(ext, "package.json")
+const pkg = JSON.parse(fs.readFileSync(pkgFile, "utf8"))
+pkg.contributes.configuration = require("../lib/settings-map").contribution()
+fs.writeFileSync(pkgFile, JSON.stringify(pkg, null, 2) + "\n")
+console.log("synced package.json contributes.configuration")
 if (process.argv.includes("--sync-only")) process.exit(0)
 const npx = process.platform === "win32" ? "npx.cmd" : "npx"
 const r = spawnSync(npx, ["--yes", "@vscode/vsce", "package", "--no-dependencies", "--skip-license"], { cwd: ext, stdio: "inherit", shell: process.platform === "win32" })

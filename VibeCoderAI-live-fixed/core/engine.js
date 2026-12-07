@@ -678,7 +678,12 @@ class Engine {
     if (!this.tether) {
       let version = ""
       try { version = require("../package.json").version } catch {}
-      this.tether = new bridge.TetherServer({ home: this.home, workspaces, version, onEvent: (ev) => this._emit(null, { ...ev, status: this.tether ? this.tetherStatus() : undefined }) })
+      this.tether = new bridge.TetherServer({
+        home: this.home, workspaces, version,
+        onEvent: (ev) => this._emit(null, { ...ev, status: this.tether ? this.tetherStatus() : undefined }),
+        // Agent channel: an editor may run chats on this engine (VIBE_TETHER_AGENT=off turns it off).
+        agent: process.env.VIBE_TETHER_AGENT === "off" ? null : (peer, info) => require("./bridge/agent").attachAgent(peer, { engine: this, info }),
+      })
     } else this.tether.setWorkspaces([...this.tether.workspaces, ...workspaces])
     return this.tether.start().then(() => this.tetherStatus())
   }
