@@ -117,7 +117,7 @@ test("risk rules for programs, keys and numbers", () => {
   assert.equal(riskOf("launch", { file: "notepad" }), "")
   // The project's own built app starts without a prompt when it is inside the
   // workspace; any other .exe path asks (was: every .exe path ran silently).
-  assert.equal(riskOf("launch", { file: "C:\\proj\\dist\\MyApp.exe", workspace: "C:\\proj" }), "")
+  if (process.platform === "win32") assert.equal(riskOf("launch", { file: "C:\\proj\\dist\\MyApp.exe", workspace: "C:\\proj" }), "")
   assert.match(riskOf("launch", { file: "C:\\proj\\dist\\MyApp.exe" }), /not on the list/)
   assert.match(riskOf("key", { keys: "shift+delete" }), /permanent/)
   assert.equal(riskOf("key", { keys: "ctrl+s" }), "")
@@ -423,6 +423,7 @@ test("CLI parity: setting is on by default and vibe computer on/off saves it", a
 })
 
 test("CLI parity: without the desktop app the helper shows the badge and Ctrl+Alt+Esc stops the run", async () => {
+  if (process.platform !== "win32") return // Computer Use runs on Windows only
   const { ex, calls } = fakeExecutor()
   const interrupted = []
   const engine = { computerUse: { enabled: true, askRisky: true }, computer: ex, computerHooks: null, runs: new Map([["s1", {}]]), interrupt: (id) => interrupted.push(id), _emit: () => {} }

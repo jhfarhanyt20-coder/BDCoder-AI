@@ -23,7 +23,8 @@ if (process.platform === "win32") {
 }
 const bashSpec = tools.ALL.find((t) => t.name === "bash")
 assert.doesNotMatch(bashSpec.description, /python file\.py` or `python -c/, "the tool no longer recommends python -c")
-assert.match(bashSpec.description, /Do not redirect a background command/)
+// this advice is part of the Windows (PowerShell) description only
+if (process.platform === "win32") assert.match(bashSpec.description, /Do not redirect a background command/)
 
 // 2) redirect targets
 const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "vc-redir-"))

@@ -74,7 +74,7 @@ win.close()
 assert.strictEqual(windows.length, 1, "window still exists after close")
 assert.strictEqual(win.isVisible(), false, "window hidden in the tray")
 assert.strictEqual(quitCalls, 0, "app did not quit")
-assert.ok(tray.balloon && /tray/i.test(tray.balloon.content), "one-time hint says it is in the tray")
+if (process.platform === "win32") assert.ok(tray.balloon && /tray/i.test(tray.balloon.content), "one-time hint says it is in the tray")
 
 // 2) clicking the tray brings it back
 tray.emit("click")
