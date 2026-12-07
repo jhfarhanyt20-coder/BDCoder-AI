@@ -6,6 +6,11 @@
   "author": {
     "name": "Jamil Hussain"
   },
+  "homepage": "https://bdcoderai.onrender.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jhfarhanyt20-coder/BDCoder-AI.git"
+  },
   "main": "electron/main.cjs",
   "bin": {
     "vibe": "cli/vibe.js"
