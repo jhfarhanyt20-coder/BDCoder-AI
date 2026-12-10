@@ -12,7 +12,7 @@ const os = require("node:os")
 const { execFile } = require("node:child_process")
 const { promisify } = require("node:util")
 const { app, BrowserWindow, ipcMain, dialog, clipboard, shell, Notification, globalShortcut, screen } = require("electron")
-const { createVibe } = require("../sdk")
+const { createBDCoder } = require("../sdk")
 const { createServer } = require("../cli/server")
 const { convertMessages } = require("./messages.cjs")
 const updater = require("./updater.cjs")
@@ -22,7 +22,7 @@ const profileStore = require("../core/llm/profiles")
 const groupStore = require("../core/llm/groups")
 const secrets = require("../core/store/secrets")
 const providerMeta = require("../core/llm/provider-meta")
-const { createVibecoderAccount, PROFILE_ID: VIBECODER_PROFILE_ID } = require("./vibecoder-account.cjs")
+const { createBDCoderAccount, PROFILE_ID: BDCODER_PROFILE_ID } = require("./bdcoder-account.cjs")
 const mcp = require("../core/mcp")
 const trust = require("../core/harness/trust")
 const plugins = require("../core/plugins")
@@ -34,7 +34,7 @@ const codeFiles = require("./code-files.cjs")
 
 const home = homeDir()
 fs.mkdirSync(home, { recursive: true })
-const vibe = createVibe({ home, permission: "ask" })
+const vibe = createBDCoder({ home, permission: "ask" })
 const engine = vibe.engine
 const uiStateFile = path.join(home, "electron-ui-state.json")
 const memoriesFile = path.join(home, "memories.json")
@@ -726,27 +726,27 @@ function deleteCustomProfile(id) {
 }
 
 // "Sign in with BDCoder": device-code sign-in, an encrypted app token and the
-// free models kept as the "BDCoder AI" provider profile. See vibecoder-account.cjs.
-const vibecoderAccount = createVibecoderAccount({
+// free models kept as the "BDCoder AI" provider profile. See bdcoder-account.cjs.
+const bdcoderAccount = createBDCoderAccount({
   deviceName: `BDCoder on ${os.hostname()}`.slice(0, 60),
   openExternal: (url) => shell.openExternal(url),
   emit: (type, data) => emitUI(type, null, data),
   keys: {
-    get: () => { try { return profileStore.getKey({ id: VIBECODER_PROFILE_ID }, home) } catch { return "" } },
-    set: (value) => engine.setKey(VIBECODER_PROFILE_ID, value),
-    clear: () => engine.setKey(VIBECODER_PROFILE_ID, ""),
+    get: () => { try { return profileStore.getKey({ id: BDCODER_PROFILE_ID }, home) } catch { return "" } },
+    set: (value) => engine.setKey(BDCODER_PROFILE_ID, value),
+    clear: () => engine.setKey(BDCODER_PROFILE_ID, ""),
   },
   profiles: {
-    exists: () => engine.listProfiles().some((p) => p.id === VIBECODER_PROFILE_ID),
+    exists: () => engine.listProfiles().some((p) => p.id === BDCODER_PROFILE_ID),
     upsert: (profile) => {
-      const current = engine.listProfiles().find((p) => p.id === VIBECODER_PROFILE_ID)
+      const current = engine.listProfiles().find((p) => p.id === BDCODER_PROFILE_ID)
       // Keep the user's own choices (enabled/disabled, chosen model) across refreshes.
       const keep = current ? { disabled: !!current.disabled, ...(profile.models.some((m) => m.id === current.model) ? { model: current.model } : {}) } : {}
       engine.upsertProfile({ ...profile, ...keep })
       scheduleProviderRefresh("vibecoder-models")
     },
     remove: () => {
-      if (readJson(customProfilesFile, []).some((p) => p.id === VIBECODER_PROFILE_ID)) deleteCustomProfile(VIBECODER_PROFILE_ID)
+      if (readJson(customProfilesFile, []).some((p) => p.id === BDCODER_PROFILE_ID)) deleteCustomProfile(BDCODER_PROFILE_ID)
       scheduleProviderRefresh("vibecoder-signed-out")
     },
   },
@@ -1010,7 +1010,7 @@ const handlers = {
     if (win && !win.isDestroyed()) win.close()
     return { closed: true }
   },
-  setMode: async ({ mode } = {}) => { if (mode && mode !== "sdk") throw new Error("This build runs the embedded Vibe SDK engine only."); return { mode: "sdk" } },
+  setMode: async ({ mode } = {}) => { if (mode && mode !== "sdk") throw new Error("This build runs the embedded BDCoder SDK engine only."); return { mode: "sdk" } },
   getAllUsage: async (a = {}) => {
     const id = idOf(a)
     const sessions = id ? [engine.getSession(id)] : engine.listSessions({}).map((row) => engine.getSession(row.id))
@@ -1633,11 +1633,11 @@ const handlers = {
   todoList: async (a = {}) => { const id = idOf(a); return id ? engine.todoList(id) : { items: [] } },
   todoSave: async (a = {}) => { const id = idOf(a); return id ? engine.todoSave(id, { items: a.items }) : { items: Array.isArray(a.items) ? a.items : [] } },
   cliInfo: async () => ({ installed: true, version: require("../package.json").version, path: path.join(__dirname, "..", "cli", "bdcoder.js"), kind: "vibe" }),
-  cliInstallTested: async () => ({ installed: true, message: "The bundled Vibe CLI is available in this project." }),
+  cliInstallTested: async () => ({ installed: true, message: "The bundled BDCoder CLI is available in this project." }),
   cliUpdateCheck: async () => ({ available: false, checked: true, message: "Automatic CLI updates are not configured in this build." }),
-  authStatus: async (a = {}) => vibecoderAccount.status({ fresh: !!a.fresh }),
-  authConnect: async () => vibecoderAccount.connect(),
-  authDisconnect: async () => vibecoderAccount.disconnect(),
+  authStatus: async (a = {}) => bdcoderAccount.status({ fresh: !!a.fresh }),
+  authConnect: async () => bdcoderAccount.connect(),
+  authDisconnect: async () => bdcoderAccount.disconnect(),
   upgradeInfo: async () => ({ available: false, message: "In-app upgrades are not configured in this build." }),
   startUpgrade: async () => { throw new Error("In-app upgrades are not configured in this build. Install a verified release manually.") },
   ownerScan: async (a = {}) => ({ found: false, text: String(a.text || ""), message: "Owner verification is not configured in this standalone build." }),
@@ -1766,7 +1766,7 @@ function initBackend(targetWin, { port = Number(envGet("SERVE_PORT") || 4096), s
     try { computerKillRegistered = globalShortcut.register("Control+Alt+Escape", computerKillSwitch) } catch {}
   }
   // Refresh the BDCoder free models now and every 30 minutes while signed in.
-  if (!vibecoderSyncOff) vibecoderSyncOff = vibecoderAccount.startAutoSync()
+  if (!vibecoderSyncOff) vibecoderSyncOff = bdcoderAccount.startAutoSync()
   if (!eventOff) eventOff = engine.on(onEngineEvent)
   // Tether: VS Code finds this app through <home>/ide/<port>.json (BDCODER_TETHER=off disables).
   engine.startTether({ workspaces: [currentDirectory] }).catch((e) => console.error("[bdcoder] Tether failed to start:", e.message))

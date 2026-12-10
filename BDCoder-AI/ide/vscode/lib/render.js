@@ -77,7 +77,7 @@
   const TOOL_LABELS = {
     bash: "Shell", shell: "Shell", read: "Read", write: "Write", edit: "Edit", multiedit: "Edit", patch: "Patch", apply_patch: "Patch",
     list: "List", glob: "Find files", grep: "Search", webfetch: "Fetch", websearch: "Web search", lsp: "Compass", todowrite: "Plan", question: "Question",
-    subagent: "Crew", subagentResult: "Crew result", subagentStatus: "Crew status", memory: "Memory", skill: "Skill", vibecoder_help: "Guide",
+    subagent: "Crew", subagentResult: "Crew result", subagentStatus: "Crew status", memory: "Memory", skill: "Skill", bdcoder_help: "Guide", vibecoder_help: "Guide",
     plan_enter: "Plan mode", plan_exit: "Plan", new_session: "New session", notebook: "Notebook", tool_search: "Tool search",
   }
   const LSP_LABELS = { definition: "Go to definition", references: "Find references", hover: "Show type info", document_symbols: "List symbols in file", workspace_symbols: "Find symbol in project", diagnostics: "Check for problems" }

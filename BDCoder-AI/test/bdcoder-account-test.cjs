@@ -1,7 +1,7 @@
 "use strict"
 // "Sign in with BDCoder": device-code sign-in, token storage, model sync and sign-out.
 const assert = require("node:assert/strict")
-const { createVibecoderAccount, profileFromModels, accountBaseUrl } = require("../electron/vibecoder-account.cjs")
+const { createVibecoderAccount, profileFromModels, accountBaseUrl } = require("../electron/bdcoder-account.cjs")
 
 const BASE = "https://bdcoderai.onrender.com"
 const GW = "https://gateway.example.test"
@@ -93,7 +93,7 @@ test("sign-in opens the browser with the code and finishes after Allow", async (
 })
 
 test("a gateway named by the website is used; the website naming itself keeps the built-in gateway", async () => {
-  const { createVibecoderAccount: create } = require("../electron/vibecoder-account.cjs")
+  const { createVibecoderAccount: create } = require("../electron/bdcoder-account.cjs")
   // Only allow-listed gateways are accepted: a compromised website must not be
   // able to send the account token and every chat to a host of its choosing.
   for (const [announced, expected] of [["https://other-gateway.example.test", GW], [GW, GW], [BASE, GW], ["http://evil.example", GW]]) {

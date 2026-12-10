@@ -2,7 +2,7 @@
 
 > **Historical review record.** This document captures the CLI work as it was
 > reviewed around v0.3.10–0.3.11. The current shipped version and test counts
-> live in `package.json` and the root `VIBE.md`; treat the notes below as
+> live in `package.json` and the root `BDCODER.md`; treat the notes below as
 > history, not as the current release state.
 
 Status: **agent features verified; full-screen CLI visual pass in progress**
@@ -10,7 +10,7 @@ Last updated: 2026-11-15
 App root: `BDCoder-AI/`
 Entry point: `cli/bdcoder.js` (`bin: vibe`)
 
-After a context reset: read root `VIBE.md`, `HARNESS_TODO.md`, then this file;
+After a context reset: read root `BDCODER.md`, `HARNESS_TODO.md`, then this file;
 inspect Git status/log/tags and run `npm test` before editing.
 
 **Do not commit, bump, push or tag this work without owner approval.** The owner
@@ -164,7 +164,7 @@ Important implementation contracts:
   Package plugins use the existing installer in an isolated staging scope.
 - Unrecognized/corrupt settings or history are not silently overwritten.
   Optional history failure cannot stop an otherwise valid agent prompt.
-- New stored paths/defaults are Vibe paths. Old `.opencode`/plugin/skill formats
+- New stored paths/defaults are BDCoder paths. Old `.opencode`/plugin/skill formats
   remain compatibility sources, not new branding.
 
 ## 5. Terminal design and controls

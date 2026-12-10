@@ -103,7 +103,7 @@ function cleanEnv(userHome, extra = {}) {
   assert.equal(normalize({}, { VIBE_TOOL_INDEX: "off" }).enabled, false, "old VIBE_TOOL_INDEX still read")
   assert.equal(normalize({}, { BDCODER_TOOL_INDEX: "off" }).enabled, false)
   assert.equal(normalize({}, {}).enabled, true)
-  const acc = require("../electron/vibecoder-account.cjs")
+  const acc = require("../electron/bdcoder-account.cjs")
   assert.equal(acc.accountBaseUrl({ VIBECODER_ACCOUNT_URL: "https://old.example.com" }), "https://old.example.com")
   assert.equal(acc.accountBaseUrl({ BDCODER_ACCOUNT_URL: "https://new.example.com", VIBECODER_ACCOUNT_URL: "https://old.example.com" }), "https://new.example.com")
   // No app code reads process.env.VIBE_* directly any more (it goes through envGet).
@@ -238,6 +238,38 @@ function cleanEnv(userHome, extra = {}) {
   const onPath = engine.findEngine({ platform: "win32", env: { PATH: "C:\\bin" }, home: "C:\\Users\\u", exists: (f) => f === W.join("C:\\bin", "bdcoder.cmd") })
   assert.ok(onPath && onPath.command.endsWith("bdcoder.cmd"))
   ok("rename: VS Code reads Tether locks in ~/.bdcoder/ide and the old ~/.vibe/ide, finds bdcoder on PATH and the bdcoder-ai install")
+}
+
+// 11. Brief file BDCODER.md (old VIBE.md still read), project.init, guide tool alias.
+{
+  const { briefFile, BRIEF_NAME } = require("../core/harness/loom")
+  assert.equal(BRIEF_NAME, "BDCODER.md")
+  const d = tmp("bdc-mig-brief-")
+  assert.equal(briefFile(d), path.join(d, "BDCODER.md"), "default name")
+  write(path.join(d, "VIBE.md"), "old")
+  assert.equal(briefFile(d), path.join(d, "VIBE.md"), "a project with only the old name is still read")
+  write(path.join(d, "BDCODER.md"), "new")
+  assert.equal(briefFile(d), path.join(d, "BDCODER.md"), "the new name wins")
+  assert.match(read(path.join(R, "core", "agent", "prompt.js")), /# Project brief \(BDCODER\.md\)/)
+  assert.ok(fs.existsSync(path.join(R, "..", "BDCODER.md")) && !fs.existsSync(path.join(R, "..", "VIBE.md")), "root rules file renamed")
+  const control = read(path.join(R, "core", "control.js"))
+  assert.match(control, /"BDCODER\.md": "# Project brief/)
+  assert.match(control, /scopedFile\(dir, "VIBE\.md"\)/, "project.init keeps an old VIBE.md and adds no second brief")
+
+  const { findTool } = require("../core/agent/toolargs")
+  const loop = read(path.join(R, "core", "agent", "loop.js"))
+  assert.match(loop, /vibecoder_help: "bdcoder_help"/)
+  const help = require("../core/tools/bdcoderhelp").ALL
+  assert.equal(help[0].name, "bdcoder_help")
+  assert.equal(findTool("vibecoder_help", help, { vibecoder_help: "bdcoder_help" }), help[0], "old chats calling vibecoder_help still reach the guide")
+  const { DEFAULT_RULES, decide } = require("../core/perm/rules")
+  assert.equal(decide(DEFAULT_RULES, "bdcoder_help", "guide"), "allow")
+  assert.equal(decide(DEFAULT_RULES, "vibecoder_help", "guide"), "allow")
+  assert.ok(fs.existsSync(path.join(R, "core", "knowledge", "bdcoder.md")))
+  for (const old of ["core/tools/vibehelp.js", "core/knowledge/vibecoder.md", "docs/VIBECORE.md", "docs/VIBECORE_SECURITY.md", "electron/vibecoder-account.cjs"]) assert.ok(!fs.existsSync(path.join(R, old)), old)
+  for (const file of ["docs/ENGINE.md", "docs/ENGINE_SECURITY.md", "electron/bdcoder-account.cjs"]) assert.ok(fs.existsSync(path.join(R, file)), file)
+  for (const alias of ["cli/vibe.js", "vibe.cmd", "vibe.ps1"]) assert.match(read(path.join(R, alias)), /[Oo]ld (command )?name/, alias + " says it is the old-name alias")
+  ok("rename: BDCODER.md brief (old VIBE.md still read), project.init, bdcoder_help with the old vibecoder_help alias, renamed files")
 }
 
 console.log(`rename-migration: ${passed} passed`)

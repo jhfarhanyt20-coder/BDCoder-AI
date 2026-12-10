@@ -1,4 +1,4 @@
-# VibeCoder AI — Project Rules (read this first)
+# BDCoder AI — Project Rules (read this first)
 
 Last updated: 2026-11-30
 Current release: **0.3.30** (tag `v0.3.30`, commit `b91f6cd`, run `46495045817`, published 2026-12-01; all four assets by `github-actions[bot]`, `latest.yml` = 0.3.30; website `cd49cdf`) — one provider lists its chat, video and audio
@@ -40,9 +40,9 @@ Release history notes (so a fresh session does not misread the feed):
 - Commit `76e4b91` changed the workflow (build with `--publish never`, one `gh`
   step uploads all four assets, a verify step fails the job if one is missing).
   0.3.19 was the first release made this way and came out complete; 0.3.20 too.
-VibeCoder account: sign-in/account on the website (Render); AI requests through the
-gateway host (Railway, `electron/vibecoder-account.cjs` `DEFAULT_GATEWAY_URL`).
-Repository: https://github.com/jhfarhanyt20-coder/VibeCoder-AI — **PUBLIC**
+BDCoder account: sign-in/account on the website (Render); AI requests through the
+gateway host (Railway, `electron/bdcoder-account.cjs` `DEFAULT_GATEWAY_URL`).
+Repository: https://github.com/jhfarhanyt20-coder/BDCoder-AI — **PUBLIC**
 Application directory: `BDCoder-AI/`
 Website: https://vibecoderai.onrender.com (private source repository
 `VibeCoder-AI-Website`)
@@ -220,10 +220,17 @@ Compatibility that must stay:
   silently after installing (data kept) and restores the shared shortcuts.
 - The VS Code extension reads Tether locks from `~/.bdcoder/ide` and the old
   `~/.vibe/ide`; it finds `bdcoder` or `vibe` on PATH and both install folders.
+- Second pass (same release): the rules file is `BDCODER.md` (was `VIBE.md`);
+  project briefs are `BDCODER.md`, an old `VIBE.md` is still read where no
+  `BDCODER.md` exists and `project.init` never adds a second brief next to it.
+  The guide tool is `bdcoder_help` (`core/tools/bdcoderhelp.js`,
+  `core/knowledge/bdcoder.md`); the old name `vibecoder_help` resolves to it
+  (TOOL_ALIASES) and keeps its permission rule. `docs/ENGINE.md`,
+  `docs/ENGINE_SECURITY.md`, `electron/bdcoder-account.cjs`.
 - Kept on purpose (public compatibility paths): project folders `.vibe/`
   (agents, recipes, mcp.json, extensions, …) in users' repositories,
-  `.vibe-scratch/`, the brief file name `VIBE.md`, the provider id `vibecoder`
-  (saved model choices use it), the `vibecoder_help` tool name, the renderer
+  `.vibe-scratch/`, the old brief name `VIBE.md` (read only), the provider id `vibecoder`
+  (saved model choices use it), the old tool name `vibecoder_help`, the renderer
   bridge `window.vibe` (also exposed as `window.bdcoder`), the SDK's
   `createVibe` (alias `createBDCoder`), the key-store prefix `vibe-dpapi-v1:`.
 

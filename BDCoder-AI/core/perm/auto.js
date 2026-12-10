@@ -20,7 +20,7 @@ const ok = (reason) => ({ allow: true, reason })
 /** Tools that only look or only talk to the user. */
 const LOW_TOOLS = new Set([
   "read", "list", "grep", "glob", "todowrite", "question", "skill", "playbook",
-  "vibecoder_help", "plan_enter", "plan_exit", "new_session", "webfetch", "websearch", "lsp",
+  "bdcoder_help", "vibecoder_help", "plan_enter", "plan_exit", "new_session", "webfetch", "websearch", "lsp",
   "tool_search",
 ])
 

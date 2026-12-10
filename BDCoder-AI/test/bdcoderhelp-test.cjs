@@ -6,7 +6,7 @@ const fs = require("node:fs")
 const os = require("node:os")
 const path = require("node:path")
 const zlib = require("node:zlib")
-const { ALL, sections } = require("../core/tools/vibehelp")
+const { ALL, sections } = require("../core/tools/bdcoderhelp")
 const { decide, DEFAULT_RULES } = require("../core/perm/rules")
 const { buildSystem } = require("../core/agent/prompt")
 const { createVibe } = require("../sdk")
@@ -24,14 +24,14 @@ const { createVibe } = require("../sdk")
   assert.match(await tool.run({ topic: "quantum chromodynamics" }), /Do not guess/)
   assert.match(await tool.run({}), /Topics: Overview/)
 
-  assert.equal(decide(DEFAULT_RULES, "vibecoder_help", "guide"), "allow", "reading the guide never asks")
+  assert.equal(decide(DEFAULT_RULES, "bdcoder_help", "guide"), "allow", "reading the guide never asks")
 
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "vc-help-"))
   const vibe = createVibe({ home, permission: "ask" })
-  assert(vibe.engine.extraTools(home).some((t) => t.name === "vibecoder_help"), "offered to every model")
+  assert(vibe.engine.extraTools(home).some((t) => t.name === "bdcoder_help"), "offered to every model")
 
   const sys = buildSystem({ cwd: home, home })
-  assert.match(sys, /call the vibecoder_help tool/)
+  assert.match(sys, /call the bdcoder_help tool/)
   assert.match(sys, /simple greeting .* no links/)
 
   // The CLI archive carries the guide and the Computer Use helper.
@@ -47,7 +47,7 @@ const { createVibe } = require("../sdk")
     names.push(n)
     o += 512 + Math.ceil(size / 512) * 512
   }
-  assert(names.includes("package/core/knowledge/vibecoder.md"), "guide ships with the CLI")
+  assert(names.includes("package/core/knowledge/bdcoder.md"), "guide ships with the CLI")
   assert(names.includes("package/core/computer/helper.ps1"), "Computer Use helper ships with the CLI")
   fs.rmSync(home, { recursive: true, force: true })
   console.log("PASS vibecoder guide: sections, topic search, no prompts, in every agent's tools and prompt, shipped in the CLI with the Computer Use helper")

@@ -21,7 +21,7 @@ const READ_TOOLS = new Set([
   "subagentResult", "subagentStatus", "subagentStop",
   "shellList", "shellOutput",
   "plan_enter", "plan_exit",
-  "vibecoder_help",
+  "bdcoder_help", "vibecoder_help",
   "crewChanges",
   "browser.current", "browser.tabs.list", "browser.snapshot", "browser.screenshot", "browser.wait",
   "computer_screenshot", "computer_windows", "computer_zoom", "computer_wait", "computer_done",

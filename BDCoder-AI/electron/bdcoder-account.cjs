@@ -228,4 +228,6 @@ function createVibecoderAccount(deps) {
   }
 }
 
-module.exports = { createVibecoderAccount, profileFromModels, accountBaseUrl, gatewayBaseUrl, safeOrigin, PROFILE_ID, PROVIDER_NAME, DEFAULT_ACCOUNT_URL, DEFAULT_GATEWAY_URL }
+// createBDCoderAccount is the name to use; createVibecoderAccount is the old one.
+const createBDCoderAccount = createVibecoderAccount
+module.exports = { createBDCoderAccount, createVibecoderAccount, profileFromModels, accountBaseUrl, gatewayBaseUrl, safeOrigin, PROFILE_ID, PROVIDER_NAME, DEFAULT_ACCOUNT_URL, DEFAULT_GATEWAY_URL }

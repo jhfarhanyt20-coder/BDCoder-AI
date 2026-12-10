@@ -70,7 +70,7 @@ function createGitHub({ home, fetch: fetcher = globalThis.fetch, now = Date.now,
   }
 
   async function post(url, body) {
-    const res = await timedFetch(fetcher, url, { method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json", "User-Agent": "VibeCoder-AI" }, body: JSON.stringify(body) }, { timeoutMs, label: "GitHub sign-in" })
+    const res = await timedFetch(fetcher, url, { method: "POST", headers: { Accept: "application/json", "Content-Type": "application/json", "User-Agent": "BDCoder-AI" }, body: JSON.stringify(body) }, { timeoutMs, label: "GitHub sign-in" })
     let data = {}
     try { data = await res.json() } catch {}
     return { ok: res.ok, status: res.status, data }
@@ -195,7 +195,7 @@ function createGitHub({ home, fetch: fetcher = globalThis.fetch, now = Date.now,
         Authorization: `Bearer ${token}`,
         Accept: raw ? "application/vnd.github.raw+json" : "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": "VibeCoder-AI",
+        "User-Agent": "BDCoder-AI",
         ...(body != null ? { "Content-Type": "application/json" } : {}),
       },
       ...(body != null ? { body: JSON.stringify(body) } : {}),

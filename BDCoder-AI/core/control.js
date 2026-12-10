@@ -601,7 +601,7 @@ function createControl(engine) {
     "project.init": (a) => {
       const dir = workspace(a.directory)
       const templates = {
-        "VIBE.md": "# Project brief\n\nDescribe the goal, commands, conventions and verification steps for this project.\n",
+        "BDCODER.md": "# Project brief\n\nDescribe the goal, commands, conventions and verification steps for this project.\n",
         ".vibe/agents/reviewer.md": "---\nname: Inspector\ndescription: Review project changes without editing files.\nmode: subagent\npermissions: write:**=deny, edit:**=deny, bash:**=deny\n---\nRead the relevant files and report concrete findings with file and line references.\n",
         ".vibe/recipes/review.md": "---\ndescription: Review the requested changes.\n---\nReview $ARGUMENTS. Read the files and report bugs, risks and missing tests. Do not commit or change files unless asked.\n",
       }
@@ -609,6 +609,9 @@ function createControl(engine) {
       for (const [relative, content] of Object.entries(templates)) {
         const file = scopedFile(dir, relative)
         if (fs.existsSync(file)) { skipped.push(file); continue }
+        // A project brief under the old name VIBE.md is the user's work: keep it, add no second one.
+        const oldBrief = relative === "BDCODER.md" ? scopedFile(dir, "VIBE.md") : ""
+        if (oldBrief && fs.existsSync(oldBrief)) { skipped.push(oldBrief); continue }
         atomicWrite(file, content, { exclusive: true })
         created.push(file)
       }

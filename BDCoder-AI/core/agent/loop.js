@@ -153,6 +153,7 @@ function abortable(p, signal, graceMs = 1500) {
  * it looked like "all the tools are broken".
  */
 const TOOL_ALIASES = {
+  vibecoder_help: "bdcoder_help", // old name (chats from before 0.3.36)
   shell: "bash",
   run: "bash",
   exec: "bash",

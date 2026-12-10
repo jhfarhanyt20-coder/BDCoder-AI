@@ -56,7 +56,8 @@ const DEFAULT_RULES = [
   { tool: "github", pattern: "read**", action: "allow" },
   { tool: "facebook", pattern: "read**", action: "allow" },
   // Reading BDCoder's own product guide is always free.
-  { tool: "vibecoder_help", pattern: "*", action: "allow" },
+  { tool: "bdcoder_help", pattern: "*", action: "allow" },
+  { tool: "vibecoder_help", pattern: "*", action: "allow" }, // old name of bdcoder_help
   // Web search only reads public search results: no prompt.
   { tool: "websearch", pattern: "*", action: "allow" },
   // Compass (lsp) only asks an installed language server about the code: no prompt.

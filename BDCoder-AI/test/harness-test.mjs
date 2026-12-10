@@ -578,9 +578,10 @@ test("loom: global, project, nested and folder briefs load in stable order", () 
   fs.mkdirSync(path.join(root, ".git"), { recursive: true })
   fs.mkdirSync(sub, { recursive: true })
   fs.mkdirSync(path.join(sub, ".vibe", "briefs"), { recursive: true })
-  fs.writeFileSync(path.join(home, "VIBE.md"), "global-rule")
-  fs.writeFileSync(path.join(root, "VIBE.md"), "root-rule")
-  fs.writeFileSync(path.join(sub, "VIBE.md"), "sub-rule")
+  fs.writeFileSync(path.join(home, "BDCODER.md"), "global-rule")
+  fs.writeFileSync(path.join(root, "BDCODER.md"), "root-rule")
+  fs.writeFileSync(path.join(root, "VIBE.md"), "old-root-rule") // BDCODER.md wins in the same folder
+  fs.writeFileSync(path.join(sub, "VIBE.md"), "sub-rule") // a folder with only the old name is still read
   fs.writeFileSync(path.join(sub, ".vibe", "briefs", "10-style.md"), "folder-rule")
   process.env.BDCODER_HOME = home
   try {
@@ -589,12 +590,13 @@ test("loom: global, project, nested and folder briefs load in stable order", () 
     assert.match(text, /root-rule/)
     assert.match(text, /sub-rule/)
     assert.match(text, /folder-rule/)
+    assert.doesNotMatch(text, /old-root-rule/)
     assert.ok(text.indexOf("global-rule") < text.indexOf("root-rule"))
     assert.ok(text.indexOf("root-rule") < text.indexOf("sub-rule"))
     assert.ok(text.indexOf("sub-rule") < text.indexOf("folder-rule"))
 
     const system = buildSystem({ cwd: sub, model: "test-model" })
-    assert.match(system, /# Project brief \(VIBE\.md\)/)
+    assert.match(system, /# Project brief \(BDCODER\.md\)/)
     assert.match(system, /sub-rule/)
 
     // An explicit home wins over BDCODER_HOME (SDK callers can pass their own home).

@@ -261,7 +261,8 @@ const TOOL_META = {
   computer_scroll: { icon: "🖱", label: "Scroll" },
   computer_drag: { icon: "🖱", label: "Drag" },
   computer_wait: { icon: "⏳", label: "Wait" },
-  vibecoder_help: { icon: "?", label: "BDCoder guide" },
+  bdcoder_help: { icon: "?", label: "BDCoder guide" },
+  vibecoder_help: { icon: "?", label: "BDCoder guide" }, // old name
   crewChanges: { icon: "🤖", label: "Review helper's work" },
   crewMerge: { icon: "🤖", label: "Merge helper's work" },
   crewDiscard: { icon: "🤖", label: "Discard helper's work" },

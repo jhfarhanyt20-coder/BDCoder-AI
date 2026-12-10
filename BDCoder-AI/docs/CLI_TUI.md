@@ -2,7 +2,7 @@
 
 > **Historical review record.** The version strings and screenshots below are
 > from the v0.3.10–0.3.11 review window. For the current version and test
-> baseline, see `package.json` and the root `VIBE.md`.
+> baseline, see `package.json` and the root `BDCODER.md`.
 
 Status: **implemented; screen/regression tests green; live review in progress**
 Updated: 2026-11-16
@@ -13,7 +13,7 @@ PowerShell console screenshot is the rejected baseline. This approval is
 **CLI-only**: do not redesign the desktop app, remove provider/model choices,
 change the engine, add a runtime dependency, commit or release.
 
-Read root `VIBE.md`, `HARNESS_TODO.md`, `docs/CLI.md` and this file after a reset.
+Read root `BDCODER.md`, `HARNESS_TODO.md`, `docs/CLI.md` and this file after a reset.
 Baseline before this visual pass: all 19 suites green; existing core/CLI controls,
 native Electron font/provider/sidebar QA, and archive tests passed.
 
@@ -70,7 +70,7 @@ change. Prefer ASCII-compatible wordmark/input marker so the default Windows
 console cannot turn the logo into a missing glyph.
 
 Default Obsidian roles: background `#101114`, surface `#1b1d23`, subtle
-`#24272f`, text `#eceef4`, muted `#a0a6b3`, border `#687182`, warm Vibe accent
+`#24272f`, text `#eceef4`, muted `#a0a6b3`, border `#687182`, warm BDCoder accent
 `#e7ae78`, success `#9bd5af`, error `#f4a1a5`, warning `#e7c486`.
 Every text/background pair must pass 4.5:1; input/focus border at least 3:1.
 Dark, Light, AMOLED and System keep distinct role palettes. Use true color
@@ -134,7 +134,7 @@ discard the messages they entered. Show the new UI in a new review window.
   matching PNGs under `%LOCALAPPDATA%\Temp\opencode\vibe-cli-review\`.
   Python Playwright checked the viewport background and captured all three.
 - Review launcher `open-tui.ps1` opens the new full-screen CLI in Desktop with
-  the owner's existing Vibe stores. It clears inherited NO_COLOR only in that
+  the owner's existing BDCoder stores. It clears inherited NO_COLOR only in that
   review process; no permanent console/font settings are changed.
 - Old review archive stays untouched. Build the new artifact with the
   `-fullscreen-review.tgz` suffix, then wait for owner acceptance. No commit,
