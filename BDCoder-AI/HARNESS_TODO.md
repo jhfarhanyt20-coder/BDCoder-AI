@@ -1212,3 +1212,9 @@ Branch only, not merged, not pushed; release only on the owner's word.
 - Tests: `test/rename-migration-test.cjs` (in `npm test`, last).
 - Not checked here: a real upgrade 0.3.35 → 0.3.36 with the built installer on Windows
   (old install removed, data copied, shortcuts), macOS/Linux userData copy in a real app.
+
+## 32. Release 0.3.36 — BDCoder names everywhere
+
+- Technical names are BDCoder now: repo folder BDCoder-AI, package bdcoder-ai, appId ai.bdcoder.app, CLI bdcoder (vibe kept as an alias), data home ~/.bdcoder (BDCODER_* env; VIBE_* still read), User-Agent BDCoderAI/<ver>, project brief BDCODER.md (VIBE.md still read), guide tool bdcoder_help (vibecoder_help kept as an alias), docs ENGINE.md / ENGINE_SECURITY.md.
+- First start copies the old ~/.vibe and old Electron userData once (marker file); the new installer removes the old vibe-core install after installing. Release feed unchanged (jhfarhanyt20-coder/BDCoder-AI).
+- Live check before release: dev app copied 137 chats, keys, login and settings to ~/.bdcoder; old ~/.vibe untouched. Not checked live: the installer replacing an installed 0.3.35, macOS/Linux packages of this version (CI builds them).
