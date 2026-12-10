@@ -9,7 +9,7 @@ Previous: 0.3.29 (`c4f91cf`, run `46475498113`, complete and bot-uploaded) — v
 Previous: 0.3.28 (`ae57245`, run `46439996172`, complete and bot-uploaded) — Full Access never prompts, Claude thinking
 summaries, steadier chat, .bat/.ini highlighting.
 Previous: 0.3.27 (`660edc5`, run `45992858217`, complete and bot-uploaded) — BDCoder AI rebrand; technical IDs kept
-(appId `ai.vibecoder.app`, package `vibe-core`, provider id `vibecoder`, User-Agent `VibeCoderAI/<ver>`).
+(appId `ai.vibecoder.app`, package `vibe-core`, provider id `vibecoder`, User-Agent `BDCoderAI/<ver>`).
 Previous: 0.3.26 (`9204481`, run `45611178814`, complete and bot-uploaded).
 Previous: 0.3.25 (`56f7843`, run `45433400354`, complete and bot-uploaded).
 Before that: 0.3.24 (`9229f7e`, run `45167261565`, complete and bot-uploaded).
@@ -43,13 +43,13 @@ Release history notes (so a fresh session does not misread the feed):
 VibeCoder account: sign-in/account on the website (Render); AI requests through the
 gateway host (Railway, `electron/vibecoder-account.cjs` `DEFAULT_GATEWAY_URL`).
 Repository: https://github.com/jhfarhanyt20-coder/VibeCoder-AI — **PUBLIC**
-Application directory: `VibeCoderAI-live-fixed/`
+Application directory: `BDCoder-AI/`
 Website: https://vibecoderai.onrender.com (private source repository
 `VibeCoder-AI-Website`)
 License: proprietary, all rights reserved. See `LICENSE`.
 
 This file is the persistent contract for every future session. If a model
-context limit resets, read this file and `VibeCoderAI-live-fixed/HARNESS_TODO.md`
+context limit resets, read this file and `BDCoder-AI/HARNESS_TODO.md`
 before changing anything.
 
 ## 1. Non-negotiable: users must keep receiving updates
@@ -77,13 +77,13 @@ same repository. Therefore:
 
 ## 2. Release contract
 
-1. The version lives in `VibeCoderAI-live-fixed/package.json` and the two root
-   entries of `VibeCoderAI-live-fixed/package-lock.json`. Keep them identical.
+1. The version lives in `BDCoder-AI/package.json` and the two root
+   entries of `BDCoder-AI/package-lock.json`. Keep them identical.
 2. For every release:
    - increment **only the patch number by exactly one** (for example
      `0.3.1` → `0.3.2` → `0.3.3` → `0.3.4` → `0.3.5`). Do not skip a patch and do not bump the
      minor/major number unless the user explicitly changes this rule;
-   - run `npm test` from `VibeCoderAI-live-fixed`;
+   - run `npm test` from `BDCoder-AI`;
    - commit the intended files and push `master`;
    - create tag `v<version>` on that commit and push the tag.
 3. `.github/workflows/release.yml` runs only on `v*` tags. It validates that the
@@ -114,7 +114,7 @@ same repository. Therefore:
 ## 3. Repository hygiene
 
 - Never commit: `node_modules/`, `release/`, `dist/`, `.env`, `.env.local`,
-  `*.log`, `*.tmp`, and `VibeCoderAI-live-fixed/core/llm/http.zip` (stale).
+  `*.log`, `*.tmp`, and `BDCoder-AI/core/llm/http.zip` (stale).
 - Never commit API keys, tokens, passwords or credentials.
 - Do not add a runtime dependency unless the user explicitly approves it.
 - Prefer additive changes. Do not remove or weaken an existing feature.
@@ -175,7 +175,7 @@ Removing the one link removes Obsidian without changing renderer wiring or
 stored user data.
 
 **Baseline backup (never commit, never ship):**
-`VibeCoderAI-live-fixed/renderer-backups/pre-redesign-2026-11-07/`
+`BDCoder-AI/renderer-backups/pre-redesign-2026-11-07/`
 plus `pre-redesign-2026-11-07.zip` and `MANIFEST.txt` (SHA-256 of every file).
 The folder is gitignored. Restoring a file from the backup must reproduce the
 pre-redesign look and wiring exactly.
@@ -190,13 +190,42 @@ pre-redesign look and wiring exactly.
 
 ## 4. Naming and clean-room rules
 
-- New product code, UI text and documentation use only VibeCoder / VibeCore
-  naming: VibeCore, Pulse, Loom, Pilot, Architect, Scout, Maker, Crew,
+- New product code, UI text and documentation use only BDCoder
+  naming: BDCoder, Pulse, Loom, Pilot, Architect, Scout, Maker, Crew,
   Playbooks, Recipes, Guardrails, Locks, Rewind, Trail, Connectors,
   Extensions, Brief.
 - Do not copy another product's names, prompts, text, code or assets.
 - Existing stored IDs (`build`, `plan`, `explore`, `general`) stay stable for
   backward compatibility even though their display names differ.
+
+### 4a. Technical rename (2026-12-10, ships as 0.3.36)
+
+One name everywhere: folder `BDCoder-AI/` (was `VibeCoderAI-live-fixed/`, moved
+with `git mv`), package `bdcoder-ai` (was `vibe-core`), appId `ai.bdcoder.app`
+(was `ai.vibecoder.app`), CLI `bdcoder` (was `vibe`), data `~/.bdcoder` (was
+`~/.vibe`), Electron data `<appData>/bdcoder-ai` (was `vibe-core`), env
+`BDCODER_*` (was `VIBE_*` / `VIBECODER_*`), User-Agent `BDCoderAI/<ver>` and
+header `x-bdcoder-client`. The release feed (`publish` owner/repo
+`jhfarhanyt20-coder/BDCoder-AI`) and the artifact names did not change, so old
+installs still find the update.
+
+Compatibility that must stay:
+- `core/home.js` copies `~/.vibe` and `<appData>/vibe-core(-cli)` once into the
+  new folders on first start (copy, never move; marker `.migrated-from-vibe.json`;
+  `BDCODER_MIGRATE=off` skips it). The old folders are never deleted.
+- `core/env.js` `envGet(name)` reads `BDCODER_<name>`, then `VIBE_<name>`, then
+  `VIBECODER_<name>`. Read env vars through it, never `process.env.VIBE_*`.
+- `cli/vibe.js` (the `vibe` command, also in the CLI package) runs the same CLI.
+- `build/installer.nsh` uninstalls the old `%LOCALAPPDATA%\Programs\vibe-core`
+  silently after installing (data kept) and restores the shared shortcuts.
+- The VS Code extension reads Tether locks from `~/.bdcoder/ide` and the old
+  `~/.vibe/ide`; it finds `bdcoder` or `vibe` on PATH and both install folders.
+- Kept on purpose (public compatibility paths): project folders `.vibe/`
+  (agents, recipes, mcp.json, extensions, …) in users' repositories,
+  `.vibe-scratch/`, the brief file name `VIBE.md`, the provider id `vibecoder`
+  (saved model choices use it), the `vibecoder_help` tool name, the renderer
+  bridge `window.vibe` (also exposed as `window.bdcoder`), the SDK's
+  `createVibe` (alias `createBDCoder`), the key-store prefix `vibe-dpapi-v1:`.
 
 ## 5. Architecture map
 
@@ -217,7 +246,7 @@ pre-redesign look and wiring exactly.
 
 ## 6. Verification gate
 
-Run from `VibeCoderAI-live-fixed`:
+Run from `BDCoder-AI`:
 
 ```text
 npm test
@@ -230,7 +259,7 @@ regressions, updater 8. The suite must be fully green before a release commit.
 
 ## 7. Resume after a context-limit reset
 
-1. Read this file and `VibeCoderAI-live-fixed/HARNESS_TODO.md`.
+1. Read this file and `BDCoder-AI/HARNESS_TODO.md`.
 2. Inspect state: `git log --oneline -5`, `git status --short`,
    `git tag --list`, and compare with `git ls-remote --tags origin`.
 3. Run `npm test` before making new changes.

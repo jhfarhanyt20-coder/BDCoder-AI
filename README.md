@@ -27,10 +27,10 @@
 | **Fewer wasted steps** | Every browser click or key reports the new page and title. Computer Use says when element numbers moved. Shell results show a command's real exit code, and when a command writes its output to a file, the agent sees that file. |
 | **Hardened against prompt injection** | A web page, README or tool result cannot make the agent run, delete or install things on its own: risky shell commands, repo-provided agents and plugins, Computer Use launches and dangerous browser clicks all ask you first, and secrets stay out of logs and away from other hosts. |
 | **Stays open in the tray** | The close button hides BDCoder AI in the Windows tray, so a stray click never stops a running agent. Click the tray icon to bring it back; right-click → Quit to exit. |
-| **Two surfaces, one engine** | The desktop app and the full-screen `vibe` CLI share sessions, providers, tools, permissions, and history. |
+| **Two surfaces, one engine** | The desktop app and the full-screen `bdcoder` CLI share sessions, providers, tools, permissions, and history. |
 | **Light on your PC** | About 120-130 MB in Task Manager and around 0.5% CPU even while the agent writes and tests code — see the measurements below. |
 | **Computer Use like a person at the desk** | The BDCoder window steps aside into a narrow side panel, the agent opens the app, clicks and types, checks every step with a clean screenshot, handles dialogs, and gives your window back when it is done. A soft glow around the screen shows it is working; Ctrl+Alt+Esc stops it. |
-| **Local-first** | No VibeCoder-hosted model service. API keys stay in the local encrypted key store; project code stays on your machine until you send it to your chosen provider. |
+| **Local-first** | No BDCoder-hosted model service. API keys stay in the local encrypted key store; project code stays on your machine until you send it to your chosen provider. |
 
 ## Light on your PC
 
@@ -101,7 +101,7 @@ Requires Node.js 20+:
 ```bash
 npm install -g ./BDCoder-CLI-<version>.tgz
 cd path/to/your-project
-vibe
+bdcoder          # the old name `vibe` also works
 ```
 
 The CLI calls the same SDK and tool registry as the desktop app. See the [CLI page](https://bdcoderai.onrender.com/cli) for commands, provider management, attach mode, and troubleshooting.
@@ -109,15 +109,15 @@ The CLI calls the same SDK and tool registry as the desktop app. See the [CLI pa
 ## Repository layout
 
 ```text
-VibeCoderAI-live-fixed/   Desktop app, core engine, SDK, CLI, renderer and tests
-docs/                     Screenshots; app documentation lives in VibeCoderAI-live-fixed/docs/
+BDCoder-AI/   Desktop app, core engine, SDK, CLI, renderer and tests
+docs/                     Screenshots; app documentation lives in BDCoder-AI/docs/
 .github/workflows/        Tag-driven Windows release workflow
 ```
 
 ## Development
 
 ```bash
-cd VibeCoderAI-live-fixed
+cd BDCoder-AI
 npm ci
 npm test
 npm run app
@@ -133,7 +133,7 @@ The test suite covers the core engine, adapters, agents, skills, harness, contro
 - **Security reports.** See [SECURITY.md](SECURITY.md); please do not open a public issue for a vulnerability.
 - **Contributions.** Issues and reproduction reports are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) before sending code.
 - **Architecture contract.** [VIBE.md](VIBE.md) records the release, security, and UI rules.
-- **Progress tracker.** [HARNESS_TODO.md](VibeCoderAI-live-fixed/HARNESS_TODO.md) records completed phases and hardening work.
+- **Progress tracker.** [HARNESS_TODO.md](BDCoder-AI/HARNESS_TODO.md) records completed phases and hardening work.
 
 ## License
 

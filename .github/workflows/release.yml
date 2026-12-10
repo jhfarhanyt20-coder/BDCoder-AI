@@ -12,11 +12,11 @@ on:
 permissions:
   contents: read
 
-# The app source lives in VibeCoderAI-live-fixed/ under this repo; the repo root
+# The app source lives in BDCoder-AI/ under this repo; the repo root
 # carries the docs, website config and templates. All build commands run inside
 # the app directory.
 env:
-  APP_DIR: VibeCoderAI-live-fixed
+  APP_DIR: BDCoder-AI
 
 jobs:
   release:

@@ -1,7 +1,7 @@
 # Agent rules — BDCoder AI
 
 The authoritative project rules live in [`VIBE.md`](./VIBE.md) at the repository
-root. Read it first, then `VibeCoderAI-live-fixed/HARNESS_TODO.md`.
+root. Read it first, then `BDCoder-AI/HARNESS_TODO.md`.
 
 Critical rules (do not skip):
 
@@ -21,13 +21,18 @@ Critical rules (do not skip):
    Restart. Manual update never means sending the user to a web page.
 4. **Never commit when tests are red.**
 5. **Never commit** `node_modules/`, `release/`, `dist/`, `.env*`, logs, or
-   `VibeCoderAI-live-fixed/core/llm/http.zip`.
+   `BDCoder-AI/core/llm/http.zip`.
 6. **No secrets** in the repository and **no new runtime dependencies** without
    explicit approval.
 7. **Additive, backward-compatible changes only.** Do not remove existing
    features or compatibility paths.
-8. **Clean-room naming:** new code, UI and docs use VibeCoder/VibeCore names
-   only. Never copy another product's names, prompts, text, code or assets.
+8. **Clean-room naming:** new code, UI and docs use BDCoder names only
+   (technical rename 2026-12-10: folder `BDCoder-AI/`, package `bdcoder-ai`,
+   appId `ai.bdcoder.app`, CLI `bdcoder`, data `~/.bdcoder`, env `BDCODER_*`).
+   Old Vibe names stay only as compatibility paths (the `vibe` CLI alias,
+   `VIBE_*` env fallbacks, the one-time copy from `~/.vibe`, project `.vibe/`
+   folders, `window.vibe`, `createVibe`). Never copy another product's names,
+   prompts, text, code or assets.
 9. After a context reset: read `VIBE.md` and `HARNESS_TODO.md`, check
    `git status` / `git log` / `git tag`, and run `npm test` before editing.
 10. Do not redesign the current desktop UI without fresh explicit approval.

@@ -24,7 +24,7 @@ provider account details. If a key was exposed, revoke it first.
 ## Development
 
 ```bash
-cd VibeCoderAI-live-fixed
+cd BDCoder-AI
 npm ci
 npm test
 npm run app
@@ -47,7 +47,7 @@ Requirements: Node.js 20+ and Windows for the desktop app.
 1. Open an issue describing the problem and the intended fix.
 2. Fork the repository and create a focused branch.
 3. Keep the diff limited to the issue. Do not reformat unrelated files.
-4. Run `npm test` from `VibeCoderAI-live-fixed`.
+4. Run `npm test` from `BDCoder-AI`.
 5. Describe what changed, why, the tests added, and any user-visible impact.
 
 Because the project is proprietary, submitting a pull request does not transfer

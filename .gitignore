@@ -1,9 +1,9 @@
 # dependencies
-VibeCoderAI-live-fixed/node_modules/
+BDCoder-AI/node_modules/
 node_modules/
 
 # build output
-VibeCoderAI-live-fixed/release/
+BDCoder-AI/release/
 release/
 dist/
 
@@ -26,18 +26,18 @@ npm-debug.log*
 **/*client_secret_*
 
 # stale artifact (do not ship)
-VibeCoderAI-live-fixed/core/llm/http.zip
+BDCoder-AI/core/llm/http.zip
 *.zip
 Screenshot_*.png
 
 # local UI backups (not shipped, not committed)
-VibeCoderAI-live-fixed/renderer-backups/
+BDCoder-AI/renderer-backups/
 
 # local UI concept previews (the approved production skin lives in renderer/)
-VibeCoderAI-live-fixed/design/
+BDCoder-AI/design/
 
 # local renderer backup (not part of the build)
-VibeCoderAI-live-fixed/renderer/renderer.zip
+BDCoder-AI/renderer/renderer.zip
 
 # local notes
 New Text Document.txt
