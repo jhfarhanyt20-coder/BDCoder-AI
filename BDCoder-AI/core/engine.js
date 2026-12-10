@@ -236,7 +236,7 @@ class Engine {
       try { ex.push(...require("./tools/computer").ALL) } catch {}
     }
     // The agent's own product guide (answers questions about BDCoder itself).
-    try { ex.push(...require("./tools/vibehelp").ALL) } catch {}
+    try { ex.push(...require("./tools/bdcoderhelp").ALL) } catch {}
     // Video / audio tools appear only while a provider of that format is set up.
     try { ex.push(...require("./tools/media").available(this)) } catch {}
     // Connector tools appear only while that account is signed in.

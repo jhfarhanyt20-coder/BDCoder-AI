@@ -1,6 +1,6 @@
 # Agent rules — BDCoder AI
 
-The authoritative project rules live in [`VIBE.md`](./VIBE.md) at the repository
+The authoritative project rules live in [`BDCODER.md`](./BDCODER.md) at the repository
 root. Read it first, then `BDCoder-AI/HARNESS_TODO.md`.
 
 Critical rules (do not skip):
@@ -33,7 +33,7 @@ Critical rules (do not skip):
    `VIBE_*` env fallbacks, the one-time copy from `~/.vibe`, project `.vibe/`
    folders, `window.vibe`, `createVibe`). Never copy another product's names,
    prompts, text, code or assets.
-9. After a context reset: read `VIBE.md` and `HARNESS_TODO.md`, check
+9. After a context reset: read `BDCODER.md` and `HARNESS_TODO.md`, check
    `git status` / `git log` / `git tag`, and run `npm test` before editing.
 10. Do not redesign the current desktop UI without fresh explicit approval.
     Background shell completion must durably carry the original intent,

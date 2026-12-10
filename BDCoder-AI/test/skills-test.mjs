@@ -99,7 +99,7 @@ test("discovers and loads native BDCoder playbooks lazily", async () => {
   assert.equal(advertised.includes("skill"), false, "the compatibility alias must not be model-facing")
 })
 
-test("installs a native playbook into the Vibe project layout", () => {
+test("installs a native playbook into the BDCoder project layout", () => {
   const installed = skills.installPlaybookFile({
     id: "safe-refactor",
     description: "Refactor with verification",

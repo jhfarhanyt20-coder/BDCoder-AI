@@ -205,7 +205,7 @@ test("profiles.json and mcp.json are written owner-only", () => {
 
 /* ---------- 6. gateway allow-list ---------- */
 test("vibecoder account: only allow-listed gateway origins are accepted", async () => {
-  const { createVibecoderAccount, DEFAULT_GATEWAY_URL } = require("../electron/vibecoder-account.cjs")
+  const { createVibecoderAccount, DEFAULT_GATEWAY_URL } = require("../electron/bdcoder-account.cjs")
   const BASE = "https://site.example.test"
   const GW = "https://gateway.example.test"
   const MODELS = [{ id: "m1", context_length: 1000 }]

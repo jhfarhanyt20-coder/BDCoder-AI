@@ -1,6 +1,7 @@
 "use strict"
 /**
- * vibecoder_help: the agent's own product guide (core/knowledge/vibecoder.md).
+ * bdcoder_help: the agent's own product guide (core/knowledge/bdcoder.md).
+ * The old tool name vibecoder_help still resolves here (TOOL_ALIASES in core/agent/loop.js).
  * Any model can answer questions about BDCoder itself — features, settings,
  * shortcuts, models, Computer Use, Connectors, CLI, updates, privacy — from the
  * real guide instead of guessing. Read-only; offered in the app and the CLI.
@@ -8,7 +9,7 @@
 const fs = require("node:fs")
 const path = require("node:path")
 
-const GUIDE_FILE = path.join(__dirname, "..", "knowledge", "vibecoder.md")
+const GUIDE_FILE = path.join(__dirname, "..", "knowledge", "bdcoder.md")
 let cache = null
 
 function sections() {
@@ -72,8 +73,8 @@ function score(sec, words, raw) {
   return s
 }
 
-const vibecoderHelp = {
-  name: "vibecoder_help",
+const bdcoderHelp = {
+  name: "bdcoder_help",
   description:
     "The official BDCoder AI product guide. Use it whenever the user asks about BDCoder itself — what it is, who made it, website or GitHub, " +
     "features, settings, keyboard shortcuts, models/providers/API keys, free models and limits, Fallback model, permissions, Rewind, Computer Use, " +
@@ -84,14 +85,14 @@ const vibecoderHelp = {
     properties: { topic: { type: "string", description: "What the user asked about, in a few words" } },
     required: [],
   },
-  perm: () => ({ tool: "vibecoder_help", subject: "guide" }),
+  perm: () => ({ tool: "bdcoder_help", subject: "guide" }),
   paths: () => [],
   async run(a = {}) {
     const all = sections()
     const head = `BDCoder AI${version() ? ` v${version()}` : ""} — product guide.`
     const raw = String(a.topic || "").toLowerCase().trim()
     if (!raw) {
-      return `${head} Topics: ${all.map((s) => s.title).join(" · ")}.\nCall vibecoder_help again with a topic to read it.\n\n## ${all[0].title}\n${all[0].body}`
+      return `${head} Topics: ${all.map((s) => s.title).join(" · ")}.\nCall bdcoder_help again with a topic to read it.\n\n## ${all[0].title}\n${all[0].body}`
     }
     // Topics may come in Bangla or Banglish: add the English words the guide uses.
     const extra = []
@@ -100,10 +101,10 @@ const vibecoderHelp = {
     const words = query.split(/[^\p{L}\p{N}+.#@/$-]+/u).filter(Boolean)
     const ranked = all.map((s) => ({ s, n: score(s, words, query) })).filter((x) => x.n > 0).sort((x, y) => y.n - x.n).slice(0, 3)
     if (!ranked.length) {
-      return `${head} Nothing in the guide matches "${a.topic}". If the topic was not in English, call vibecoder_help again with English keywords (for example "computer use", "update", "provider"). Otherwise: Do not guess. Tell the user you are not sure, and point them to https://bdcoderai.onrender.com or GitHub issues. Topics in the guide: ${all.map((s) => s.title).join(" · ")}.`
+      return `${head} Nothing in the guide matches "${a.topic}". If the topic was not in English, call bdcoder_help again with English keywords (for example "computer use", "update", "provider"). Otherwise: Do not guess. Tell the user you are not sure, and point them to https://bdcoderai.onrender.com or GitHub issues. Topics in the guide: ${all.map((s) => s.title).join(" · ")}.`
     }
     return `${head}\n\n${ranked.map((x) => `## ${x.s.title}\n${x.s.body}`).join("\n\n")}\n\nAnswer from this text only; if it does not cover the question, say so.`
   },
 }
 
-module.exports = { ALL: [vibecoderHelp], sections }
+module.exports = { ALL: [bdcoderHelp], sections }

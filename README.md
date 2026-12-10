@@ -132,7 +132,7 @@ The test suite covers the core engine, adapters, agents, skills, harness, contro
 - **Release discipline.** One patch increment at a time, full test gate, then a tagged GitHub Release with installer, blockmap, `latest.yml`, and the CLI package.
 - **Security reports.** See [SECURITY.md](SECURITY.md); please do not open a public issue for a vulnerability.
 - **Contributions.** Issues and reproduction reports are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) before sending code.
-- **Architecture contract.** [VIBE.md](VIBE.md) records the release, security, and UI rules.
+- **Architecture contract.** [BDCODER.md](BDCODER.md) records the release, security, and UI rules.
 - **Progress tracker.** [HARNESS_TODO.md](BDCoder-AI/HARNESS_TODO.md) records completed phases and hardening work.
 
 ## License

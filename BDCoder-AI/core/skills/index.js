@@ -384,7 +384,7 @@ function parseGitHubSource(source) {
 
 async function fetchGitHubJson(fetchImpl, url) {
   const response = await fetchImpl(url, {
-    headers: { accept: "application/vnd.github+json", "user-agent": "VibeCoder-AI-Skills/1.0" },
+    headers: { accept: "application/vnd.github+json", "user-agent": "BDCoder-AI-Skills/1.0" },
     signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
   })
   if (response.status === 403) throw new Error("GitHub denied the request or the anonymous API rate limit was reached. Try again later.")
@@ -395,7 +395,7 @@ async function fetchGitHubJson(fetchImpl, url) {
 
 async function fetchGitHubText(fetchImpl, url) {
   const response = await fetchImpl(url, {
-    headers: { accept: "text/plain", "user-agent": "VibeCoder-AI-Skills/1.0" },
+    headers: { accept: "text/plain", "user-agent": "BDCoder-AI-Skills/1.0" },
     signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
   })
   if (response.status === 404) throw new Error(`GitHub file not found: ${url}`)

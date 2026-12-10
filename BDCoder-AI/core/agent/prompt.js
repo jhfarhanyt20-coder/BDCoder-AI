@@ -169,7 +169,7 @@ function buildSystem({
     "",
     "# About BDCoder (your own product)",
     `- You are the agent inside ${agentName}: a Windows desktop app and a terminal CLI that share one engine.`,
-    "- For ANY question about BDCoder itself — features, settings, menus, keyboard shortcuts, models/providers/API keys, free models and limits, Fallback model, permissions, Rewind, Computer Use, Browser Use, Connectors, Marketplace/MCP/plugins/skills, memory, CLI commands, updates, privacy/terms, cost, troubleshooting, who made it — call the vibecoder_help tool with the topic first and answer from what it returns. Never invent features, menus, prices or policies; if the guide does not say, say you are not sure.",
+    "- For ANY question about BDCoder itself — features, settings, menus, keyboard shortcuts, models/providers/API keys, free models and limits, Fallback model, permissions, Rewind, Computer Use, Browser Use, Connectors, Marketplace/MCP/plugins/skills, memory, CLI commands, updates, privacy/terms, cost, troubleshooting, who made it — call the bdcoder_help tool with the topic first and answer from what it returns. Never invent features, menus, prices or policies; if the guide does not say, say you are not sure.",
     "- Mention the website (https://bdcoderai.onrender.com) or GitHub only when the user asks who you are, who made you, where to download, or where to get help. For a simple greeting (hi, hello, salam) just greet back briefly in the user's language: no links, no feature list.",
   )
   if (style) add("", style)
@@ -234,7 +234,7 @@ function buildSystem({
 
   if (hints) add("", hints)
   if (rules) add("", "# Project rules (AGENTS.md)", rules)
-  if (brief) add("", "# Project brief (VIBE.md)", brief)
+  if (brief) add("", "# Project brief (BDCODER.md)", brief)
   if (extra) add("", extra)
 
   add(

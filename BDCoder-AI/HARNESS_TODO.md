@@ -88,7 +88,7 @@ file commit করা যাবে না; বিশেষ করে ignored loc
 | Hard deny rules | **Locks** | `core/harness/locks.js` |
 | Snapshots | **Rewind** | `core/store/snapshots.js` |
 | Compaction | **Weave** | `core/agent/compaction.js` |
-| Project instructions | **Brief** | `VIBE.md` + `.vibe/briefs/` |
+| Project instructions | **Brief** | `BDCODER.md` (old name `VIBE.md` still read) + `.vibe/briefs/` |
 | MCP | **Connectors** | `core/harness/connectors/` |
 | Plugins | **Extensions** | `core/harness/extensions.js` |
 | Event/audit log | **Trail** | `core/harness/trail.js` |
@@ -96,7 +96,7 @@ file commit করা যাবে না; বিশেষ করে ignored loc
 Project layout:
 
 ```text
-VIBE.md
+BDCODER.md
 .vibe/
   config.json
   personas/
@@ -140,7 +140,7 @@ Deferred to Phase 3: explicit run/step events for richer timeline.
 **Phase 1 exact next step:** Phase 2 — `core/harness/loom.js` + `VIBE.md` brief hierarchy, additive to the existing prompt builder.
 
 ### Phase 2 — Loom (context)
-- [x] layered brief: global `~/.bdcoder/VIBE.md` → project `VIBE.md` → nested briefs
+- [x] layered brief: global `~/.bdcoder/BDCODER.md` → project `BDCODER.md` → nested briefs
 - [x] stable section order for prompt cache
 - [x] per-file + total character budget
 - [x] `.vibe/briefs/*.md` per-folder notes
@@ -1191,9 +1191,19 @@ Branch only, not merged, not pushed; release only on the owner's word.
   `vibe-core` (cli/vibe.js); `bdcoder.home` passes both env names.
 - Renderer: `window.bdcoder` exposed next to `window.vibe`; SDK `createBDCoder` next to `createVibe`.
 - Crew git branches are now `bdcoder/crew-<id>` (stored per workspace, so old ones still clean up).
-- Kept on purpose: project `.vibe/` folders, `.vibe-scratch/`, `VIBE.md` brief name, provider
-  id `vibecoder`, tool `vibecoder_help`, key prefix `vibe-dpapi-v1:`, internal JS names such as
-  `window.vibe`, `createVibe`, `vibe:event` IPC channel. See VIBE.md §4a.
+- Kept on purpose: project `.vibe/` folders, `.vibe-scratch/`, provider id `vibecoder`, key
+  prefix `vibe-dpapi-v1:`, internal JS names such as `window.vibe`, `createVibe`, `vibe:event`
+  IPC channel; `VIBE.md` and `vibecoder_help` only as old names (second pass below). See
+  BDCODER.md §4a.
+- **Second pass (same release)**: rules file `BDCODER.md` (git mv from `VIBE.md`); briefs
+  `BDCODER.md` first, an old `VIBE.md` read where no `BDCODER.md` exists (`loom.js`
+  `briefFile`), prompt label "Project brief (BDCODER.md)", `project.init` creates
+  `BDCODER.md` but skips when a `VIBE.md` is there. Guide tool `bdcoder_help`
+  (`core/tools/bdcoderhelp.js`, `core/knowledge/bdcoder.md`); `vibecoder_help` is an alias in
+  `TOOL_ALIASES` with its own allow rule, Auto/Plan lists and UI labels, so old chats replay.
+  Renamed `docs/ENGINE.md`, `docs/ENGINE_SECURITY.md`, `electron/bdcoder-account.cjs`, tests
+  `bdcoder-account-test.cjs`, `bdcoderhelp-test.cjs`. Visible VibeCoder/VibeCore text in
+  README, docs, UI, CLI help changed to BDCoder.
 - Fixed while testing: agent shell audit lines went to the user's home even for an engine with
   its own home (tests wrote into the real `~/.vibe/audit.log`); they now go to the engine's home.
 - Tests never touch the developer's real data folder: `test/isolate-home.cjs` (loaded first by the

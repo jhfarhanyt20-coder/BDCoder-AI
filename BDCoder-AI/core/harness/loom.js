@@ -3,9 +3,11 @@
  * Loom — layered project briefs for the agent context.
  *
  * Order (stable, so the model's prompt cache survives between turns):
- *   1. global      <BDCODER_HOME>/VIBE.md
- *   2. project     <root>/VIBE.md
- *   3. nested      <root>/sub/VIBE.md ... up to the workspace
+ *   1. global      <BDCODER_HOME>/BDCODER.md
+ *   2. project     <root>/BDCODER.md
+ *   3. nested      <root>/sub/BDCODER.md ... up to the workspace
+ *   In each folder BDCODER.md is read; a folder that only has the old name
+ *   VIBE.md (projects from before the rename) has that one read instead.
  *   4. per-folder  <dir>/.vibe/briefs/*.md
  *
  * Only files that exist are included. With no brief files this returns an
@@ -17,6 +19,18 @@
 const fs = require("node:fs")
 const path = require("node:path")
 const { homeDir, toPosix } = require("../util")
+
+const BRIEF_NAME = "BDCODER.md"
+const OLD_BRIEF_NAME = "VIBE.md" // name before 0.3.36, still read when BDCODER.md is missing
+
+/** The brief file of a folder: BDCODER.md, else an existing old VIBE.md. */
+function briefFile(dir) {
+  if (!dir) return ""
+  const file = path.join(dir, BRIEF_NAME)
+  if (fs.existsSync(file)) return file
+  const old = path.join(dir, OLD_BRIEF_NAME)
+  return fs.existsSync(old) ? old : file
+}
 
 const MAX_FILE_CHARS = 12000
 const MAX_TOTAL_CHARS = 30000
@@ -106,8 +120,8 @@ function buildBrief({ cwd, home } = {}) {
     } catch {}
   }
 
-  add(path.join(globalDir, "VIBE.md"))
-  for (const dir of dirs) add(path.join(dir, "VIBE.md"))
+  add(briefFile(globalDir))
+  for (const dir of dirs) add(briefFile(dir))
   for (const dir of dirs) for (const file of listFolderBriefs(dir)) add(file)
 
   const sections = []
@@ -119,7 +133,7 @@ function buildBrief({ cwd, home } = {}) {
     if (remaining <= 0) break
     const body = clip(text, Math.min(MAX_FILE_CHARS, remaining))
     const rel = path.relative(workspace, item.file)
-    const label = rel && !rel.startsWith("..") ? toPosix(rel) : toPosix(path.relative(root, item.file)) || "VIBE.md"
+    const label = rel && !rel.startsWith("..") ? toPosix(rel) : toPosix(path.relative(root, item.file)) || BRIEF_NAME
     sections.push(`## ${label}\n${body}`)
     used += body.length + label.length + 4
   }
@@ -128,6 +142,9 @@ function buildBrief({ cwd, home } = {}) {
 
 module.exports = {
   buildBrief,
+  briefFile,
+  BRIEF_NAME,
+  OLD_BRIEF_NAME,
   findRoot,
   rootToCwd,
   listFolderBriefs,

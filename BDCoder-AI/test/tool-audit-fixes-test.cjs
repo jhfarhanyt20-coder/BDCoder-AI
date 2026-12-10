@@ -49,9 +49,9 @@ const src = ["index", "common", "files", "shell", "todo", "question", "web", "pl
   assert.equal(T("memory").perm({ text: "x" }, {}).forceAsk, true)
 
   // vibecoder_help understands Bangla topics
-  const help = require("../core/tools/vibehelp").ALL[0]
+  const help = require("../core/tools/bdcoderhelp").ALL[0]
   assert.match(await help.run({ topic: "কম্পিউটার ইউজ কিভাবে চালু করব" }), /## Computer Use/)
-  assert.match(await help.run({ topic: "zzqqxv" }), /call vibecoder_help again with English keywords/)
+  assert.match(await help.run({ topic: "zzqqxv" }), /call bdcoder_help again with English keywords/)
 
   // crew hint names a parameter that exists
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, "..", "core", "tools", "crew.js"), "utf8"), /call crewChanges with files/)

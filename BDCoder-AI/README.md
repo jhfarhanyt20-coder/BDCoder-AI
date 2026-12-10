@@ -10,7 +10,7 @@ core/perm/      rules.js          allow / ask / deny rules (+ workspace guard)
 core/store/     sessions.js       JSON sessions in ~/.bdcoder/sessions
 core/store/     snapshots.js      per-turn file snapshots for /undo (~/.bdcoder/snapshots)
 core/engine.js  ties it together
-sdk/index.js    createVibe() in-process, connect() to `bdcoder serve`
+sdk/index.js    createBDCoder() in-process, connect() to `bdcoder serve`
 cli/bdcoder.js     run / chat / serve / models / fallback / trust / auth / compact ...
 test/           automated core, skills, and Electron backend regression tests:  npm test
 ```
@@ -35,7 +35,7 @@ npm run app          # or: npm run dev  (opens devtools)
 verify-and-build.bat # Windows: npm ci, npm test, then create the NSIS installer
 ```
 `electron/main.cjs` opens `renderer/index.html`; `electron/preload.cjs` exposes `window.vibe`,
-which `electron/backend.cjs` answers with the SDK (`createVibe`, in-process engine) and also
+which `electron/backend.cjs` answers with the SDK (`createBDCoder`, in-process engine) and also
 starts the same HTTP+SSE API as `bdcoder serve` (port 4096, slides to the next free port if busy;
 `BDCODER_SERVE_PORT` / `BDCODER_SERVE_TOKEN` / `BDCODER_SERVE=0` env vars). Model profiles, API keys and
 sessions are shared with the CLI through `~/.bdcoder`.
@@ -57,8 +57,8 @@ Custom provider profiles are stored in `~/.bdcoder/profiles.json`; API keys are 
 
 ## SDK
 ```js
-const { createVibe } = require("./sdk")
-const vibe = createVibe({ agentName: "BDCoder AI", permission: "ask" })
+const { createBDCoder } = require("./sdk")
+const vibe = createBDCoder({ agentName: "BDCoder AI", permission: "ask" })
 const s = await vibe.session.create({ dir: "D:\\proj", profile: "groq-gpt-oss-120b" })
 for await (const ev of vibe.session.prompt(s.id, "fix the failing test")) {
   if (ev.type === "permission.ask") await vibe.permission.reply(ev.permissionId, "once") // | "always" | "deny"

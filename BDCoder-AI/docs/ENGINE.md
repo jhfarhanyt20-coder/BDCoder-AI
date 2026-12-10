@@ -7,7 +7,7 @@ changes.
 ## Project layout
 
 ```text
-VIBE.md
+BDCODER.md
 .vibe/
   locks.jsonc
   briefs/*.md
@@ -22,11 +22,14 @@ behaviour.
 
 ## Briefs and Loom
 
-`VIBE.md` contains project guidance. Loom reads, in stable order:
+`BDCODER.md` contains project guidance. Loom reads, in stable order:
 
-1. `<BDCODER_HOME>/VIBE.md`
-2. the project-root `VIBE.md`
-3. nested `VIBE.md` files down to the active directory
+1. `<BDCODER_HOME>/BDCODER.md`
+2. the project-root `BDCODER.md`
+3. nested `BDCODER.md` files down to the active directory
+
+A folder without `BDCODER.md` that still has the old `VIBE.md` (projects from
+before 0.3.36) has that file read instead.
 4. `.vibe/briefs/*.md` files from those directories
 
 Brief text is bounded and deduplicated. It is context, not permission: a brief
