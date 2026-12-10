@@ -10,7 +10,7 @@ Closes #
 
 ## Verification
 
-- [ ] `npm test` is green from `VibeCoderAI-live-fixed`
+- [ ] `npm test` is green from `BDCoder-AI`
 - [ ] I tested the affected flow in the desktop app or CLI
 - [ ] Existing sessions, provider IDs, and update behavior still work
 

@@ -1,0 +1,64 @@
+; BDCoder AI installer additions.
+;
+; 1. Old install: up to 0.3.35 the app was installed under its old package name
+;    (%LOCALAPPDATA%\Programs\vibe-core, app id ai.vibecoder.app). After this
+;    installer has put the new app in place, the old copy is uninstalled
+;    silently so Windows does not list BDCoder AI twice. Its data is NOT
+;    removed (no --delete-app-data): ~/.vibe and %APPDATA%\vibe-core stay, and
+;    the new app copies them once into ~/.bdcoder and %APPDATA%\bdcoder-ai on
+;    its first start. The old uninstaller deletes the shortcuts that share our
+;    names, so they are put back afterwards.
+; 2. BDCoder CLI: a Start menu and desktop shortcut that opens the CLI in its
+;    own window (BDCoder AI.exe --cli). The window draws Bangla, which Windows
+;    consoles cannot.
+!macro bdcoderRemoveOldVibeInstall
+  Var /GLOBAL bdOldDir
+  Var /GLOBAL bdFind
+  Var /GLOBAL bdUninst
+  Var /GLOBAL bdCode
+  Var /GLOBAL bdHadDesktop
+  Var /GLOBAL bdHadStart
+  ReadEnvStr $bdOldDir LOCALAPPDATA
+  StrCpy $bdOldDir "$bdOldDir\Programs\vibe-core"
+  ${If} "$bdOldDir" != "$INSTDIR"
+  ${AndIf} ${FileExists} "$bdOldDir\*.*"
+    ; Remember which of our shortcuts exist now (the old uninstaller removes same-named ones).
+    StrCpy $bdHadDesktop "0"
+    StrCpy $bdHadStart "0"
+    ${If} ${FileExists} "$DESKTOP\${SHORTCUT_NAME}.lnk"
+      StrCpy $bdHadDesktop "1"
+    ${EndIf}
+    ${If} ${FileExists} "$SMPROGRAMS\${SHORTCUT_NAME}.lnk"
+      StrCpy $bdHadStart "1"
+    ${EndIf}
+    ClearErrors
+    FindFirst $bdFind $bdUninst "$bdOldDir\Uninstall *.exe"
+    ${IfNot} ${Errors}
+    ${AndIf} "$bdUninst" != ""
+      ; Same flags electron-builder uses for an old uninstaller: keep data and
+      ; shortcuts; _?= runs it in place and waits for it.
+      ExecWait '"$bdOldDir\$bdUninst" /S /currentuser --keep-shortcuts --updated _?=$bdOldDir' $bdCode
+    ${EndIf}
+    FindClose $bdFind
+    RMDir /r "$bdOldDir"
+    ${If} $bdHadDesktop == "1"
+    ${AndIfNot} ${FileExists} "$DESKTOP\${SHORTCUT_NAME}.lnk"
+      CreateShortCut "$DESKTOP\${SHORTCUT_NAME}.lnk" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" 0
+    ${EndIf}
+    ${If} $bdHadStart == "1"
+    ${AndIfNot} ${FileExists} "$SMPROGRAMS\${SHORTCUT_NAME}.lnk"
+      CreateShortCut "$SMPROGRAMS\${SHORTCUT_NAME}.lnk" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" 0
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+!macro customInstall
+  !insertmacro bdcoderRemoveOldVibeInstall
+  CreateShortCut "$SMPROGRAMS\BDCoder CLI.lnk" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "--cli" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" 0
+  CreateShortCut "$DESKTOP\BDCoder CLI.lnk" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "--cli" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" 0
+!macroend
+
+!macro customUnInstall
+  Delete "$SMPROGRAMS\BDCoder CLI.lnk"
+  Delete "$DESKTOP\BDCoder CLI.lnk"
+!macroend

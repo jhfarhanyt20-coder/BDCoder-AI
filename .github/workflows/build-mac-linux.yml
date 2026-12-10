@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  APP_DIR: VibeCoderAI-live-fixed
+  APP_DIR: BDCoder-AI
 
 jobs:
   build:
@@ -33,14 +33,14 @@ jobs:
             name: macOS
             build: npx electron-builder --mac dmg zip --x64 --arm64 --publish never
             files: |
-              VibeCoderAI-live-fixed/release/*.dmg
-              VibeCoderAI-live-fixed/release/*.zip
+              BDCoder-AI/release/*.dmg
+              BDCoder-AI/release/*.zip
           - os: ubuntu-latest
             name: Linux
             build: npx electron-builder --linux AppImage deb --x64 --publish never
             files: |
-              VibeCoderAI-live-fixed/release/*.AppImage
-              VibeCoderAI-live-fixed/release/*.deb
+              BDCoder-AI/release/*.AppImage
+              BDCoder-AI/release/*.deb
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -79,6 +79,6 @@ jobs:
           name: BDCoderAI-${{ matrix.name }}
           path: |
             ${{ matrix.files }}
-            VibeCoderAI-live-fixed/release/*.tgz
+            BDCoder-AI/release/*.tgz
           if-no-files-found: error
           retention-days: 14

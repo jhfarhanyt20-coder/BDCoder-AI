@@ -72,23 +72,29 @@ runs:
         dir="$RUNNER_TEMP/bdcoder-cli"
         mkdir -p "$dir"
         if [ "$WANT" = "source" ]; then
-          node "$ACTION_DIR/../VibeCoderAI-live-fixed/scripts/package-cli.cjs" "$dir/BDCoder-CLI-source.tgz"
+          node "$ACTION_DIR/../BDCoder-AI/scripts/package-cli.cjs" "$dir/BDCoder-CLI-source.tgz"
         else
           tag=""
           if [ "$WANT" != "latest" ]; then tag="v${WANT#v}"; fi
           if ! gh release download $tag --repo "$FEED" --pattern 'BDCoder-CLI-*.tgz' --dir "$dir" --clobber; then
             echo "::warning::No BDCoder-CLI release asset found; packing the CLI from the action source instead."
-            node "$ACTION_DIR/../VibeCoderAI-live-fixed/scripts/package-cli.cjs" "$dir/BDCoder-CLI-source.tgz"
+            node "$ACTION_DIR/../BDCoder-AI/scripts/package-cli.cjs" "$dir/BDCoder-CLI-source.tgz"
           fi
         fi
         tgz="$(ls "$dir"/BDCoder-CLI-*.tgz | head -n 1)"
         npm install -g --no-audit --no-fund "$tgz"
-        vibe --version
+        # Releases before 0.3.36 only have the old command name `vibe`.
+        if command -v bdcoder >/dev/null 2>&1; then bdcoder --version; else vibe --version; fi
 
     - name: Run review
       id: review
       shell: bash
       env:
+        BDCODER_API_KEY: ${{ inputs.api-key }}
+        BDCODER_MODEL: ${{ inputs.model }}
+        BDCODER_BASE_URL: ${{ inputs.base-url }}
+        BDCODER_FORMAT: ${{ inputs.format }}
+        # Old names, read by CLI releases before 0.3.36.
         VIBE_API_KEY: ${{ inputs.api-key }}
         VIBE_MODEL: ${{ inputs.model }}
         VIBE_BASE_URL: ${{ inputs.base-url }}
@@ -98,11 +104,15 @@ runs:
         BASE_REF: ${{ github.base_ref }}
       run: |
         set -uo pipefail
-        export VIBE_HOME="$RUNNER_TEMP/bdcoder-home"
-        mkdir -p "$VIBE_HOME"
-        echo '{"computerUse":false}' > "$VIBE_HOME/cli.json"
-        [ -n "$VIBE_BASE_URL" ] || unset VIBE_BASE_URL
-        [ -n "$VIBE_FORMAT" ] || unset VIBE_FORMAT
+        export BDCODER_HOME="$RUNNER_TEMP/bdcoder-home"
+        export VIBE_HOME="$BDCODER_HOME"
+        mkdir -p "$BDCODER_HOME"
+        echo '{"computerUse":false}' > "$BDCODER_HOME/cli.json"
+        [ -n "$BDCODER_BASE_URL" ] || unset BDCODER_BASE_URL
+        [ -n "$BDCODER_FORMAT" ] || unset BDCODER_FORMAT
+        [ -n "${VIBE_BASE_URL:-}" ] || unset VIBE_BASE_URL
+        [ -n "${VIBE_FORMAT:-}" ] || unset VIBE_FORMAT
+        cli=bdcoder; command -v bdcoder >/dev/null 2>&1 || cli=vibe
         base="$BASE"
         if [ -z "$base" ] && [ -n "$BASE_REF" ]; then
           git fetch --no-tags --quiet origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF" || true
@@ -111,7 +121,7 @@ runs:
         file="$RUNNER_TEMP/bdcoder-review.json"
         args=(review --output json --max-steps "$MAX_STEPS")
         if [ -n "$base" ]; then args+=(--base "$base"); fi
-        vibe "${args[@]}" > "$file" < /dev/null
+        "$cli" "${args[@]}" > "$file" < /dev/null
         code=$?
         echo "file=$file" >> "$GITHUB_OUTPUT"
         echo "code=$code" >> "$GITHUB_OUTPUT"
@@ -152,7 +162,7 @@ runs:
         FAIL_ON: ${{ inputs.fail-on }}
       run: |
         set -euo pipefail
-        if [ "$CODE" != "0" ]; then echo "::error::vibe review exited with $CODE"; exit "$CODE"; fi
+        if [ "$CODE" != "0" ]; then echo "::error::bdcoder review exited with $CODE"; exit "$CODE"; fi
         rank() { case "$1" in high) echo 3;; medium) echo 2;; low) echo 1;; *) echo 0;; esac; }
         if [ "$FAIL_ON" != "none" ] && [ "$(rank "$WORST")" -ge "$(rank "$FAIL_ON")" ] && [ "$(rank "$WORST")" -gt 0 ]; then
           echo "::error::BDCoder found a $WORST severity bug (fail-on: $FAIL_ON)"

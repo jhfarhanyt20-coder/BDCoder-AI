@@ -3,8 +3,8 @@
 **Status:** active
 **Last updated:** 2026-10-30
 **Repo root (this file lives here):** `C:\Users\farhan\Downloads\VibeCoderAI-live-provider-browser-fixed`
-**Project root (all code):** `VibeCoderAI-live-fixed/`
-**Run every command from:** `VibeCoderAI-live-fixed/`
+**Project root (all code):** `BDCoder-AI/`
+**Run every command from:** `BDCoder-AI/`
 
 > বাংলা নোট: এই ফাইলটা handoff plan. যেকোনো agent একটা task ID ধরে, তার *Files* + *Acceptance* পড়ে, implementation করে, `npm test` চালায়, তারপর নিচের Status table-এ ✅ দেয়। কোনো existing feature, tool, event name বা config key মুছবে না — সব কিছু additive।
 
@@ -42,10 +42,10 @@ If a task turns out to be wrong, do **not** silently skip it. Add a note under t
 |---|---|
 | G1 | **Zero new runtime dependencies.** `dependencies` must stay empty. Electron stays a devDependency. |
 | G2 | **Additive only.** No renaming or removing of existing tools, events, config files, IPC channels, or UI cards. |
-| G3 | **Feature flags default to today's behaviour.** New behaviour is opt-in via `~/.vibe/config.json` until a phase is fully done. |
+| G3 | **Feature flags default to today's behaviour.** New behaviour is opt-in via `~/.bdcoder/config.json` until a phase is fully done. |
 | G4 | **Every tool keeps the shape** `{ name, description, parameters, perm, paths, run }`. New tools must supply all six. |
 | G5 | **Windows-first.** Test on PowerShell. No `bash`-only assumptions. |
-| G6 | **No secret leakage.** Keys stay in `~/.vibe/auth.json`; never log, never put in events, never in session JSON. |
+| G6 | **No secret leakage.** Keys stay in `~/.bdcoder/auth.json`; never log, never put in events, never in session JSON. |
 | G7 | **Session file safety.** Any change to `session.messages` must still pass the `cutIsSafe` invariants in `core/agent/compaction.js`. |
 | G8 | **`npm test` must pass** before any task is marked ✅. A task that breaks an older test is a failed task. |
 
@@ -152,7 +152,7 @@ Effort is a rough single-developer estimate. Each task is independent unless it 
 - **Acceptance:**
   - Parent `session.messages.length` is identical before and after a subagent run.
   - Parent JSON file on disk is not written during the child run (assert mtime unchanged in the test).
-  - Child session file exists under `~/.vibe/sessions/` with `kind:"subagent"`.
+  - Child session file exists under `~/.bdcoder/sessions/` with `kind:"subagent"`.
   - `subagentResult(id)` still returns the final text and `subagentStatus(id)` still reports `done`/`error`.
 - **Test:** new `test/subagent-isolation.mjs` — fake profile, two subagents in parallel, assert no cross-writes and no lost parent messages.
 
@@ -210,7 +210,7 @@ Effort is a rough single-developer estimate. Each task is independent unless it 
 - **Files:** new `core/agents/index.js`, `core/engine.js`, `core/agent/loop.js`
 - **Change:**
   1. New module modelled on `core/skills/index.js` discovery (same roots + frontmatter parser; do not duplicate the parser — export it or copy the 20 lines).
-  2. Roots: global `~/.vibe/agents/<id>.md`; project `<dir>/.vibe/agents/<id>.md`. Nested folders become part of the id (`team/reviewer`).
+  2. Roots: global `~/.bdcoder/agents/<id>.md`; project `<dir>/.vibe/agents/<id>.md`. Nested folders become part of the id (`team/reviewer`).
   3. Frontmatter keys: `description`, `mode` (`primary|subagent|all`), `model`, `system`, `permissions` (array of `{action, resource, effect}`), `steps`, `hidden`, `color`. Markdown body = system prompt.
   4. Builtins shipped in code: `build` (today's behaviour), `plan` (deny `edit`/`write` except `**/plan/**`), `explore` (read-only tool subset), `general` (subagent, all tools).
   5. `engine.agents.list() / get(id)`; `engine.createSession({ agent })` stores `session.agent`.
@@ -298,7 +298,7 @@ V-17 (optional, only if time): `browser.perf` trace via `contents.startTracing()
 ### P3 — Compaction / context parity
 
 #### V-18 — Configurable compaction
-- **Files:** `core/agent/compaction.js`, new `~/.vibe/config.json` reader in `core/util.js` or `core/config.js`
+- **Files:** `core/agent/compaction.js`, new `~/.bdcoder/config.json` reader in `core/util.js` or `core/config.js`
 - **Change:** read `{ compaction: { auto: true, keep: { tokens: 15000 }, buffer: 0, maxRuns: 0, model: null } }`.
   - `limits()` (`:92`) uses `buffer` (default 0 = today's `maxOutput` reserve) and `keep.tokens` (default 15000) instead of the hardcoded `min(20000, 20%)`.
   - `auto:false` disables auto compaction but keeps `/compact` and overflow recovery.
@@ -310,7 +310,7 @@ V-17 (optional, only if time): `browser.perf` trace via `contents.startTracing()
 - **Why:** D7.
 - **Files:** `core/agent/compaction.js`, `core/store/sessions.js`, `renderer/app.js` (one "show original" control)
 - **Change:**
-  1. Before `session.messages = nextMessages` (`:516`), push `{ at, reason, summary, messages: head }` into `session.archives` (cap 2, oldest dropped and written to `~/.vibe/sessions/<id>.archive.json`).
+  1. Before `session.messages = nextMessages` (`:516`), push `{ at, reason, summary, messages: head }` into `session.archives` (cap 2, oldest dropped and written to `~/.bdcoder/sessions/<id>.archive.json`).
   2. `archives` is **never sent to the model** — strip it in the LLM adapters or store it in a sibling file only. Preferred: sibling file only, so `session.messages` stays small.
   3. UI: the existing checkpoint card gets a "View original" toggle that reads the archive lazily.
 - **Acceptance:** after compaction the original head is restorable from disk; the model request token estimate is unchanged versus today; `fitsBudget` logic untouched.
@@ -342,7 +342,7 @@ V-17 (optional, only if time): `browser.perf` trace via `contents.startTracing()
 - **Why:** OpenCode has `/undo`; your `revertSession()` (`core/engine.js:169`) only reverts messages. Combining the two is your differentiator (plus your checkpoint UI).
 - **Files:** `core/store/snapshots.js` (new), `core/tools/index.js` (`write` `:55`, `edit` `:78`), `core/engine.js`, `electron/backend.cjs`
 - **Change:**
-  1. Before a write/edit, copy the current file (or a "did not exist" marker) to `~/.vibe/snapshots/<session>/<step>/<hash>`.
+  1. Before a write/edit, copy the current file (or a "did not exist" marker) to `~/.bdcoder/snapshots/<session>/<step>/<hash>`.
   2. `revertSession(id, msgID)` also restores every snapshot after that message index, in reverse order.
   3. Add `engine.revertFiles(id, msgID)` and a UI confirm. Shell-driven changes are explicitly **out of scope** — say so in the UI copy.
   4. Cap storage: 50 MB per session, prune oldest.
@@ -362,7 +362,7 @@ Run this **at the end of every phase**, and again after the last task. Do not ma
 ### 5.1 Automated
 
 ```powershell
-cd VibeCoderAI-live-provider-browser-fixed\VibeCoderAI-live-fixed
+cd VibeCoderAI-live-provider-browser-fixed\BDCoder-AI
 node --version                 # must be >= 20
 npm test                       # core + skills + electron smoke + compaction UI regression
 ```
@@ -393,12 +393,12 @@ node -e "const c=require('./core/agent/compaction'); console.log('OK: exports', 
 ### 5.3 Manual — CLI
 
 ```powershell
-node cli/vibe.js models
-node cli/vibe.js run -m groq-gpt-oss-120b "list the files in core and summarise each in one line"
-node cli/vibe.js serve --port 4096          # then Ctrl+C
+node cli/bdcoder.js models
+node cli/bdcoder.js run -m groq-gpt-oss-120b "list the files in core and summarise each in one line"
+node cli/bdcoder.js serve --port 4096          # then Ctrl+C
 ```
 
-Check: streaming text arrives, no unhandled rejection, session file written to `~/.vibe/sessions/`.
+Check: streaming text arrives, no unhandled rejection, session file written to `~/.bdcoder/sessions/`.
 
 ### 5.4 Manual — Desktop app
 
@@ -425,7 +425,7 @@ Walk this list and tick every line:
 - [ ] `npm run evil` (a script that would be harmless) triggers a permission prompt.
 - [ ] `echo hi && rm -rf /` is denied at the second sub-command.
 - [ ] `browser.evaluate` asks every single time, even after "always".
-- [ ] `~/.vibe/auth.json` is never present in any tool output, event payload, or log line.
+- [ ] `~/.bdcoder/auth.json` is never present in any tool output, event payload, or log line.
 - [ ] Reading `**/.env` asks; `**/.env.example` does not.
 
 ### 5.6 Perf sanity
@@ -491,7 +491,7 @@ verify-and-build.bat
 
 | Date | Task | Agent | Summary |
 |---|---|---|---|
-| 2026-11-02 | Desktop auto-update system | assistant | Built a production auto-updater with electron-updater + electron-builder + GitHub Releases. New `electron/updater.cjs` is the single owner of electron-updater: initializes only in packaged production builds, stable channel only (allowPrerelease=false, releaseType=release), lazy-loads the module so dev/SDK never pulls it in, one shared check (no duplicate simultaneous checks), a periodic 6 h auto-check, and a pub/sub that replays the last state to late subscribers (so opening Settings shows the real status). Dev mode and the CLI update screen are untouched. Secure IPC: the renderer talks only through preload `vibe.checkForAppUpdate/downloadAppUpdate/installAppUpdate/appUpdateStatus/appUpdateSetPrefs/onAppUpdateEvent`; privileged actions are validated against `event.sender === win.webContents`; the renderer can never choose an update URL or run installer commands. New "App Updates" settings page (stable channel, installed/latest versions, last-checked, Check/Download/Later/Install & Restart, real download progress %, release notes, error + retry), Light/Dark themed via the existing CSS variables. Install requires explicit user consent and the main process refuses while an agent run is active (`engine.runs.size > 0`). Preferences (auto-check, auto-download) persist under VIBE_HOME/electron-ui-state.json, never in the install dir. GitHub publish config uses `GITHUB_OWNER`/`GITHUB_REPOSITORY` placeholders (must be replaced before a real release) and `app-update.yml` is generated. `.github/workflows/release.yml` builds + publishes only on `v*` tags with `npm ci && npm test && electron-builder --publish always`. New `test/app-updater-test.cjs` (7 controlled unit tests: dev gating, pref persistence, event replay, duplicate-check suppression, busy-refusal). Packaged build verified: `electron-updater` + `electron/updater.cjs` in the asar, `app-update.yml` generated. Also fixed the two "AUTO-COMPACTION step 1/2" core tests: the enlarged system prompt + tool catalog pushed the per-request overhead over the small test budget, so the first auto-checkpoint summarized a tiny history into a bigger checkpoint. `needsCompaction` now skips an automatic checkpoint when the conversation is smaller than the retained tail plus the minimum useful head (it cannot shrink), while still letting `compact()` run and surface a terminal failure when the budget is too small to write any summary. Full `npm test` is green (110 core + 11 agents + 6 skills + 118 Electron handlers + compaction UI + subagent UI + 7 updater). |
+| 2026-11-02 | Desktop auto-update system | assistant | Built a production auto-updater with electron-updater + electron-builder + GitHub Releases. New `electron/updater.cjs` is the single owner of electron-updater: initializes only in packaged production builds, stable channel only (allowPrerelease=false, releaseType=release), lazy-loads the module so dev/SDK never pulls it in, one shared check (no duplicate simultaneous checks), a periodic 6 h auto-check, and a pub/sub that replays the last state to late subscribers (so opening Settings shows the real status). Dev mode and the CLI update screen are untouched. Secure IPC: the renderer talks only through preload `vibe.checkForAppUpdate/downloadAppUpdate/installAppUpdate/appUpdateStatus/appUpdateSetPrefs/onAppUpdateEvent`; privileged actions are validated against `event.sender === win.webContents`; the renderer can never choose an update URL or run installer commands. New "App Updates" settings page (stable channel, installed/latest versions, last-checked, Check/Download/Later/Install & Restart, real download progress %, release notes, error + retry), Light/Dark themed via the existing CSS variables. Install requires explicit user consent and the main process refuses while an agent run is active (`engine.runs.size > 0`). Preferences (auto-check, auto-download) persist under BDCODER_HOME/electron-ui-state.json, never in the install dir. GitHub publish config uses `GITHUB_OWNER`/`GITHUB_REPOSITORY` placeholders (must be replaced before a real release) and `app-update.yml` is generated. `.github/workflows/release.yml` builds + publishes only on `v*` tags with `npm ci && npm test && electron-builder --publish always`. New `test/app-updater-test.cjs` (7 controlled unit tests: dev gating, pref persistence, event replay, duplicate-check suppression, busy-refusal). Packaged build verified: `electron-updater` + `electron/updater.cjs` in the asar, `app-update.yml` generated. Also fixed the two "AUTO-COMPACTION step 1/2" core tests: the enlarged system prompt + tool catalog pushed the per-request overhead over the small test budget, so the first auto-checkpoint summarized a tiny history into a bigger checkpoint. `needsCompaction` now skips an automatic checkpoint when the conversation is smaller than the retained tail plus the minimum useful head (it cannot shrink), while still letting `compact()` run and surface a terminal failure when the budget is too small to write any summary. Full `npm test` is green (110 core + 11 agents + 6 skills + 118 Electron handlers + compaction UI + subagent UI + 7 updater). |
 | 2026-11-02 | Remove built-in ollama provider | assistant | Removed the built-in `ollama` profile from `core/llm/profiles.js` and from the default-provider preference list in `electron/backend.cjs`, so the app no longer shows a provider the user never added. Local Ollama endpoints still work as a normal custom provider (host detection and `/api/show` probing are unchanged). The Electron smoke test now configures its own mock provider instead of implicitly relying on the removed no-auth builtin. Tests: 102 core + 11 agents + 6 skills + 111 Electron handlers + compaction + subagent UI green. |
 | 2026-11-02 | Session delete permanence | assistant | Deleting a session no longer comes back. Two causes fixed: (1) `Engine.removeSession` now `forceStop`s any live run instead of a graceful interrupt, so the run's late `store.save(session)` in `_drive`'s `finally` cannot rewrite the JSON file; (2) `SessionStore` keeps a tombstone set (`removed`) and `save()` refuses to write a deleted id, `get()` reports "Session not found", and `list()` skips tombstones and `*.archive.json` siblings. `remove()` now also deletes the V-19 `<id>.archive.json` sibling and any stale `.tmp` atomic-write file, not just `<id>.json`. New regression test deletes a session, calls a late save with the in-memory object, and asserts the file stays gone and the session is unlisted/unloadable. Tests: 102 core + 11 agents + 6 skills + 111 Electron handlers + compaction + subagent UI green. |
 | 2026-10-31 | V-10 question tool | assistant | Added the interactive `question` tool end-to-end. New `core/forms/index.js` is the single model: it validates/normalizes the model's `questions` (up to 8, with header/question/multiple/options), builds the renderer-facing `fields` form payload the existing question card draws, maps the user's answer object/array back to an ordered `answers` array, and formats the tool result the model reads. The `question` tool (`core/tools/index.js`) asks via `engine.askQuestions` and waits (permission-bypassed - the question itself is the ask), and the answer rides on the tool result and `stats.answers` for the history card. Engine adds `listForms/replyForm/cancelForm`; abort and forceStop cancel pending forms; child (subagent) catalogs never include it so only the parent owns the user's attention. Electron maps `question.ask/replied/cancelled` to the existing `form.*` renderer events; SDK inproc + HTTP `GET /form` / `POST /form/:id/reply|cancel`; CLI server routes added. Also fixed the OpenCode-style summary split so the retained tail stays within `keep` while keeping the latest exchange, and the post-compaction `fitsBudget` gate now only hard-blocks when the *retained current request* is itself too large to send - a marginal overshoot from the app's system + tool-catalog overhead no longer stalls the run (previously broke auto-compaction continuation after adding the `question` tool's spec). Tests: 101 core (3 new question tests) + 11 agents + 6 skills + 111 Electron handlers + compaction + subagent UI green. |
@@ -507,8 +507,8 @@ verify-and-build.bat
 | 2026-10-31 | V-18/20 completion | assistant | Finished the user-facing compaction path: Auto toggle now persists to the same core config used by the run loop; Context window menu can select an exact provider/model as the summary writer; renderer-triggered auto compaction stays `reason:auto` through IPC/SDK/engine; manual uses the same AI-summary path; checkpoint history records and displays the writer. Config writes are atomic and preserve unrelated keys. Added real mock-provider tests for manual + automatic dedicated-model summaries and `auto:false` + manual behavior. Tests: 82 core + 10 agents + 6 skills + Electron smoke (109 handlers) + compaction UI green; static dependency/tool/compaction checks green. |
 | 2026-10-31 | V-09 | assistant | `BrowserManager.wait(tabID,{selector,text,networkIdle,timeoutMs})` polls every 150 ms (max 30 s) and bounds page JS with the same deadline; new `browser.wait` tool (perm subject `wait`). `browser.navigate` waits for `body` and keeps the old 1 s sleep only when readiness fails. Tests: 78 core + 10 agents + 6 skills + Electron smoke (wait resolves + timeout) + compaction UI green. |
 | 2026-10-31 | V-08 | assistant | `core/perm/rules.js` exports `normalizeRule/normalizeRules`; `decide()` accepts the OpenCode `{action,resource,effect}` shape as well as the old one, so `rules.json` keeps working either way. Bash patterns ending in ` *` also match the bare command; documented that a `grep` rule matches the search pattern. Tests: 78 core + 10 agents + 6 skills + Electron + compaction UI green. |
-| 2026-10-31 | V-07 | assistant | New `core/agents/index.js` (built on the skills frontmatter parser): discovers `~/.vibe/agents/*.md` and `<dir>/.vibe/agents/*.md`, nested folders become ids, project overrides global, builtins build/plan/explore/general. `engine.agents.list/get`, `createSession({agent})`, agent `model`/`steps`/`permissions` applied in the run; agent rules outrank stored approvals. New `test/agents-test.mjs` (10 tests). Tests: 74 core + 10 agents + 6 skills + Electron + compaction UI green. |
-| 2026-10-31 | V-18/19/20 | assistant | Compaction parity: new `core/config.js` (`~/.vibe/config.json` compaction block), `keep.tokens`/`buffer`/`maxRuns` (0 = unlimited, old 6-cap removed), the replaced head is archived to `<session>.archive.json` (newest 2, never sent to a model), and `compaction.model` can name a separate summary profile (falls back with a warning). Auto-compact toggle and "Compact now" already exist in the context menu. Tests: 74 core + 6 skills + Electron + compaction UI green. |
+| 2026-10-31 | V-07 | assistant | New `core/agents/index.js` (built on the skills frontmatter parser): discovers `~/.bdcoder/agents/*.md` and `<dir>/.vibe/agents/*.md`, nested folders become ids, project overrides global, builtins build/plan/explore/general. `engine.agents.list/get`, `createSession({agent})`, agent `model`/`steps`/`permissions` applied in the run; agent rules outrank stored approvals. New `test/agents-test.mjs` (10 tests). Tests: 74 core + 10 agents + 6 skills + Electron + compaction UI green. |
+| 2026-10-31 | V-18/19/20 | assistant | Compaction parity: new `core/config.js` (`~/.bdcoder/config.json` compaction block), `keep.tokens`/`buffer`/`maxRuns` (0 = unlimited, old 6-cap removed), the replaced head is archived to `<session>.archive.json` (newest 2, never sent to a model), and `compaction.model` can name a separate summary profile (falls back with a warning). Auto-compact toggle and "Compact now" already exist in the context menu. Tests: 74 core + 6 skills + Electron + compaction UI green. |
 | 2026-10-30 | V-03 | assistant | Browser element refs moved to the main process with generation stamps; snapshot bumps generation, click/fill reject a stale generation with a guided error, and page lookup uses `[data-vibe-ref]` instead of the `window.__vibeElementRefs` global. Tests: 69 core + smoke green. |
 | 2026-10-30 | V-06 | assistant | On the final step the loop drops tools and asks the model for a closing summary in text; `done` gains `summarized:true`. Tests: 69 core green. |
 | 2026-10-30 | V-02 | assistant | `mcp`/`plugin` subagent types now receive tools from the engine's full catalog (prefix filter `selectTools`); before, they started with zero tools. Plugin-type subagent runs a real plugin tool in a test. Tests: 68 core green. |

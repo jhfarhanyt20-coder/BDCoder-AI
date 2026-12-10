@@ -48,7 +48,7 @@ Out of scope:
 
 ## Project code trust
 
-Global plugins and extensions in `~/.vibe` are installed by you and load as
+Global plugins and extensions in `~/.bdcoder` are installed by you and load as
 before. Project-scoped executable content is different: `<workspace>/.vibe/extensions/*.js`,
 `<workspace>/.vibe/plugins/*.js` and `<workspace>/.vibe/mcp.json` can run code
 or spawn commands.
@@ -57,22 +57,22 @@ BDCoder AI therefore asks once per workspace before loading them. The desktop
 shows a **Trust and load project tools** dialog; the CLI exposes:
 
 ```bash
-vibe trust            # review and approve the current workspace
-vibe trust <folder>   # review another workspace
-vibe trust list       # show approved workspaces and signature status
-vibe trust revoke [folder]
+bdcoder trust            # review and approve the current workspace
+bdcoder trust <folder>   # review another workspace
+bdcoder trust list       # show approved workspaces and signature status
+bdcoder trust revoke [folder]
 ```
 
 Approval is bound to a SHA-256 signature of the exact executable files in
-`~/.vibe/trust.json`. Editing any of them asks again. Declining keeps only the
+`~/.bdcoder/trust.json`. Editing any of them asks again. Declining keeps only the
 normal chat/tools available; global plugins stay enabled. Never approve a
 workspace you have not reviewed.
 
 ## Secret handling on disk
 
 - Session, snapshot, trail, shell-output and command-audit files are written with
-  owner-only permissions (`0600`, plus `chmod` on POSIX): `~/.vibe/sessions`,
-  `~/.vibe/snapshots`, `~/.vibe/trail`, `~/.vibe/shell` and `~/.vibe/audit.log`.
+  owner-only permissions (`0600`, plus `chmod` on POSIX): `~/.bdcoder/sessions`,
+  `~/.bdcoder/snapshots`, `~/.bdcoder/trail`, `~/.bdcoder/shell` and `~/.bdcoder/audit.log`.
 - Snapshots never store the contents of `.env`-style secret files. Undo reports
   them as skipped instead of keeping a copy.
 - Shell output logs stop at 50 MB per job, so a runaway command cannot fill the

@@ -5,7 +5,7 @@ mode and posts **one** comment with the real bugs it finds (file, line,
 severity, why). On every new push to the PR the same comment is updated, so
 the PR never fills up with bot comments.
 
-The agent cannot change your code here: `vibe review` always runs with
+The agent cannot change your code here: `bdcoder review` always runs with
 Blueprint (plan mode) rules, so every tool that writes, edits or runs a
 command is refused before any permission prompt.
 
@@ -33,7 +33,7 @@ The job needs `permissions: pull-requests: write` (and `contents: read`).
 
 | Input | Default | Meaning |
 | --- | --- | --- |
-| `api-key` | — (required) | Model key, from a secret. Exposed to the CLI only as `VIBE_API_KEY`. |
+| `api-key` | — (required) | Model key, from a secret. Exposed to the CLI only as `BDCODER_API_KEY`. |
 | `model` | — (required) | A BDCoder profile or `provider/model` (`anthropic/…`, `openai/…`), or the model name your `base-url` serves. |
 | `base-url` | empty | Any OpenAI- or Anthropic-compatible endpoint (OpenRouter, a gateway, a self-hosted server). |
 | `format` | guessed | `openai-chat`, `openai-responses` or `anthropic`, for `base-url`. |
@@ -44,7 +44,7 @@ The job needs `permissions: pull-requests: write` (and `contents: read`).
 | `github-token` | `github.token` | Token `gh` uses to post the comment. |
 
 Outputs: `findings` (count), `worst` (`high`/`medium`/`low`/`none`) and
-`review-file` (the JSON from `vibe review`).
+`review-file` (the JSON from `bdcoder review`).
 
 ## Security notes
 
@@ -52,7 +52,7 @@ Outputs: `findings` (count), `worst` (`high`/`medium`/`low`/`none`) and
   so the example skips fork PRs. Do not switch to `pull_request_target` with a
   checkout of the PR head: that hands your key to untrusted code.
 - The key is passed as an environment variable only. BDCoder saves a
-  `vibe-env` profile that *names* `VIBE_API_KEY`; the key itself is never
+  `bdcoder-env` profile that *names* `BDCODER_API_KEY`; the key itself is never
   written to disk or printed.
 - The comment text from the model is escaped (no HTML, no `@mentions`).
 
@@ -62,31 +62,31 @@ The CLI runs anywhere Node.js 20+ runs:
 
 ```bash
 npm install -g ./BDCoder-CLI-<version>.tgz
-export VIBE_API_KEY=...            # from your CI secret store
-export VIBE_MODEL=anthropic/claude-sonnet-4-5
-vibe review --base origin/main --output json > review.json
+export BDCODER_API_KEY=...            # from your CI secret store
+export BDCODER_MODEL=anthropic/claude-sonnet-4-5
+bdcoder review --base origin/main --output json > review.json
 ```
 
 Headless runs of any prompt:
 
 ```bash
-vibe run -p "Explain the failing test in test/app.test.js" --output json --access readonly
-git log -5 --oneline | vibe run - --output text      # prompt from stdin
-vibe run --prompt-file task.md --access auto --max-steps 20 --output stream-json
+bdcoder run -p "Explain the failing test in test/app.test.js" --output json --access readonly
+git log -5 --oneline | bdcoder run - --output text      # prompt from stdin
+bdcoder run --prompt-file task.md --access auto --max-steps 20 --output stream-json
 ```
 
 | Flag | Meaning |
 | --- | --- |
-| `-p, --prompt <text>` / `--prompt-file <file>` / stdin | The prompt. `vibe run -` reads stdin; with no prompt, piped stdin is used. |
+| `-p, --prompt <text>` / `--prompt-file <file>` / stdin | The prompt. `bdcoder run -` reads stdin; with no prompt, piped stdin is used. |
 | `--output text\|json\|stream-json` | `json`: one result object. `stream-json`: one JSON event per line, then the result line. |
 | `--access ask\|auto\|full\|readonly` | `readonly` uses plan-mode rules and never edits; it is not saved. |
 | `--max-steps <n>` | Step limit (same as `--steps`). |
-| `--model <id>` | Or `VIBE_MODEL`. `VIBE_API_KEY` and `VIBE_BASE_URL` (+ `VIBE_FORMAT`) set the provider with no config file. |
+| `--model <id>` | Or `BDCODER_MODEL`. `BDCODER_API_KEY` and `BDCODER_BASE_URL` (+ `BDCODER_FORMAT`) set the provider with no config file. |
 
 Exit codes: `0` done, `1` error, `2` a permission was needed and nobody could
 answer it (the run stops instead of waiting), `130` interrupted.
 
-`vibe review [--base <ref>] [--pr <n>]` reads the diff (`--pr` uses `gh pr
+`bdcoder review [--base <ref>] [--pr <n>]` reads the diff (`--pr` uses `gh pr
 diff`), asks the agent in read-only mode for real bugs only, and prints the
 findings as text or, with `--output json`:
 

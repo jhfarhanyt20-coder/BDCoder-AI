@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 "use strict"
 /**
- * Turn `vibe review --output json` into one Markdown PR comment.
+ * Turn `bdcoder review --output json` into one Markdown PR comment.
  *   node post-review.cjs <review.json> <body.md>
  * Prints "findings=<n>" and "worst=<high|medium|low|none>" for $GITHUB_OUTPUT.
  * No dependencies; posting itself is done by the action with gh.
@@ -23,7 +23,7 @@ function clean(value, max = 2000) {
 function readReview(file) {
   const text = fs.readFileSync(file, "utf8").trim()
   const last = text.split(/\r?\n/).filter(Boolean).at(-1) || "{}"
-  try { return JSON.parse(last) } catch { return { type: "error", message: "vibe review printed no JSON." } }
+  try { return JSON.parse(last) } catch { return { type: "error", message: "bdcoder review printed no JSON." } }
 }
 
 function render(review, { sha = "", runUrl = "" } = {}) {

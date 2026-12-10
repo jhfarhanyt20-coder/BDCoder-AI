@@ -25,7 +25,7 @@ body:
     id: version
     attributes:
       label: BDCoder AI version
-      description: Settings → App Updates → Installed version, or `vibe --version`.
+      description: Settings → App Updates → Installed version, or `bdcoder --version`.
       placeholder: 0.3.12
     validations:
       required: true
