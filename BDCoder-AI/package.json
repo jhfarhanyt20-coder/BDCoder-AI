@@ -1,6 +1,6 @@
 {
   "name": "bdcoder-ai",
-  "version": "0.3.37",
+  "version": "0.3.38",
   "description": "BDCoder AI engine and desktop app: own CLI, own SDK, 3 LLM formats, auto-compaction, provider fallback and a secure updater.",
   "license": "UNLICENSED",
   "author": {
