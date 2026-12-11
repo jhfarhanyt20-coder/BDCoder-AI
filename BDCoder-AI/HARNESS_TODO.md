@@ -1220,3 +1220,8 @@ Branch only, not merged, not pushed; release only on the owner's word.
 - Live check before release: dev app copied 137 chats, keys, login and settings to ~/.bdcoder; old ~/.vibe untouched. Not checked live: the installer replacing an installed 0.3.35, macOS/Linux packages of this version (CI builds them).
 
 - Released and verified 2026-12-11: v0.3.36 assets are the Windows exe, blockmap, latest.yml (0.3.36) and CLI tgz, plus macOS arm64/x64 dmg+zip and Linux deb+AppImage from the green Mac/Linux run 48582765436. Website news for 0.3.36 is live. Repo description now names Windows, macOS and Linux.
+
+## 33. Release 0.3.37 — installer cleanup after the rename
+
+- Live check of 0.3.36 over an installed 0.3.35 on Windows found two leftovers: the old uninstaller runs with --updated and keeps its "BDCoder AI 0.3.35" Apps entry (HKCU Uninstall + Software key d80edfce-df9d-5b06-98e5-7bc7479cc4dd, the UUID v5 of ai.vibecoder.app), and a kept shortcut could still aim at the deleted vibe-core folder.
+- Fix in build/installer.nsh: once the old folder is gone the installer deletes those two keys (also on PCs already on 0.3.36), and kept shortcuts are always re-created pointing at the new app. Tested with a local build: 0.3.35 then 0.3.37 leaves one Apps entry and four shortcuts into bdcoder-ai; data and login kept. rename-migration-test checks both.
