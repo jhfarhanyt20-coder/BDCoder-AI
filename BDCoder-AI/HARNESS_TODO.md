@@ -1227,3 +1227,8 @@ Branch only, not merged, not pushed; release only on the owner's word.
 - Fix in build/installer.nsh: once the old folder is gone the installer deletes those two keys (also on PCs already on 0.3.36), and kept shortcuts are always re-created pointing at the new app. Tested with a local build: 0.3.35 then 0.3.37 leaves one Apps entry and four shortcuts into bdcoder-ai; data and login kept. rename-migration-test checks both.
 
 - Released and verified 2026-12-11: v0.3.37 assets are the Windows exe, blockmap, latest.yml (0.3.37) and CLI tgz, plus macOS arm64/x64 dmg+zip and Linux deb+AppImage from the green Mac/Linux run 48732094040. Website news for 0.3.37 is live.
+
+## 34. Check before done (verify guard)
+
+- core/agent/verify-guard.js + loop: the prompt rule "never call a task done from the edit alone" is now enforced. The watch follows a run's tool calls; when the model ends the run after changing files (write/edit/multiedit/apply_patch/notebook_edit) with nothing run since (tests, build, lint, running the program, curl, browser/computer look, lsp, notebook_run), it gets one agent-only note and continues. A check that failed after the change (non-zero exit) gets a "fix it or say it fails" note. One note per set of changes, at most 2 per run; a model that explains why it cannot check is believed. Docs-only and .vibe-scratch changes are skipped. Off: BDCODER_VERIFY_GUARD=off. Shared loop, so app and CLI both have it.
+- Live check (CLI headless, scratch folder): Gemini flash checked by itself (no note); AMD MiMo flash wrote calc.js and tried to finish, got the note, then ran node and finished. test/verify-guard-test.cjs covers the watch and three real-loop runs.

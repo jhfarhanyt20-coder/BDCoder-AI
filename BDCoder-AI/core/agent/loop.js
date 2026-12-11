@@ -14,6 +14,7 @@ const recipes = require("../harness/recipes")
 const actions = require("../harness/actions")
 const { sleep } = require("../util")
 const repeatGuard = require("./repeat-guard")
+const verifyGuard = require("./verify-guard")
 
 /** Fail over only for the failures another model can actually solve. */
 function isFailoverError(error) {
@@ -661,6 +662,8 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
   let consecutiveGuardHits = 0 // identical-call guard trips; 2 = the model is stuck
   let stuck = false
   let finalized = false // V-06: true when the final step produced a closing summary
+  // Check before done: changed files must be run/tested before the model may finish (see verify-guard.js).
+  const verifyWatch = verifyGuard.createWatch()
   for (let step = 0; step < maxSteps; step++) {
     if (signal.aborted) return emit({ type: "done", reason: "interrupted" })
     // a still-connecting MCP server must not make its tools "Unknown" this step
@@ -859,6 +862,15 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
     })
     if (!calls.length) {
       if (engine?.runs.get(session.id)?.userPrompts?.length) continue
+      // The model wants to finish: if it changed files and checked nothing since,
+      // send it back once to check (agent-only note, hidden in the chat).
+      const checkNote = !finalStep && !signal.aborted && finish !== "loop" ? verifyWatch.beforeDone() : null
+      if (checkNote) {
+        session.messages.push({ role: "user", parts: [{ type: "text", text: checkNote, agentOnly: true }] })
+        store.save(session)
+        emit({ type: "notice", text: /^# Check failed/.test(checkNote) ? "The last check failed, so the agent is fixing it before finishing." : "The agent changed files without checking them, so it is checking its work before finishing." })
+        continue
+      }
       if (finalStep) finalized = true
       return emit({ type: "done", reason: finish, ...(finalStep ? { summarized: true } : {}) })
     }
@@ -976,6 +988,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
       if (prepNotes.length && !isError) out = `${out}
 (note: ${prepNotes.join("; ")})`
       out = String(out == null ? "" : out) + noteOutcome(shown, c.args, isError)
+      verifyWatch.note(shown, c.args, isError, out)
       const durationMs = elapsed()
       emit({ type: "tool.end", id: c.id, name: shown, output: out, isError, durationMs, ...(stats ? { stats } : {}), ...(artifacts ? { artifacts } : {}), ...(screenshot ? { screenshot } : {}), ...(autoApproved ? { autoApproved: true } : {}) })
       results.push({ type: "tool_result", id: c.id, name: shown, output: out, isError, durationMs, ...(stats ? { stats } : {}), ...(artifacts ? { artifacts } : {}), ...(screenshot ? { screenshot } : {}), ...(autoApproved ? { autoApproved: true } : {}) })
