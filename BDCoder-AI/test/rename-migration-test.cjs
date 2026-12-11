@@ -212,6 +212,29 @@ function cleanEnv(userHome, extra = {}) {
   assert.ok(install.indexOf("!insertmacro bdcoderRemoveOldVibeInstall") < install.indexOf("BDCoder CLI.lnk"), "the CLI shortcuts are made after the old uninstaller ran")
   assert.ok(require("../package.json").build.nsis.include === "build/installer.nsh")
   ok("rename: installer removes the old vibe-core install silently (data kept, shortcuts restored), never its own folder")
+
+  // The old uninstaller runs with --updated and keeps its "Apps" entry; the installer drops it
+  // once the old folder is gone. The id is electron-builder's UUID v5 of the old app id.
+  const crypto = require("crypto")
+  const v5 = (name) => {
+    const ns = Buffer.from("50e065bc313411e69bab38c9862bdaf3", "hex")
+    const h = crypto.createHash("sha1").update(Buffer.concat([ns, Buffer.from(name)])).digest()
+    h[6] = (h[6] & 0x0f) | 0x50
+    h[8] = (h[8] & 0x3f) | 0x80
+    const x = h.subarray(0, 16).toString("hex")
+    return [x.slice(0, 8), x.slice(8, 12), x.slice(12, 16), x.slice(16, 20), x.slice(20)].join("-")
+  }
+  const oldGuid = v5("ai.vibecoder.app")
+  assert.ok(nsh.includes(`!define BD_OLD_APP_GUID "${oldGuid}"`), "old Apps-entry id matches the old app id")
+  assert.notStrictEqual(oldGuid, v5(require("../package.json").build.appId), "never the new app's own entry")
+  const drop = nsh.slice(nsh.indexOf("${IfNot} ${FileExists} \"$bdOldDir\\*.*\""))
+  assert.ok(drop.length < nsh.length, "drops the entry only when the old folder is gone")
+  assert.match(drop, /DeleteRegKey HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\\$\{BD_OLD_APP_GUID\}"/)
+  assert.match(drop, /DeleteRegKey HKCU "Software\\\$\{BD_OLD_APP_GUID\}"/)
+  // A kept shortcut may still aim at the old folder: it is always re-pointed at the new app.
+  assert.match(nsh, /Delete "\$DESKTOP\\\$\{SHORTCUT_NAME\}\.lnk"\r?\n\s*CreateShortCut "\$DESKTOP\\\$\{SHORTCUT_NAME\}\.lnk" "\$INSTDIR/)
+  assert.match(nsh, /Delete "\$SMPROGRAMS\\\$\{SHORTCUT_NAME\}\.lnk"\r?\n\s*CreateShortCut "\$SMPROGRAMS\\\$\{SHORTCUT_NAME\}\.lnk" "\$INSTDIR/)
+  ok("rename: installer drops the old 0.3.35 Apps entry left by the --updated uninstall")
 }
 
 // 10. VS Code: the new home and the old ~/.vibe/ide lock folder are both read.

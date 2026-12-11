@@ -11,6 +11,7 @@
 ; 2. BDCoder CLI: a Start menu and desktop shortcut that opens the CLI in its
 ;    own window (BDCoder AI.exe --cli). The window draws Bangla, which Windows
 ;    consoles cannot.
+!define BD_OLD_APP_GUID "d80edfce-df9d-5b06-98e5-7bc7479cc4dd"
 !macro bdcoderRemoveOldVibeInstall
   Var /GLOBAL bdOldDir
   Var /GLOBAL bdFind
@@ -41,14 +42,24 @@
     ${EndIf}
     FindClose $bdFind
     RMDir /r "$bdOldDir"
+    ; Re-point them at the new app: a kept shortcut may still aim at the old folder.
     ${If} $bdHadDesktop == "1"
-    ${AndIfNot} ${FileExists} "$DESKTOP\${SHORTCUT_NAME}.lnk"
+      Delete "$DESKTOP\${SHORTCUT_NAME}.lnk"
       CreateShortCut "$DESKTOP\${SHORTCUT_NAME}.lnk" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" 0
     ${EndIf}
     ${If} $bdHadStart == "1"
-    ${AndIfNot} ${FileExists} "$SMPROGRAMS\${SHORTCUT_NAME}.lnk"
+      Delete "$SMPROGRAMS\${SHORTCUT_NAME}.lnk"
       CreateShortCut "$SMPROGRAMS\${SHORTCUT_NAME}.lnk" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" 0
     ${EndIf}
+  ${EndIf}
+  ; The old uninstaller runs with --updated, which keeps its own Windows
+  ; "Apps" entry. Once the old folder is gone, drop that entry (and the
+  ; matching install-location key) so BDCoder AI is not listed twice. The id
+  ; is fixed: electron-builder derives it from the old app id ai.vibecoder.app.
+  ; This also cleans PCs where 0.3.36 already replaced the old folder.
+  ${IfNot} ${FileExists} "$bdOldDir\*.*"
+    DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${BD_OLD_APP_GUID}"
+    DeleteRegKey HKCU "Software\${BD_OLD_APP_GUID}"
   ${EndIf}
 !macroend
 
