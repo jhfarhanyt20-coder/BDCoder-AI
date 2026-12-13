@@ -1234,3 +1234,14 @@ Branch only, not merged, not pushed; release only on the owner's word.
 - Live check (CLI headless, scratch folder): Gemini flash checked by itself (no note); AMD MiMo flash wrote calc.js and tried to finish, got the note, then ran node and finished. test/verify-guard-test.cjs covers the watch and three real-loop runs.
 - Shipped in 0.3.38.
 - Released and verified 2026-12-11: v0.3.38 assets are the Windows exe, blockmap, latest.yml (0.3.38) and CLI tgz, plus macOS arm64/x64 dmg+zip and Linux deb+AppImage from the green Mac/Linux run 48793390442. Website news for 0.3.38 is live.
+
+## 35. Release 0.3.39 — live writing, live task list, themes, mic API box, tray fix
+
+- Long tool calls show live: providers (openai-chat, anthropic) yield tool_progress while the arguments stream; the loop turns it into throttled tool.draft events (file + line count); the app shows a "file · writing… N lines" row that becomes the real tool row, the CLI screen and plain output show it too. test/tool-draft-test.cjs.
+- core/agent/todo-guard.js: a run with 4+ work calls and no list is reminded to write one; a message sent mid-run while a list is open is added to it; open items at the end get one agent-only note. Off: BDCODER_TODO_GUARD=off. The top task panel opens when a step is added and flashes added/ticked rows. test/todo-guard-test.cjs.
+- Git branch chip follows the selected folder (live git check, stale answers dropped). Sidebar folder/chat names one size larger.
+- renderer/themes-pro.css: Midnight, Slate, Forest, Royal, Paper (light); Paper gets a light title bar.
+- Composer defaults: Auto permission mode, Medium reasoning (app); CLI defaults the same and can now save Auto.
+- Mic: line icon + arrow; right-click opens a speech-to-text API box (base URL, key, model). Saved as the Audio provider voice-whisper, key encrypted, dropped when the server changes; Use automatic goes back. CLI /voice api, /voice auto. test/voice-endpoint-test.cjs.
+- Tray click opened BrowserWindow.getAllWindows()[0], which could be the hidden Computer Use badge: now only the remembered app window. Tray menu: Stop Computer Use; leftover in-control state is swept. test/computer-tray-test.cjs.
+- Shipped in 0.3.39.
