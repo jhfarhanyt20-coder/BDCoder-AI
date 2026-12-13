@@ -625,8 +625,8 @@ if (backendSelect) backendSelect.onchange = async (e) => {
 
 /* ---------- composer: access mode / project / thinking (dropdown menus) ---------- */
 const pillState = {
-  access: "ask",
-  thinking: "Low",
+  access: "auto",
+  thinking: "Medium",
 }
 
 function closeAllMenus() {
@@ -850,8 +850,9 @@ $("rewind-menu").onclick = (event) => event.stopPropagation()
 $("rewind-step").onclick = () => applyRewind("step")
 $("rewind-turn").onclick = () => applyRewind("turn")
 $("rewind-redo").onclick = () => applyRewind("redo")
-setAccess("ask")
-setThinking("Low")
+// Start in Auto (safe steps run on their own, risky ones still ask) with Medium reasoning.
+setAccess("auto")
+setThinking("Medium")
 renderAutoCompact()
 
 let projectDir = null

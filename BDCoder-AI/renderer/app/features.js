@@ -1014,6 +1014,8 @@ function renderTodos() {
       "todo-item" +
       (t.status === "completed" ? " done" : "") +
       (t.status === "in_progress" ? " active" : "")
+    const change = todoState.changes && todoState.changes.get(t.content)
+    if (change) row.classList.add(change === "fresh" ? "tk-fresh" : "tk-ticked")
     const box = document.createElement("span")
     box.className = "tk-box"
     // Only a finished step shows the check; open steps are an empty ring, the
@@ -1032,6 +1034,27 @@ function renderTodos() {
     }
     list.appendChild(row)
   }
+}
+
+/**
+ * Compare the old and new list: rows that were not there before get "fresh",
+ * rows that just turned completed get "ticked" (one short flash each).
+ * Returns true when a new open step was added.
+ */
+function markTodoChanges(before, after) {
+  const old = new Map((before || []).map((t) => [t.content, t.status]))
+  const changes = new Map()
+  let grew = false
+  for (const t of after || []) {
+    if (!old.has(t.content)) {
+      changes.set(t.content, "fresh")
+      if (t.status !== "completed") grew = true
+    } else if (t.status === "completed" && old.get(t.content) !== "completed") changes.set(t.content, "ticked")
+  }
+  todoState.changes = changes
+  clearTimeout(todoState.changeTimer)
+  todoState.changeTimer = setTimeout(() => { todoState.changes = null }, 1600)
+  return grew
 }
 
 async function saveTodos() {

@@ -15,6 +15,21 @@ const actions = require("../harness/actions")
 const { sleep } = require("../util")
 const repeatGuard = require("./repeat-guard")
 const verifyGuard = require("./verify-guard")
+const todoGuard = require("./todo-guard")
+
+/**
+ * A tool call still being written by the model (partial JSON): which file it
+ * names and how far the text has come. Shown live, so a long write is not a
+ * silent wait.
+ */
+function draftInfo(raw) {
+  const s = String(raw || "")
+  const m = /"(?:path|file_path|filePath|filename|notebook_path)"\s*:\s*"((?:[^"\\]|\\.){1,400})"/.exec(s)
+  let file = ""
+  if (m) { try { file = JSON.parse('"' + m[1] + '"') } catch { file = m[1] } }
+  const lines = (s.match(/\\n/g) || []).length
+  return { path: file, lines, chars: s.length }
+}
 
 /** Fail over only for the failures another model can actually solve. */
 function isFailoverError(error) {
@@ -82,7 +97,7 @@ async function* streamWithFallback(profile, req, opts = {}) {
     let sawContent = false
     try {
       for await (const ev of llm.stream(candidate, { ...req, apiKey })) {
-        if (ev.type === "text" || ev.type === "reasoning" || ev.type === "tool_call") sawContent = true
+        if (ev.type === "text" || ev.type === "reasoning" || ev.type === "tool_call" || ev.type === "tool_progress") sawContent = true
         if (ev.type === "usage") yield { ...ev, model: { providerID: active.id, id: active.model } }
         else yield ev
       }
@@ -664,6 +679,8 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
   let finalized = false // V-06: true when the final step produced a closing summary
   // Check before done: changed files must be run/tested before the model may finish (see verify-guard.js).
   const verifyWatch = verifyGuard.createWatch()
+  // Keep the task list alive: start it, add mid-run requests, tick it off (see todo-guard.js).
+  const todoWatch = todoGuard.createTodoWatch()
   for (let step = 0; step < maxSteps; step++) {
     if (signal.aborted) return emit({ type: "done", reason: "interrupted" })
     // a still-connecting MCP server must not make its tools "Unknown" this step
@@ -702,6 +719,9 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
         }
         session.messages.push({ role: "user", parts, turn: session.turnSeq, pendingID: prompt.id })
       }
+      const listNote = todoWatch.onNewPrompt(session)
+      const lastPrompt = session.messages[session.messages.length - 1]
+      if (listNote && lastPrompt?.role === "user" && lastPrompt.pendingID) lastPrompt.parts.push({ type: "text", text: listNote, agentOnly: true })
       session.pendingPrompts = (session.pendingPrompts || []).filter((prompt) => !ids.has(prompt.id))
       try { store.save(session) } catch (error) {
         session.messages.length = previousLength
@@ -746,6 +766,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
     let stepUsage = null // last usage event of THIS request -> stored on the message
     let looped = false
     const loopWatch = repeatGuard.createWatch()
+    const draftShown = new Map() // tool call id -> last live update time
     try {
       const history = clipLoopedReplies(recentScreenshotsOnly(session.messages))
       // No tool_choice on the final step: measured on real providers, changing
@@ -767,6 +788,14 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
           emit({ type: "reasoning.delta", delta: ev.delta })
         }
         else if (ev.type === "tool_call") calls.push(ev)
+        else if (ev.type === "tool_progress") {
+          // throttled: at most ~4 updates a second per call
+          const now = Date.now()
+          if (now - (draftShown.get(ev.id) || 0) >= 250) {
+            draftShown.set(ev.id, now)
+            emit({ type: "tool.draft", id: ev.id, name: ev.name, ...draftInfo(ev.raw) })
+          }
+        }
         else if (ev.type === "notice") emit({ type: "notice", text: ev.text })
         else if (ev.type === "usage") {
           const previous = stepUsage || canonicalUsage({})
@@ -869,6 +898,14 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
         session.messages.push({ role: "user", parts: [{ type: "text", text: checkNote, agentOnly: true }] })
         store.save(session)
         emit({ type: "notice", text: /^# Check failed/.test(checkNote) ? "The last check failed, so the agent is fixing it before finishing." : "The agent changed files without checking them, so it is checking its work before finishing." })
+        continue
+      }
+      // Items still open on the task list: tick them off or say what is left.
+      const listNote = !finalStep && !signal.aborted && finish !== "loop" ? todoWatch.beforeDone(session) : null
+      if (listNote) {
+        session.messages.push({ role: "user", parts: [{ type: "text", text: listNote, agentOnly: true }] })
+        store.save(session)
+        emit({ type: "notice", text: "The task list still has open items, so the agent is updating it before finishing." })
         continue
       }
       if (finalStep) finalized = true
@@ -989,6 +1026,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
 (note: ${prepNotes.join("; ")})`
       out = String(out == null ? "" : out) + noteOutcome(shown, c.args, isError)
       verifyWatch.note(shown, c.args, isError, out)
+      todoWatch.note(shown, isError)
       const durationMs = elapsed()
       emit({ type: "tool.end", id: c.id, name: shown, output: out, isError, durationMs, ...(stats ? { stats } : {}), ...(artifacts ? { artifacts } : {}), ...(screenshot ? { screenshot } : {}), ...(autoApproved ? { autoApproved: true } : {}) })
       results.push({ type: "tool_result", id: c.id, name: shown, output: out, isError, durationMs, ...(stats ? { stats } : {}), ...(artifacts ? { artifacts } : {}), ...(screenshot ? { screenshot } : {}), ...(autoApproved ? { autoApproved: true } : {}) })
@@ -1002,10 +1040,12 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
       return emit({ type: "done", reason: "stuck" })
     }
     if (isOrphan()) return
+    const startNote = results.length ? todoWatch.afterStep(session) : null
+    if (startNote) results[results.length - 1].output = `${results[results.length - 1].output}\n\n${startNote}`
     session.messages.push({ role: "user", parts: results, step: step + 1 })
     store.save(session)
   }
   emit({ type: "done", reason: "max_steps", ...(finalized ? { summarized: true } : {}) })
 }
 
-module.exports = { modelSeesImages, recentScreenshotsOnly, runLoop, repairHistory, abortable, splitCommand, checkPermissions, isFailoverError, withFinalNote }
+module.exports = { draftInfo, modelSeesImages, recentScreenshotsOnly, runLoop, repairHistory, abortable, splitCommand, checkPermissions, isFailoverError, withFinalNote }

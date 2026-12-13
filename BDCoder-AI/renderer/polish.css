@@ -1056,16 +1056,22 @@ body:has(#settings:not([hidden])) .bg-job-panel { display: none !important; }
 .todo-item.active .tk-text { color: var(--text-strong, var(--text)); font-weight: 500; }
 .todo-item.done .tk-box { font-weight: 700; }
 @media (prefers-reduced-motion: reduce) { .todo-item.active .tk-box::before { animation: none; } }
+/* live list: a step the agent just added slides in, a step it just finished flashes its tick */
+.todo-item.tk-fresh { animation: vc-todo-in .35s ease-out; }
+.todo-item.tk-ticked .tk-box { animation: vc-todo-tick .5s ease-out; }
+@keyframes vc-todo-in { from { opacity: 0; transform: translateY(-4px); background: var(--hover); } to { opacity: 1; transform: none; } }
+@keyframes vc-todo-tick { 0% { transform: scale(.6); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .todo-item.tk-fresh, .todo-item.tk-ticked .tk-box { animation: none; } }
 
 /* Only the newest plan row of a run stays in view (renderer/app/activity.js). */
 .act.plan-superseded { display: none; }
 
 /* ---------- sidebar folder groups (chats sit under their folder) ---------- */
 html[data-theme] .workspace-list.sg-groups { gap: 0; }
-html[data-theme] .workspace-list > li.sg-head { min-height: 30px; padding: 4px 8px 4px 4px; gap: 4px; color: var(--muted); font-size: calc(12.5px * var(--fs-scale, 1)); }
+html[data-theme] .workspace-list > li.sg-head { min-height: 32px; padding: 4px 8px 4px 4px; gap: 5px; color: var(--text); font-size: calc(14px * var(--fs-scale, 1)); font-weight: 400; }
 html[data-theme] .workspace-list > li.sg-head.active { background: transparent; color: var(--text-strong); font-weight: 600; }
 html[data-theme] .workspace-list > li.sg-head:hover { background: var(--hover); color: var(--text-strong); }
-.sg-caret { width: 18px; height: 18px; flex: 0 0 18px; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font-size: 14px; line-height: 1; cursor: pointer; transition: transform .15s ease; }
+.sg-caret { width: 18px; height: 18px; flex: 0 0 18px; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font-size: 15px; line-height: 1; cursor: pointer; transition: transform .15s ease; }
 .sg-caret:hover { background: var(--hover-strong, var(--border)); color: var(--text-strong); }
 li.sg-open > .sg-caret { transform: rotate(90deg); }
 html[data-theme] .workspace-list > li.sg-host { display: block; min-height: 0; padding: 0 0 6px 0; margin: 0; background: transparent !important; border: 0; }
@@ -1075,7 +1081,7 @@ html[data-theme] .workspace-list > li.sg-host:hover { background: transparent; }
 .side-project.sg-off { display: none !important; }
 .session-list li.sg-hidden-pin { display: none !important; }
 html[data-theme] .sg-host .session-list li { padding-left: 26px; }
-.sg-none { padding: 4px 26px; color: var(--muted); font-size: calc(12px * var(--fs-scale, 1)); list-style: none; }
+.sg-none { padding: 4px 26px; color: var(--muted); font-size: calc(12.5px * var(--fs-scale, 1)); list-style: none; }
 .sg-pinned { margin: 6px 0 4px; }
 .sg-pinned .session-list li { padding-left: 10px; }
 @media (prefers-reduced-motion: reduce) { .sg-caret { transition: none; } }
@@ -1096,7 +1102,7 @@ html[data-theme] .workspace-list.sg-groups .side-project { flex: 0 0 auto; }
 html[data-theme] .workspace-list.sg-groups .session-list { flex: 0 0 auto; max-height: none !important; overflow: visible; }
 html[data-theme] .workspace-list.sg-groups .sg-host li { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 html[data-theme] .workspace-list.sg-groups .sg-host .session-list li,
-html[data-theme] .sg-pinned .session-list li { min-height: 30px; font-size: calc(13px * var(--fs-scale, 1)); }
+html[data-theme] .sg-pinned .session-list li { min-height: 31px; font-size: calc(13.5px * var(--fs-scale, 1)); }
 html[data-theme] .workspace-list.sg-groups .show-more { margin-left: 18px; }
 /* one-click cards: the option is the answer */
 .q-quick .q-submit { display: none !important; }

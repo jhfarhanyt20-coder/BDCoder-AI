@@ -134,7 +134,7 @@ function stream(profile, req) {
   const { wireToOriginal, ...wireReq } = normalized
   const remapEvents = async function* (iterable) {
     for await (const event of iterable) {
-      if (event && event.type === "tool_call" && wireToOriginal.has(event.name)) {
+      if (event && (event.type === "tool_call" || event.type === "tool_progress") && wireToOriginal.has(event.name)) {
         yield { ...event, name: wireToOriginal.get(event.name) }
       } else yield event
     }

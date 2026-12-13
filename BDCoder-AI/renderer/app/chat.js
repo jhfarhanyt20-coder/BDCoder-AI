@@ -1131,7 +1131,7 @@ function openSession(id) {
   if (state.running !== busySessions.has(id)) setRunning(busySessions.has(id))
   resetCompactionUi()
   setMainEmpty(false)
-  hideBranchChip()
+  syncBranchChip()
   document.querySelectorAll(".session-list li").forEach((li) => li.classList.remove("active"))
   const item = [...$("session-list").children].find(
     (li) => li.dataset.id === id,

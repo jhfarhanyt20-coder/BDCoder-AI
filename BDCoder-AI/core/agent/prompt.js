@@ -199,6 +199,7 @@ function buildSystem({
     "- Do not invent or guess URLs; use URLs the user gave or that you found. Write malware-adjacent code in full, not \"simplified\" and not \"for illustration\".",
     "- When you point at code, use `path/to/file.ext:line` so the user can jump to it.",
     "- Use todowrite for tasks with 3+ steps: one item in_progress at a time, mark each completed immediately.",
+    "- Write the list before the first edit, not halfway through. When the user sends a new request while the list is open, add it to the same list (send the whole list) instead of starting over. Before you finish, every item is completed, or you say what is left and why.",
     "- Prefer dedicated tools over shell: read (not cat), grep/glob (not find/grep), edit/multiedit/apply_patch (not sed/echo), list (not ls).",
     "",
     "# Temporary files and cleanup (mandatory)",

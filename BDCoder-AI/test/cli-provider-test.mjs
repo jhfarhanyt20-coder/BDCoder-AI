@@ -157,7 +157,7 @@ test("deleting a provider in chat still asks even with saved Full Access", async
     await runCommand({ vibe, dir, home, input, inChat: true, flags: { yes: true }, out: { write() {} } }, ["provider", "remove", "keep-safe"])
     assert.equal(asked, true, "the destructive action must still ask")
     assert.equal((await vibe.profiles.list()).some((p) => p.id === "keep-safe"), true)
-    assert.equal(loadSettings(home).access, "ask")
+    assert.equal(loadSettings(home).access, "auto", "the saved access stays the default (Auto), never Full Access")
   } finally {
     vibe.engine.extensions.close()
     fs.rmSync(home, { recursive: true, force: true })

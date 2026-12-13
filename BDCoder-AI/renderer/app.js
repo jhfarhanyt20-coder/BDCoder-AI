@@ -1561,7 +1561,7 @@ async function newTask() {
   resetCompactionUi()
   resetUsage()
   setMainEmpty(false)
-  hideBranchChip()
+  syncBranchChip()
   // the new chat starts with no commands: the old chat's shells stay with it
   toggleBgJobPanel(false)
   renderBgJob()

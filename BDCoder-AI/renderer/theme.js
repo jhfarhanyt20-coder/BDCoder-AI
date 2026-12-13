@@ -9,7 +9,8 @@
       var light = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches
       resolved = light ? "light" : "dark"
     }
-    if (resolved === "obsidian" || resolved === "amoled" || resolved === "ember" || resolved === "light" || resolved === "dark") {
+    if (resolved === "obsidian" || resolved === "amoled" || resolved === "ember" || resolved === "light" || resolved === "dark" ||
+        ["midnight", "slate", "forest", "royal", "paper"].indexOf(resolved) !== -1) {
       document.documentElement.dataset.theme = resolved
     }
     var savedFont = Number(localStorage.getItem("vibecoder.fontScale"))

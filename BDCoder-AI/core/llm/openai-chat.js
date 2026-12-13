@@ -252,6 +252,11 @@ async function* stream({ profile, apiKey, system, messages, tools, signal, toolC
         if (tc.function.name && !c.name) c.name = tc.function.name
         if (tc.function.arguments) c.args += tc.function.arguments
       }
+      // Live progress while a long call (a big file) is still being written.
+      if (c.name && c.args.length - (c.shown || 0) >= 256) {
+        c.shown = c.args.length
+        yield { type: "tool_progress", id: c.id, name: c.name, raw: c.args }
+      }
     }
     if (ch.finish_reason) finish = ch.finish_reason
   }

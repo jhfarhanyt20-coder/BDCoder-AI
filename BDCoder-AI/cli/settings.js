@@ -6,7 +6,7 @@ const { readJson, writeJson } = require("../core/control")
 const { redactText } = require("../core/harness/guard")
 const { THEMES, safeText } = require("./theme")
 
-const DEFAULTS = { theme: "obsidian", reasoning: false, verbose: false, history: true, model: null, agent: "build", thinking: null, access: "ask", computerUse: true }
+const DEFAULTS = { theme: "obsidian", reasoning: false, verbose: false, history: true, model: null, agent: "build", thinking: "medium", access: "auto", computerUse: true }
 const settingsFile = (home = homeDir()) => path.join(home, "cli.json")
 const historyFile = (home = homeDir()) => path.join(home, "cli_history")
 
@@ -20,8 +20,9 @@ function loadSettings(home) {
     ...Object.fromEntries(["reasoning", "verbose", "history", "computerUse"].filter((key) => typeof raw[key] === "boolean").map((key) => [key, raw[key]])),
     model: typeof raw.model === "string" ? raw.model : null,
     agent: typeof raw.agent === "string" ? raw.agent : DEFAULTS.agent,
-    thinking: ["none", "low", "medium", "high"].includes(raw.thinking) ? raw.thinking : null,
-    access: raw.access === "full" ? "full" : "ask",
+    // a saved null means "provider default"; nothing saved means Medium
+    thinking: ["none", "low", "medium", "high"].includes(raw.thinking) ? raw.thinking : raw.thinking === null ? null : DEFAULTS.thinking,
+    access: ["ask", "auto", "full"].includes(raw.access) ? raw.access : DEFAULTS.access,
   }
 }
 function saveSettings(patch, home) {
@@ -34,7 +35,7 @@ function saveSettings(patch, home) {
     if (["reasoning", "verbose", "history", "computerUse"].includes(key) && typeof value !== "boolean") throw new Error(`${key} needs true or false.`)
     if (["model", "agent"].includes(key) && value !== null && typeof value !== "string") throw new Error(`${key} needs a string or null.`)
     if (key === "thinking" && value !== null && !["none", "low", "medium", "high"].includes(value)) throw new Error("Thinking must be none, low, medium, high or null.")
-    if (key === "access" && !["ask", "full"].includes(value)) throw new Error("Access must be ask or full.")
+    if (key === "access" && !["ask", "auto", "full"].includes(value)) throw new Error("Access must be ask, auto or full.")
   }
   writeJson(file, { ...raw, ...patch }, { private: true })
   return loadSettings(home)

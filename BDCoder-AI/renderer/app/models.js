@@ -408,6 +408,7 @@ async function restoreActiveProject() {
   try {
     const res = await vibe.setDirectory(ws.dir)
     if (res && res.ok === false) console.warn("setDirectory failed:", res.error)
+    syncBranchChip()
     ensureProjectAgent(ws.dir)
     await refreshSessions()
     resetActiveSessionForWorkspace()
@@ -497,7 +498,7 @@ async function selectWorkspace(ws) {
   $("workspace-name").textContent = ws.name
   await vibe.setDirectory(ws.dir)
   ensureProjectAgent(ws.dir)
-  hideBranchChip()
+  syncBranchChip()
   renderWorkspaces()
   await refreshSessions()
   resetActiveSessionForWorkspace()
@@ -518,8 +519,8 @@ async function addWorkspace({ directory, name }) {
   $("hero-title").textContent = `Start a new task in ${name}`
   $("project-block").hidden = false
   $("workspace-name").textContent = name
-  // The branch chip stays hidden until the agent actually runs a git commit.
-  $("chip-branch").hidden = true
+  // Show the branch at once when the folder is a git repo (checked live).
+  syncBranchChip()
   renderWorkspaces()
   // Sync the backend with the new workspace too (the sidebar click does this;
   // without it the backend kept filtering the session list by the old folder
@@ -532,10 +533,13 @@ async function addWorkspace({ directory, name }) {
   } catch {}
 }
 
-/* ---------- git branch chip (only during git work) ---------- */
+/* ---------- git branch chip (follows the selected folder) ---------- */
 function hideBranchChip() {
   $("chip-branch").hidden = true
 }
+
+// Each branch lookup gets a number; only the newest one may change the chip.
+var branchSyncSeq = 0
 
 /**
  * Show the current branch — but ONLY when the folder really is a git repo.
@@ -545,6 +549,7 @@ function hideBranchChip() {
  */
 async function showBranchChip() {
   const dir = projectDir
+  const seq = ++branchSyncSeq
   if (!dir || !vibe.gitBranch) return
   let branch = null
   try {
@@ -555,9 +560,20 @@ async function showBranchChip() {
     const name = typeof data === "string" ? data : data && typeof data.branch === "string" ? data.branch : ""
     if (/^[^\s\0]{1,200}$/.test(name.trim())) branch = name.trim()
   } catch {}
+  // the user moved to another folder while git was answering: drop this answer
+  if (seq !== branchSyncSeq || dir !== projectDir) return
   if (!branch) { hideBranchChip(); return }
   $("chip-branch-label").textContent = branch
   $("chip-branch").hidden = false
+}
+
+/**
+ * Keep the chip in step with the selected folder: the live branch when the
+ * folder is a git repo, hidden otherwise (and with no folder).
+ */
+function syncBranchChip() {
+  if (!projectDir) { hideBranchChip(); return }
+  showBranchChip()
 }
 
 /* Git subcommands that only READ the repo — they are not "git work". */

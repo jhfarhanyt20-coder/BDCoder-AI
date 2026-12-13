@@ -44,7 +44,33 @@ async function run(answer) {
   r = await run({ ok: true, data: { branch: { nested: true } } })
   assert.equal(r.chip.hidden, true, "never prints an object")
 
+  // The chip follows the selected folder: an answer for a folder the user
+  // already left is dropped, and with no folder there is no chip.
+  {
+    const chip = { hidden: false }
+    const label = { textContent: "old" }
+    let release
+    const context = vm.createContext({
+      projectDir: "C:\\a",
+      $: (id) => (id === "chip-branch" ? chip : label),
+      vibe: { gitBranch: (arg) => arg.directory === "C:\\a" ? new Promise((r) => { release = r }) : Promise.resolve({ ok: true, data: { branch: null } }) },
+    })
+    vm.runInContext(source.slice(start, end), context)
+    const slow = vm.runInContext("showBranchChip()", context)
+    vm.runInContext("projectDir = 'C:\\\\b'", context)
+    await vm.runInContext("showBranchChip()", context)
+    assert.equal(chip.hidden, true, "folder b is not a repo")
+    release({ ok: true, data: { branch: "main" } })
+    await slow
+    assert.equal(chip.hidden, true, "the late answer for folder a is dropped")
+    vm.runInContext("projectDir = null; syncBranchChip()", context)
+    assert.equal(chip.hidden, true, "no folder: no chip")
+  }
+  const models = fs.readFileSync(path.join(__dirname, "..", "renderer", "app", "models.js"), "utf8")
+  assert.match(models, /async function selectWorkspace[\s\S]{0,600}syncBranchChip\(\)/, "picking a folder shows its branch")
+  assert.match(models, /async function addWorkspace[\s\S]{0,900}syncBranchChip\(\)/, "adding a folder shows its branch")
+
   const backend = fs.readFileSync(path.join(__dirname, "..", "electron", "backend.cjs"), "utf8")
   assert.match(backend, /read \.git\/HEAD/, "branch is found even when git is not on PATH")
-  console.log("PASS branch chip: real branch name, hidden outside git, no [object Object], works without git on PATH")
+  console.log("PASS branch chip: real branch name, hidden outside git, no [object Object], works without git on PATH, follows the selected folder")
 })().catch((e) => { console.error(e); process.exit(1) })

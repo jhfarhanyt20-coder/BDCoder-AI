@@ -2,7 +2,9 @@
 const THEME_KEY = "vibecoder.theme"
 const FONT_KEY = "vibecoder.fontScale"
 const CHAT_FONT_KEY = "vibecoder.chatFontScale"
-const THEMES = ["obsidian", "dark", "amoled", "light", "system", "ember"]
+const THEMES = ["obsidian", "dark", "amoled", "light", "system", "ember", "midnight", "slate", "forest", "royal", "paper"]
+// light themes: the native title bar and window frame go light with them
+const LIGHT_THEMES = new Set(["light", "paper"])
 // a first start (no saved choice) uses AMOLED, pure black
 const DEFAULT_THEME = "amoled"
 
@@ -40,10 +42,10 @@ function syncWindowTheme() {
     // The native Windows title bar and 1px window border use the same surface
     // colours as the app, regardless of the Windows accent/theme setting.
     vibe.windowTheme({
-      caption: pick("--bg-main", resolved === "light" ? "#ffffff" : "#0b0d12"),
-      text: pick("--text", resolved === "light" ? "#1d2026" : "#d7dbe2"),
-      border: pick("--border", resolved === "light" ? "#d9dde3" : "#26292f"),
-      dark: resolved !== "light",
+      caption: pick("--bg-main", LIGHT_THEMES.has(resolved) ? "#ffffff" : "#0b0d12"),
+      text: pick("--text", LIGHT_THEMES.has(resolved) ? "#1d2026" : "#d7dbe2"),
+      border: pick("--border", LIGHT_THEMES.has(resolved) ? "#d9dde3" : "#26292f"),
+      dark: !LIGHT_THEMES.has(resolved),
     })
   } catch {}
 }

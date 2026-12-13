@@ -172,7 +172,8 @@ vibe.onEvent(async (event) => {
     return
   }
   if (type === "computer.stopped") {
-    showError("Computer Use stopped", "You pressed Ctrl+Alt+Esc, so the agent stopped controlling the computer.", { key: "computer-use" })
+    document.body.classList.remove("computer-side")
+    showError("Computer Use stopped", data.reason === "tray" ? "You chose Stop Computer Use in the tray, so the agent stopped controlling the computer." : "You pressed Ctrl+Alt+Esc, so the agent stopped controlling the computer.", { key: "computer-use" })
     return
   }
   if (type === "auth.changed" || type === "auth.models") {
@@ -537,7 +538,8 @@ vibe.onEvent(async (event) => {
       state.reasonStart = null
     }
     setRunning(false)
-    hideBranchChip()
+    syncBranchChip() // the run may have switched branch
+    dropDraftRows()
     const target = lastAssistantBubble()
     if (target?.classList.contains("thinking")) target.textContent = ""
     if (queuedPrompts.length) setTimeout(drainQueuedPrompt, 900) // after the timeline re-render below
@@ -605,7 +607,8 @@ vibe.onEvent(async (event) => {
     }
     typingFlush()
     setRunning(false)
-    hideBranchChip()
+    syncBranchChip()
+    dropDraftRows()
     if (type === "session.execution.failed" && data.source === "subagent-result") {
       const msg = realErrorText(data.error) || "The main agent could not report the completed subagent result."
       showRunFailureInline(msg, runEndBubble())
@@ -727,8 +730,33 @@ vibe.onEvent(async (event) => {
     clearTimeout(state.thinkTimer)
     state.thinkTimer = null
   }
+  if (type === "session.tool.draft") {
+    // The model is still writing this call (e.g. a 600-line file): one live
+    // row that counts the lines, so a long write is not a silent wait.
+    if (sid && sid !== state.activeSessionID) return
+    const key = `draft:${data.id}`
+    if (!actEls.has(key)) {
+      typingFlush()
+      const preceding = $("messages").lastElementChild
+      if (preceding?.matches(".msg.assistant") && !preceding.querySelector(".thinking, .error")) appendTimeline(preceding, "commentary")
+      toolAct(key, data.name || "tool", data.path ? { path: data.path } : {})
+    }
+    const sub = actEls.get(key)?.querySelector(".act-sub")
+    if (sub) sub.textContent = draftLabel(data)
+    return
+  }
   if (type === "session.tool.input.started") {
     typingFlush()
+    // the live "writing…" row of this call becomes its real row
+    const draftEl = actEls.get(`draft:${data.id}`)
+    if (draftEl) {
+      actEls.delete(`draft:${data.id}`)
+      if (!actEls.has(`tool:${data.id}`)) {
+        actEls.set(`tool:${data.id}`, draftEl)
+        const sub = draftEl.querySelector(".act-sub")
+        if (sub) sub.textContent = toolSubtitle(data.name || "tool", data.input || {})
+      } else draftEl.remove()
+    }
     const preceding = $("messages").lastElementChild
     if (preceding?.matches(".msg.assistant") && !preceding.querySelector(".thinking, .error")) appendTimeline(preceding, "commentary")
     const key = `tool:${data.id}`
@@ -773,6 +801,7 @@ vibe.onEvent(async (event) => {
       // remember the agent's plan -> tells us if work is still open
       autoCont.todos = input.todos
       // and show it in the task strip (it is saved on disk)
+      const before = todoState.hidden ? [] : todoState.items || []
       todoState.items = input.todos.map((t) => ({
         content: t?.content || "",
         status: t?.status || "pending",
@@ -780,6 +809,10 @@ vibe.onEvent(async (event) => {
       }))
       // a fresh plan is worth showing again, even if it was hidden before
       todoState.hidden = false
+      // Update in place: new rows and fresh ticks flash once; a new step opens
+      // the strip so the user sees the list change live.
+      const grew = markTodoChanges(before, todoState.items)
+      if (grew) todoState.open = true
       renderTodos()
       saveTodos()
     }
@@ -990,3 +1023,20 @@ vibe.onEvent(async (event) => {
   }
 })
 
+
+/** "writing… 320 lines" for a tool call the model is still writing. */
+function draftLabel(d) {
+  const file = d.path ? String(d.path).split(/[\\/]/).pop() + " · " : ""
+  const lines = Number(d.lines) || 0
+  const size = lines > 1 ? `${lines} lines` : `${Math.max(1, Math.round((Number(d.chars) || 0) / 1024))} KB`
+  return `${file}writing… ${size}`
+}
+
+/** A run ended: a "writing…" row whose call never arrived is taken away. */
+function dropDraftRows() {
+  for (const [key, el] of [...actEls.entries()]) {
+    if (!key.startsWith("draft:")) continue
+    actEls.delete(key)
+    el.remove()
+  }
+}

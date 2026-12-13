@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="obsidian.css" />
   <link rel="stylesheet" href="polish.css" />
   <link rel="stylesheet" href="composer-extras.css" />
+  <link rel="stylesheet" href="themes-pro.css" />
 </head>
 <body>
   <div class="window-drag" id="window-drag">
@@ -252,11 +253,28 @@
 
         <div class="composer-foot">
           <button class="icon-btn" id="btn-attach" title="Attach">＋</button>
-          <button class="icon-btn voice-btn" id="btn-voice" type="button" title="Voice input: speak, then check the text before sending" aria-pressed="false">🎤</button>
+          <span class="voice-wrap" id="voice-wrap">
+            <button class="icon-btn voice-btn" id="btn-voice" type="button" title="Voice input: speak, then check the text before sending (right-click for the speech-to-text API)" aria-pressed="false"><svg class="mic-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/></svg></button>
+            <button class="voice-more" id="btn-voice-more" type="button" title="Speech-to-text API" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg></button>
+            <form class="voice-pop" id="voice-pop" hidden autocomplete="off">
+              <div class="vp-head">Speech-to-text API</div>
+              <div class="vp-sub" id="vp-status">Any OpenAI-style whisper API (OpenAI, Groq, a local whisper server).</div>
+              <label class="vp-field"><span>Base URL</span><input id="vp-base" type="text" spellcheck="false" placeholder="https://api.groq.com/openai/v1" /></label>
+              <label class="vp-field"><span>API key</span><input id="vp-key" type="password" spellcheck="false" placeholder="paste the key" /></label>
+              <label class="vp-field"><span>Model</span><input id="vp-model" type="text" spellcheck="false" placeholder="whisper-large-v3-turbo" /></label>
+              <div class="vp-err" id="vp-err" hidden></div>
+              <div class="vp-actions">
+                <button type="button" class="vp-btn ghost" id="vp-auto" title="Use the chat's provider, an Audio provider or a local whisper">Use automatic</button>
+                <span class="vp-gap"></span>
+                <button type="button" class="vp-btn ghost" id="vp-cancel">Cancel</button>
+                <button type="submit" class="vp-btn primary" id="vp-save">Save</button>
+              </div>
+            </form>
+          </span>
           <span class="vim-badge" id="vim-badge" hidden>INSERT</span>
           <div class="menu-wrap">
             <button class="mode-pill" id="btn-access" title="Permission mode">
-              <span class="ic">🛡</span> <span id="access-label">Ask before changes</span>
+              <span class="ic">🛡</span> <span id="access-label">Auto</span>
               <span class="chev">▾</span>
             </button>
             <div class="drop-menu" id="access-menu" hidden>
@@ -285,13 +303,13 @@
           </div>
           <div class="menu-wrap">
             <button class="mode-pill" id="btn-thinking" title="Reasoning effort">
-              <span class="ic">🧠</span> <span id="thinking-label">Low</span> <span class="chev">▾</span>
+              <span class="ic">🧠</span> <span id="thinking-label">Medium</span> <span class="chev">▾</span>
             </button>
             <div class="drop-menu" id="thinking-menu" hidden>
               <div class="drop-title">Thinking</div>
               <button class="drop-item" data-think="None">◯ None<small>Fastest, no reasoning</small></button>
-              <button class="drop-item selected" data-think="Low">◐ Low<small>Default — light reasoning</small></button>
-              <button class="drop-item" data-think="Medium">◑ Medium<small>Balanced reasoning</small></button>
+              <button class="drop-item" data-think="Low">◐ Low<small>Light reasoning</small></button>
+              <button class="drop-item selected" data-think="Medium">◑ Medium<small>Default — balanced reasoning</small></button>
               <button class="drop-item" data-think="High">● High<small>Deep reasoning, slower</small></button>
             </div>
           </div>
@@ -715,14 +733,19 @@
             <div class="s-row">
               <div class="s-col">
                 <div class="s-name">App theme</div>
-                <div class="s-desc">Choose Obsidian, light, dark, AMOLED (pure black), Ember (warm dark), or follow the system theme. The chat, settings, and every popup follow it.</div>
+                <div class="s-desc">Choose Obsidian, dark, AMOLED (pure black), Ember (warm dark), Midnight, Slate, Forest, Royal, light, Paper (clean light), or follow the system theme. The chat, settings, and every popup follow it.</div>
               </div>
               <select class="s-input s-select-compact" id="theme-select">
                 <option value="obsidian">◆ Obsidian</option>
                 <option value="dark">🌙 Dark</option>
                 <option value="amoled">🌑 AMOLED</option>
                 <option value="ember">🔥 Ember (warm)</option>
+                <option value="midnight">🌌 Midnight (navy)</option>
+                <option value="slate">🪨 Slate (graphite)</option>
+                <option value="forest">🌲 Forest (green)</option>
+                <option value="royal">💜 Royal (indigo)</option>
                 <option value="light">☀️ Light</option>
+                <option value="paper">📄 Paper (clean light)</option>
                 <option value="system">🖥 Follow the system</option>
               </select>
             </div>
@@ -1149,7 +1172,7 @@
             <div class="s-row">
               <div class="s-col">
                 <div class="s-name">Voice input language</div>
-                <div class="s-desc" id="voice-status">The 🎤 button records your voice and puts the text in the box for you to check. It never sends by itself.</div>
+                <div class="s-desc" id="voice-status">The mic button records your voice and puts the text in the box for you to check. It never sends by itself. Right-click it to use your own speech-to-text API (base URL, key, model).</div>
               </div>
               <select id="voice-language"><option value="auto">Auto</option><option value="bn">Bangla</option><option value="en">English</option></select>
             </div>

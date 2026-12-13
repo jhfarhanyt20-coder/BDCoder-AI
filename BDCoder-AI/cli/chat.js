@@ -37,6 +37,7 @@ const HELP = `BDCoder chat
   /vim [on|off]     vim keys in the message box (Esc normal mode, i insert)
   /style [id]       answer style for this chat: default, concise, detailed, review, or your own
   /voice [seconds]  speak, then check the text in the box (needs sox or ffmpeg)
+  /voice api        use your own speech-to-text API (base URL, key, model); /voice auto undoes it
   /yes              toggle saved Full Access (hard Locks still apply)
   /computer [on|off] Computer Use: screen, mouse and keyboard (Ctrl+Alt+Esc stops)
   /lsp <op> <file>:<line>:<col>  Compass: definition, references, hover, symbols, diagnostics; /lsp status
@@ -485,6 +486,23 @@ async function runChat({ vibe, dir, profile, flags = {}, agent, session: initial
       }
       case "voice": {
         const voice = require("../core/voice")
+        // /voice api: your own speech-to-text endpoint (same as the app's mic right-click)
+        if (/^(api|setup)$/i.test(args[0] || "")) {
+          const now = voice.voiceEndpoint(home)
+          const baseURL = String((await input.read(`Base URL${now.baseURL ? " [" + now.baseURL + "]" : ""}: `)) || "").trim() || now.baseURL
+          const apiKey = String((await input.read(now.hasKey ? "API key (Enter keeps the saved one): " : "API key: ", { secret: true })) || "")
+          const model = String((await input.read(`Model${now.model ? " [" + now.model + "]" : ""}: `)) || "").trim() || now.model
+          try {
+            const ep = voice.setVoiceEndpoint(home, { baseURL, apiKey, model })
+            log(c.dim(`Voice now uses ${ep.model} at ${ep.baseURL}. The key is stored encrypted.`))
+          } catch (error) { log(c.yellow(error.message)) }
+          return null
+        }
+        if (/^(auto|reset)$/i.test(args[0] || "")) {
+          voice.clearVoiceEndpoint(home)
+          log(c.dim("Voice is back to automatic (the chat's provider, an Audio provider or a local whisper)."))
+          return null
+        }
         const st = await voice.status({ home, profileId: session.profile })
         if (!st.available) { log(c.yellow(st.message)); return null }
         const seconds = Math.max(1, Math.min(300, Number(args[0]) || 120))

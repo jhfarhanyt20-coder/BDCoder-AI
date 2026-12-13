@@ -194,6 +194,58 @@
   }
   mic?.addEventListener("click", (e) => { e.preventDefault(); void toggleVoice() })
 
+  /* the mic's own settings: right-click it (or the small arrow) to give a
+     speech-to-text API (base URL, key, model) right here, no Settings trip */
+  const pop = $("voice-pop"), more = $("btn-voice-more")
+  const vpErr = (text) => { const el = $("vp-err"); if (!el) return; el.textContent = text || ""; el.hidden = !text }
+  function closeVoicePop() {
+    if (!pop || pop.hidden) return
+    pop.hidden = true
+    more?.setAttribute("aria-expanded", "false")
+    $("vp-key") && ($("vp-key").value = "")
+  }
+  async function openVoicePop() {
+    if (!pop) return
+    if (typeof closeAllMenus === "function") closeAllMenus()
+    vpErr("")
+    pop.hidden = false
+    more?.setAttribute("aria-expanded", "true")
+    let ep = null
+    try { ep = await call("voiceEndpointGet", {}) } catch {}
+    $("vp-base").value = ep && ep.baseURL || ""
+    $("vp-model").value = ep && ep.model || ""
+    $("vp-key").value = ""
+    $("vp-key").placeholder = ep && ep.hasKey ? "saved (leave empty to keep it)" : "paste the key"
+    $("vp-status").textContent = ep && ep.active
+      ? "In use for voice. The key stays encrypted on this computer."
+      : "Not set: voice uses the chat's provider, an Audio provider or a local whisper. Any OpenAI-style whisper API works here."
+    $("vp-auto").hidden = !(ep && ep.active)
+    ;(ep && ep.baseURL ? $("vp-model") : $("vp-base")).focus()
+  }
+  mic?.addEventListener("contextmenu", (e) => { e.preventDefault(); void openVoicePop() })
+  more?.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); pop && !pop.hidden ? closeVoicePop() : void openVoicePop() })
+  $("vp-cancel")?.addEventListener("click", (e) => { e.preventDefault(); closeVoicePop() })
+  pop?.addEventListener("click", (e) => e.stopPropagation())
+  pop?.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeVoicePop(); mic?.focus() } })
+  document.addEventListener("click", (e) => { if (pop && !pop.hidden && !e.target.closest("#voice-wrap")) closeVoicePop() })
+  pop?.addEventListener("submit", async (e) => {
+    e.preventDefault()
+    vpErr("")
+    const save = $("vp-save")
+    save.disabled = true
+    try {
+      await call("voiceEndpointSet", { baseURL: $("vp-base").value, apiKey: $("vp-key").value, model: $("vp-model").value })
+      closeVoicePop()
+      okay("voice")
+      if (typeof showToast === "function") showToast("Voice now uses your speech-to-text API")
+    } catch (x) { vpErr(String(x && x.message || x)) }
+    finally { save.disabled = false }
+  })
+  $("vp-auto")?.addEventListener("click", async (e) => {
+    e.preventDefault()
+    try { await call("voiceEndpointClear", {}); closeVoicePop() } catch (x) { vpErr(String(x && x.message || x)) }
+  })
+
   /* ---------------- answer styles ---------------- */
   let styles = [{ id: "default", name: "Default" }]
   let currentStyle = "default", pendingStyle = null, lastSession = undefined

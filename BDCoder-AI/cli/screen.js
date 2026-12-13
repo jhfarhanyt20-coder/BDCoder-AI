@@ -255,10 +255,23 @@ class TerminalScreen {
         this.streams.set(key, block)
       }
       block.text = (block.text + clean(ev.delta || "")).slice(-200000)
+    } else if (ev.type === "tool.draft") {
+      // the model is still writing this call (a big file): one live row
+      let block = this.tools.get(ev.id)
+      if (!block) {
+        for (const name of [...this.streams.keys()]) if (name.includes(":" + actor + ":")) this.streams.delete(name)
+        block = this.addBlock({ kind: "tool", id: ev.id, name: ev.name, brief: "", args: {}, status: "running", output: "", draft: true })
+        this.tools.set(ev.id, block)
+      }
+      if (block.draft) block.brief = `${ev.path ? String(ev.path).split(/[\\/]/).pop() + " · " : ""}writing… ${ev.lines > 1 ? ev.lines + " lines" : Math.max(1, Math.round((ev.chars || 0) / 1024)) + " KB"}`
     } else if (ev.type === "tool.start") {
       for (const name of [...this.streams.keys()]) if (name.includes(":" + actor + ":")) this.streams.delete(name)
-      const block = this.addBlock({ kind: "tool", id: ev.id, name: ev.name, brief: this.brief(ev.args), args: ev.args, status: "running", output: "" })
-      this.tools.set(ev.id, block)
+      const early = this.tools.get(ev.id)
+      if (early && early.draft) Object.assign(early, { name: ev.name, brief: this.brief(ev.args), args: ev.args, draft: false })
+      else {
+        const block = this.addBlock({ kind: "tool", id: ev.id, name: ev.name, brief: this.brief(ev.args), args: ev.args, status: "running", output: "" })
+        this.tools.set(ev.id, block)
+      }
     } else if (ev.type === "tool.end") {
       const block = this.tools.get(ev.id)
       if (block) {
@@ -284,6 +297,8 @@ class TerminalScreen {
       this.busy = false
       this.lastRunMs = this.busySince ? Date.now() - this.busySince : 0
       this.busySince = 0; this.tick(false); this.updateTitle()
+      // a "writing…" row whose call never arrived is not left spinning
+      for (const block of this.tools.values()) if (block.draft && block.status === "running") { block.status = "done"; block.brief = "not sent" }
       this.notice = ev.reason === "error" ? "Turn failed / use resume to continue" : ev.reason === "interrupted" ? "Interrupted" : "Ready"
     }
     this.schedule()

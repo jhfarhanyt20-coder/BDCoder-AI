@@ -321,6 +321,13 @@ function createRenderer(opts = {}) {
           state.contentType = "reasoning"
         }
         break
+      case "tool.draft":
+        // the model is still writing a long call: say so once, not per update
+        if (!state.quiet && !state.drafts?.has(ev.id)) {
+          ;(state.drafts ||= new Set()).add(ev.id)
+          line(c.dim(`… writing ${ev.path || ev.name}`))
+        }
+        break
       case "tool.start": {
         const brief = /^computer_/.test(String(ev.name)) ? computerBrief(ev.name, ev.args || {}) : ev.args && ([ev.args.repo, ev.args.number != null ? `#${ev.args.number}` : "", ev.args.page ? `page ${ev.args.page}` : "", ev.args.ad_account].filter(Boolean).join(" ") || ev.args.command || ev.args.path || ev.args.pattern || ev.args.url || ev.args.task || ev.args.id || ev.args.query || "")
         if (!state.quiet) line(c.magenta("→ ") + c.bold(String(ev.name)) + (brief ? " " + c.dim(clip(brief, 120)) : ""))

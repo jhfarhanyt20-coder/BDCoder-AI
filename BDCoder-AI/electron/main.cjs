@@ -101,7 +101,12 @@ let trayHintShown = false
 app.on("before-quit", () => { quitting = true })
 
 function showMainWindow() {
-  const w = BrowserWindow.getAllWindows()[0]
+  // a "using your computer" look left over from a finished task goes away now
+  try { require("./backend.cjs").computerSweep() } catch {}
+  // Only ever the app window: "the first window" could be the hidden
+  // "BDCoder is using your computer" badge, which then popped up on a tray
+  // click long after Computer Use had ended.
+  const w = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null
   if (!w) return createWindow()
   if (w.isMinimized()) w.restore()
   if (!w.isVisible()) w.show()
@@ -124,11 +129,22 @@ function createTray() {
     else img = img.resize({ width: 18, height: 18 }) // macOS menu bar / Linux tray: the 512 px PNG would be huge
     tray = new Tray(img)
     tray.setToolTip("BDCoder AI")
-    tray.setContextMenu(Menu.buildFromTemplate([
-      { label: "Open BDCoder AI", click: showMainWindow },
-      { type: "separator" },
-      { label: "Quit BDCoder AI", click: quitFromTray },
-    ]))
+    // Stop Computer Use works even when a program swallows Ctrl+Alt+Esc
+    // (a game, a key remapper, a keyboard hook being tested).
+    const stopComputer = () => { try { require("./backend.cjs").computerKillSwitch("tray") } catch {} }
+    const trayMenu = () => {
+      let active = false
+      try { active = !!require("./backend.cjs").computerState().active } catch {}
+      return Menu.buildFromTemplate([
+        { label: "Open BDCoder AI", click: showMainWindow },
+        ...(process.platform === "win32" ? [{ label: active ? "Stop Computer Use  (Ctrl+Alt+Esc)" : "Stop Computer Use", click: stopComputer, enabled: active }] : []),
+        { type: "separator" },
+        { label: "Quit BDCoder AI", click: quitFromTray },
+      ])
+    }
+    tray.setContextMenu(trayMenu())
+    // the Stop item is live: rebuilt each time the menu opens
+    tray.on("right-click", () => { try { tray.setContextMenu(trayMenu()); tray.popUpContextMenu() } catch {} })
     tray.on("click", showMainWindow)
     tray.on("double-click", showMainWindow)
   } catch (e) {
@@ -164,6 +180,7 @@ function closeToTray(win) {
   })
 }
 
+let mainWindow = null
 function createWindow() {
   const win = new BrowserWindow({
     width: 1360,
@@ -189,6 +206,8 @@ function createWindow() {
       webviewTag: true, // the built-in browser dock uses <webview>
     },
   })
+  mainWindow = win
+  win.on("closed", () => { if (mainWindow === win) mainWindow = null })
   win.setMenuBarVisibility(false)
   // The renderer sends the active app theme after its CSS loads; this first
   // pass avoids a bright Windows-accent title bar while the window starts.

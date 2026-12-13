@@ -32,6 +32,9 @@ const api = {
   composerSet: call("composerSet"),
   voiceStatus: call("voiceStatus"),
   voiceTranscribe: call("voiceTranscribe"),
+  voiceEndpointGet: call("voiceEndpointGet"),
+  voiceEndpointSet: call("voiceEndpointSet"),
+  voiceEndpointClear: call("voiceEndpointClear"),
   stylesList: call("stylesList"),
   sessionStyle: call("sessionStyle"),
 

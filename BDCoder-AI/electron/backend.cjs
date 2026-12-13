@@ -583,6 +583,13 @@ function onEngineEvent(ev) {
       emitUI("session.reasoning.delta", sid, { assistantMessageID: state.assistantMessageID, delta: String(ev.delta || "") })
       break
     }
+    case "tool.draft": {
+      // the model is still writing this call (a big file): show it live
+      if (!sid) break
+      flushText(sid); flushReasoning(sid)
+      emitUI("session.tool.draft", sid, { id: ev.id, name: ev.name, path: String(ev.path || ""), lines: Number(ev.lines) || 0, chars: Number(ev.chars) || 0 })
+      break
+    }
     case "tool.start": {
       flushText(sid); flushReasoning(sid)
       const input = ev.args && typeof ev.args === "object" ? ev.args : {}
@@ -839,6 +846,7 @@ const computerHooks = {
     if (computerActiveSession) return
     computerActiveSession = sid || "active"
     if (engine.computer) engine.computer.stopped = false
+    ensureComputerKillKey()
     showComputerBadge()
     if (win && !win.isDestroyed() && win.isVisible() && !win.isMinimized()) {
       // Step aside into a narrow panel on one side of the screen, so the user
@@ -856,8 +864,11 @@ const computerHooks = {
   end({ sessionId } = {}) {
     if (!computerActiveSession) return
     if (sessionId && computerActiveSession !== "active" && sessionId !== computerActiveSession) {
-      const s = engine.store?.get?.(sessionId)
-      if (!s || s.parentId !== computerActiveSession) return // a helper finished; the main task still runs
+      let s = null
+      try { s = engine.store?.get?.(sessionId) } catch {}
+      const nothingRuns = !engine.runs || engine.runs.size === 0
+      // a helper finished while the main task still runs: keep control
+      if (s && s.parentId !== computerActiveSession && !nothingRuns) return
     }
     computerActiveSession = null
     hideComputerBadge()
@@ -884,14 +895,49 @@ const computerHooks = {
 engine.computerHooks = computerHooks
 
 /** Ctrl+Alt+Esc: stop the agent's computer control at once. */
-function computerKillSwitch() {
-  if (!computerActiveSession) return
+function computerKillSwitch(source = "kill-switch") {
   const sid = computerActiveSession
   if (engine.computer) { engine.computer.stopped = true; engine.computer.releaseAll().catch(() => {}) }
-  for (const id of [...engine.runs.keys()]) { try { engine.interrupt(id) } catch {} }
-  computerHooks.end({})
-  emitUI("computer.stopped", sid === "active" ? null : sid, { reason: "kill-switch" })
+  if (sid) {
+    for (const id of [...engine.runs.keys()]) { try { engine.interrupt(id) } catch {} }
+    computerHooks.end({})
+  } else computerCleanup() // nothing was in control: still take away a leftover badge / side panel
+  emitUI("computer.stopped", sid && sid !== "active" ? sid : null, { reason: source })
 }
+
+/** Badge off, window back, chat out of side-panel mode: the "not in control" look. */
+function computerCleanup() {
+  computerActiveSession = null
+  hideComputerBadge()
+  if (computerMinimizedApp && win && !win.isDestroyed()) { try { win.restore() } catch {}; computerMinimizedApp = false }
+  sideWindowEnd()
+  emitUI("computer.active", null, { active: false })
+}
+
+/**
+ * The "using your computer" state with no task running is left over (the run
+ * ended without computer_done, or crashed): clear it. Called when the window
+ * comes back from the tray and on a timer while control is on.
+ */
+function computerSweep() {
+  if (!computerActiveSession) return false
+  if (engine.runs && engine.runs.size > 0) return false
+  if ((engine._computerInflight || 0) > 0) return false
+  computerCleanup()
+  return true
+}
+setInterval(() => { try { computerSweep() } catch {} }, 15000).unref?.()
+
+/** Ctrl+Alt+Esc must work while the app sits in the tray: (re)register it when control starts. */
+function ensureComputerKillKey() {
+  if (process.platform !== "win32") return
+  try {
+    if (globalShortcut.isRegistered("Control+Alt+Escape")) { computerKillRegistered = true; return }
+    computerKillRegistered = globalShortcut.register("Control+Alt+Escape", () => computerKillSwitch())
+    if (!computerKillRegistered) console.warn("[bdcoder] Ctrl+Alt+Esc is taken by another program; use the tray menu's Stop Computer Use.")
+  } catch {}
+}
+const computerState = () => ({ active: !!computerActiveSession })
 
 function applyComputerUse(enabled) {
   computerUseEnabled = !!enabled && process.platform === "win32"
@@ -1048,6 +1094,10 @@ const handlers = {
     try { profileId = (idOf(a) && engine.getSession(idOf(a)).profile) || selectedProfileId() || "" } catch {}
     return require("../core/voice").transcribe({ home: engine.home, profileId, bytes: a.bytes, mime: String(a.mime || "audio/webm"), language: a.language })
   },
+  // the mic's right-click box: your own speech-to-text endpoint (the key is never sent back)
+  voiceEndpointGet: async () => require("../core/voice").voiceEndpoint(engine.home),
+  voiceEndpointSet: async (a = {}) => require("../core/voice").setVoiceEndpoint(engine.home, { baseURL: a.baseURL, apiKey: a.apiKey, model: a.model }),
+  voiceEndpointClear: async () => require("../core/voice").clearVoiceEndpoint(engine.home),
   stylesList: async (a = {}) => require("../core/styles").listStyles({ home: engine.home, dir: a.directory || currentDirectory }).map(({ text, file, ...rest }) => ({ ...rest, preview: String(text || "").slice(0, 200) })),
   sessionStyle: async (a = {}) => {
     const s = requireSession(idOf(a))
@@ -1696,7 +1746,7 @@ const handlers = {
 }
 
 const preloadNames = [
-  "info","setMode","windowTheme","windowMinimize","windowMaximize","windowClose","trustList","trustRevoke","getAllUsage","clearSessionRules","planMode","composerGet","composerSet","voiceStatus","voiceTranscribe","stylesList","sessionStyle","tetherStatus","tetherAttach","browserCreateTab","browserCloseTab","browserListTabs","browserCurrent","browserNavigate","browserScreenshot","browserEvaluate","browserSnapshot","browserClick","browserFill","browserPress","browserScroll","browserClickAt","browserType",
+  "info","setMode","windowTheme","windowMinimize","windowMaximize","windowClose","trustList","trustRevoke","getAllUsage","clearSessionRules","planMode","composerGet","composerSet","voiceStatus","voiceTranscribe","voiceEndpointGet","voiceEndpointSet","voiceEndpointClear","stylesList","sessionStyle","tetherStatus","tetherAttach","browserCreateTab","browserCloseTab","browserListTabs","browserCurrent","browserNavigate","browserScreenshot","browserEvaluate","browserSnapshot","browserClick","browserFill","browserPress","browserScroll","browserClickAt","browserType",
   "listSessions","sideNotes","createSession","getMessages","renameSession","deleteSession","revertSession","undoSession","listSnapshots","listStepSnapshots","previewSnapshot","undoStepSession","redoSession","listRedo","getTrail","prompt","queuePrompt","resumeRun","interrupt","compactSession","getCompactionSettings","setCompactionSettings","configCheck",
   "listShells","shellOutput","shellInput","backgroundSession","backgroundShell","cancelShell","setPermissions","listPermissionRequests","replyPermission","listForms","replyForm","cancelForm",
   "listModels","listAllModels","listModelLimits","setModel","providerCatalog","providerList","providerSave","providerRemove","providerDraftSave","providerDraftLoad","providerDraftRemove","providerDisabled","providerKey","providerModels","providerModel","providerMeta","fallbackGet","fallbackSave","fallbackReset",
@@ -1763,7 +1813,7 @@ function initBackend(targetWin, { port = Number(envGet("SERVE_PORT") || 4096), s
   startProviderWatcher()
   // Computer Use kill switch: a global shortcut, active whenever the app runs.
   if (!computerKillRegistered && process.platform === "win32") {
-    try { computerKillRegistered = globalShortcut.register("Control+Alt+Escape", computerKillSwitch) } catch {}
+    try { computerKillRegistered = globalShortcut.register("Control+Alt+Escape", () => computerKillSwitch()) } catch {}
   }
   // Refresh the BDCoder free models now and every 30 minutes while signed in.
   if (!vibecoderSyncOff) vibecoderSyncOff = bdcoderAccount.startAutoSync()
@@ -1820,4 +1870,4 @@ if (persisted[updater.PREF_KEY]) updater.deserializePrefs(persisted[updater.PREF
 // Computer Use: ON unless the user turned it off (a missing key means ON).
 applyComputerUse(persisted.computerUse && persisted.computerUse.enabled === false ? false : true)
 
-module.exports = { initBackend, shutdownBackend, getServer: () => server, getToken: () => serverToken, app, engine, vibe }
+module.exports = { computerKillSwitch: (source) => computerKillSwitch(source || "tray"), computerSweep, computerState, initBackend, shutdownBackend, getServer: () => server, getToken: () => serverToken, app, engine, vibe }

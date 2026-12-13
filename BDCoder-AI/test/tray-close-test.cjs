@@ -67,7 +67,8 @@ win.show()
 const tray = trays[0]
 assert.strictEqual(tray.tip, "BDCoder AI")
 const labels = tray.menu.items.map((i) => i.label).filter(Boolean)
-assert.deepStrictEqual(labels, ["Open BDCoder AI", "Quit BDCoder AI"], "tray menu: open + quit")
+assert.deepStrictEqual(labels, process.platform === "win32" ? ["Open BDCoder AI", "Stop Computer Use", "Quit BDCoder AI"] : ["Open BDCoder AI", "Quit BDCoder AI"], "tray menu: open (+ stop Computer Use on Windows) + quit")
+if (process.platform === "win32") assert.strictEqual(tray.menu.items.find((i) => i.label === "Stop Computer Use").enabled, false, "Stop is greyed out while nothing is in control")
 
 // 1) close button hides instead of quitting
 win.close()

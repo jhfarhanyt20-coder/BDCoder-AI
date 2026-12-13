@@ -271,4 +271,62 @@ async function startRecording({ platform = process.platform } = {}) {
   }
 }
 
-module.exports = { LANGUAGES, NONE, voiceConfig, setVoiceConfig, sttModel, pickProvider, findLocal, status, transcribe, recorder, startRecording, which, _internal: { splitCommand, transcribeLocal } }
+/* ---- your own speech-to-text endpoint (set from the mic's right-click) ----
+ * Any OpenAI-style server works: POST {base}/audio/transcriptions with a
+ * whisper-type model (OpenAI, Groq, a local whisper server, a gateway).
+ * It is saved as a normal Audio provider, so the key sits in the encrypted
+ * key store like every other key, and the voice config points at it. */
+const VOICE_PROFILE = "voice-whisper"
+
+/** "https://host/v1/audio/transcriptions" or ".../v1/" -> "https://host/v1" */
+function cleanVoiceURL(value) {
+  let s = String(value || "").trim()
+  if (!s) throw new Error("Enter the base URL of the speech-to-text API, for example https://api.groq.com/openai/v1")
+  if (!/^[a-z]+:\/\//i.test(s)) s = "https://" + s
+  s = s.replace(/\/+$/, "").replace(/\/audio\/transcriptions$/i, "").replace(/\/+$/, "")
+  const url = profiles.checkProviderURL ? profiles.checkProviderURL(s) : new URL(s)
+  return String(url.href || s).replace(/\/+$/, "")
+}
+
+/** What the mic's settings box shows. The key itself is never returned. */
+function voiceEndpoint(home = homeDir()) {
+  const cfg = voiceConfig(home)
+  let p = null
+  try { p = profiles.listProfiles(home).find((x) => x.id === VOICE_PROFILE) || null } catch {}
+  let hasKey = false
+  try { hasKey = !!p && profiles.hasKey(p, home) } catch {}
+  return { active: cfg.provider === VOICE_PROFILE && !!p, baseURL: p ? String(p.baseURL || "") : "", model: p ? String(cfg.model || p.model || "") : "", hasKey, language: cfg.language }
+}
+
+/** Save the endpoint and use it for voice. An empty key keeps the saved one. */
+function setVoiceEndpoint(home = homeDir(), { baseURL, apiKey, model } = {}) {
+  const base = cleanVoiceURL(baseURL)
+  const m = String(model || "").trim()
+  if (!m) throw new Error("Enter the model name, for example whisper-large-v3-turbo or whisper-1")
+  if (m.length > 200 || /[\s\0]/.test(m)) throw new Error("The model name looks wrong (no spaces, at most 200 characters).")
+  const key = String(apiKey == null ? "" : apiKey).trim().replace(/^bearer\s+/i, "")
+  // a saved key belongs to its server: moving to another server drops it
+  let prev = null
+  try { prev = profiles.listProfiles(home).find((x) => x.id === VOICE_PROFILE) || null } catch {}
+  const moved = !!prev && profiles.originChanged(prev, base)
+  // a local server (localhost / LAN) may need no key at all
+  const local = (() => { try { return profiles.isPrivateHost(new URL(base).hostname) } catch { return false } })()
+  const keptKey = !!prev && !moved && !prev.noAuth && (() => { try { return profiles.hasKey(prev, home) } catch { return false } })()
+  // check everything before writing anything
+  if (!key && !keptKey && !local) throw new Error("Enter the API key for this speech-to-text server.")
+  if (moved && !key) profiles.setKey(VOICE_PROFILE, "", home)
+  profiles.upsertProfile({ id: VOICE_PROFILE, name: "Voice (speech-to-text)", format: "audio", baseURL: base, model: m, models: [m], noAuth: false }, home)
+  if (key) profiles.setKey(VOICE_PROFILE, key, home)
+  const p = profiles.listProfiles(home).find((x) => x.id === VOICE_PROFILE)
+  if (p && local && !profiles.hasKey(p, home)) profiles.upsertProfile({ id: VOICE_PROFILE, noAuth: true }, home)
+  setVoiceConfig(home, { provider: VOICE_PROFILE, model: m })
+  return voiceEndpoint(home)
+}
+
+/** Back to automatic: the chat's provider, an Audio provider or a local whisper. */
+function clearVoiceEndpoint(home = homeDir()) {
+  if (voiceConfig(home).provider === VOICE_PROFILE) setVoiceConfig(home, { provider: "", model: "" })
+  return voiceEndpoint(home)
+}
+
+module.exports = { VOICE_PROFILE, cleanVoiceURL, voiceEndpoint, setVoiceEndpoint, clearVoiceEndpoint, LANGUAGES, NONE, voiceConfig, setVoiceConfig, sttModel, pickProvider, findLocal, status, transcribe, recorder, startRecording, which, _internal: { splitCommand, transcribeLocal } }

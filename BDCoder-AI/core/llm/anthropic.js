@@ -173,7 +173,14 @@ async function* stream({ profile, apiKey, system, messages, tools, signal, toolC
         else if (d.type === "thinking_delta" && d.thinking) yield { type: "reasoning", delta: d.thinking }
         else if (d.type === "input_json_delta") {
           const b = blocks.get(j.index)
-          if (b) b.json += d.partial_json || ""
+          if (b) {
+            b.json += d.partial_json || ""
+            // live progress while a long call (a big file) is still being written
+            if (b.json.length - (b.shown || 0) >= 256) {
+              b.shown = b.json.length
+              yield { type: "tool_progress", id: b.id, name: b.name, raw: b.json }
+            }
+          }
         }
         break
       }
