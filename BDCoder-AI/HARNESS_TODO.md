@@ -1245,3 +1245,11 @@ Branch only, not merged, not pushed; release only on the owner's word.
 - Mic: line icon + arrow; right-click opens a speech-to-text API box (base URL, key, model). Saved as the Audio provider voice-whisper, key encrypted, dropped when the server changes; Use automatic goes back. CLI /voice api, /voice auto. test/voice-endpoint-test.cjs.
 - Tray click opened BrowserWindow.getAllWindows()[0], which could be the hidden Computer Use badge: now only the remembered app window. Tray menu: Stop Computer Use; leftover in-control state is swept. test/computer-tray-test.cjs.
 - Shipped in 0.3.39.
+
+## 36. Release 0.3.40 — fast long chats, per-chat drafts, live voice
+
+- electron/messages.cjs tailMessages + getMessages({ tail }): a chat opens with its last 10 user turns; the renderer's "Show earlier messages" asks for 20 more (scroll kept). Ids come from the full conversion, so edit/revert stay right; resolveUserMessageId anchors on bubbles that know their id. Largest local chat: draw ~500-800 ms -> ~140 ms.
+- renderer/app/chat.js: composer drafts per chat (vibecoder.composerDrafts, newest 100; __new__ = New task); switchComposerDraft before every change of the open chat, forgetComposerDraft on delete and when New task text becomes a chat. The old single draft migrates to __new__.
+- renderer/voice-live.js + composer-extras.js: live voice text. While recording, the audio so far is transcribed every 1.5 s into a region of the box; parts rotate every 12 s; finals win over late partials; edits inside the region detach it and the final text is appended. Toggle in the mic box (localStorage vibecoder.voiceLive). Right-click also opens on mouseup button 2.
+- test/open-draft-voice-test.cjs.
+- Shipped in 0.3.40.
