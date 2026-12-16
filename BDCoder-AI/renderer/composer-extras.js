@@ -144,7 +144,7 @@
 
   /* ---------------- voice ---------------- */
   const mic = $("btn-voice")
-  let recorder = null, recordTimer = null
+  let recordTimer = null
   function paintMic(mode) {
     if (!mic) return
     mic.dataset.state = mode
@@ -154,8 +154,14 @@
     mic.title = mode === "rec" ? "Listening… click to stop" : mode === "busy" ? "Turning speech into text…" : "Voice input: speak, then check the text before sending"
     mic.disabled = mode === "busy"
   }
+  /* Live text while speaking (default on): the audio so far is sent again
+     every ~1.5 s and the box shows the words as they come (voice-live.js).
+     Off = one request when the mic stops, as before. */
+  const VOICE_LIVE_KEY = "vibecoder.voiceLive"
+  const voiceLiveOn = () => { try { return localStorage.getItem(VOICE_LIVE_KEY) !== "0" } catch { return true } }
+  let voiceRun = null
   async function toggleVoice() {
-    if (recorder) { try { recorder.stop() } catch {} return }
+    if (voiceRun) { voiceRun.stop(); return }
     if (mic?.dataset.state === "busy") return
     let st
     try { st = await call("voiceStatus", { sessionID: sessionID() }) } catch (e) { return err("Voice input", e, "voice") }
@@ -166,31 +172,85 @@
     catch (e) { return err("Microphone", "BDCoder could not use the microphone (" + (e && e.name || e) + "). Check that a microphone is connected and allowed in the system privacy settings.", "voice") }
     okay("voice")
     const type = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported?.(t)) || ""
-    const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined)
-    const chunks = []
-    rec.ondataavailable = (ev) => { if (ev.data && ev.data.size) chunks.push(ev.data) }
-    rec.onstop = async () => {
-      clearTimeout(recordTimer)
-      stream.getTracks().forEach((t) => t.stop())
-      recorder = null
-      paintMic("busy")
-      try {
-        const blob = new Blob(chunks, { type: rec.mimeType || type || "audio/webm" })
-        if (!blob.size) throw new Error("Nothing was recorded.")
-        const bytes = new Uint8Array(await blob.arrayBuffer())
-        const r = await call("voiceTranscribe", { sessionID: sessionID(), bytes, mime: blob.type, language: prefs.voice?.language || "auto" })
-        const text = String(r && r.text || "").trim()
-        if (!text) throw new Error("No speech was heard. Try again a little closer to the microphone.")
-        const before = input.value.slice(0, input.selectionStart ?? input.value.length)
-        insertText((before && !/\s$/.test(before) ? " " : "") + text)
-        okay("voice")
-      } catch (e) { err("Voice input", e, "voice") }
-      finally { paintMic("idle") }
+    const VL = window.VoiceLive
+    const live = !!VL && voiceLiveOn()
+    input.focus()
+    const region = VL ? VL.createRegion(input) : null
+    const language = prefs.voice?.language || "auto"
+    const transcribe = async (blob) => {
+      const bytes = new Uint8Array(await blob.arrayBuffer())
+      const r = await call("voiceTranscribe", { sessionID: sessionID(), bytes, mime: blob.type, language })
+      return String(r && r.text || "").trim()
     }
-    rec.start()
-    recorder = rec
+    const pending = new Set()
+    const plain = []                       // no region (voice-live.js missing): finals in order
+    let seg = null, stopping = false, finished = false, heard = false, firstError = null, ticker = null
+
+    function startSegment() {
+      const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined)
+      const s = { rec, chunks: [], index: region ? region.begin() : plain.push("") - 1, startedAt: Date.now(), inflight: false, rotate: false }
+      rec.ondataavailable = (ev) => { if (ev.data && ev.data.size) s.chunks.push(ev.data) }
+      rec.onstop = () => {
+        if (s.rotate && !stopping) startSegment()      // the next part starts at once: no gap
+        const blob = new Blob(s.chunks, { type: rec.mimeType || type || "audio/webm" })
+        if (!blob.size) { maybeDone(); return }
+        const p = transcribe(blob)
+          .then((t) => {
+            if (t) heard = true
+            if (region) { if (region.final(s.index, t)) changed() }
+            else plain[s.index] = t
+          })
+          .catch((e) => { firstError = firstError || e })
+          .finally(() => { pending.delete(p); maybeDone() })
+        pending.add(p)
+      }
+      rec.start(live ? 500 : undefined)
+      seg = s
+    }
+    function tick() {
+      const s = seg
+      if (!s || stopping || !region) return
+      if (Date.now() - s.startedAt >= VL.SEGMENT_MS && !s.inflight) { s.rotate = true; try { s.rec.stop() } catch {} return }
+      if (s.inflight || !s.chunks.length) return
+      s.inflight = true
+      const blob = new Blob(s.chunks, { type: s.rec.mimeType || type || "audio/webm" })
+      transcribe(blob)
+        .then((t) => { if (t) { heard = true; if (region.partial(s.index, t)) changed() } })
+        .catch(() => {})                               // a live miss is fine: the final one counts
+        .finally(() => { s.inflight = false })
+    }
+    function maybeDone() {
+      if (!stopping || finished || pending.size || (seg && seg.rec.state !== "inactive")) return
+      finished = true
+      stream.getTracks().forEach((t) => t.stop())
+      voiceRun = null
+      paintMic("idle")
+      if (!region) {
+        const t = plain.filter(Boolean).join(" ")
+        if (t) { const before = input.value.slice(0, input.selectionStart ?? input.value.length); insertText((before && !/\s$/.test(before) ? " " : "") + t) }
+      } else {
+        const rest = region.leftover()                 // you typed in the box meanwhile: add at the end
+        if (rest) { input.setSelectionRange(input.value.length, input.value.length); insertText(rest) }
+      }
+      if (!heard) return err("Voice input", firstError || "No speech was heard. Try again a little closer to the microphone.", "voice")
+      if (firstError) return err("Voice input", firstError, "voice")
+      okay("voice")
+    }
+    voiceRun = {
+      stop() {
+        if (stopping) return
+        stopping = true
+        clearInterval(ticker)
+        clearTimeout(recordTimer)
+        paintMic("busy")
+        try { if (seg && seg.rec.state !== "inactive") seg.rec.stop() } catch {}
+        maybeDone()
+      },
+    }
+    startSegment()
     paintMic("rec")
-    recordTimer = setTimeout(() => { try { rec.stop() } catch {} }, 5 * 60 * 1000)
+    if (live) ticker = setInterval(tick, VL.LIVE_MS)
+    recordTimer = setTimeout(() => voiceRun && voiceRun.stop(), 5 * 60 * 1000)
   }
   mic?.addEventListener("click", (e) => { e.preventDefault(); void toggleVoice() })
 
@@ -220,11 +280,26 @@
       ? "In use for voice. The key stays encrypted on this computer."
       : "Not set: voice uses the chat's provider, an Audio provider or a local whisper. Any OpenAI-style whisper API works here."
     $("vp-auto").hidden = !(ep && ep.active)
+    if ($("vp-live")) $("vp-live").checked = voiceLiveOn()
     ;(ep && ep.baseURL ? $("vp-model") : $("vp-base")).focus()
   }
-  mic?.addEventListener("contextmenu", (e) => { e.preventDefault(); void openVoicePop() })
+  // right-click on the mic: whichever of the two signals arrives opens the box
+  // (some mice / Windows setups send only the button release, not contextmenu)
+  let lastRightOpen = 0
+  const openFromRight = (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (Date.now() - lastRightOpen < 400) return     // both arrived: open once
+    lastRightOpen = Date.now()
+    if (pop && !pop.hidden) return
+    void openVoicePop()
+  }
+  mic?.addEventListener("contextmenu", openFromRight)
+  mic?.addEventListener("mouseup", (e) => { if (e.button === 2) openFromRight(e) })
   more?.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); pop && !pop.hidden ? closeVoicePop() : void openVoicePop() })
   $("vp-cancel")?.addEventListener("click", (e) => { e.preventDefault(); closeVoicePop() })
+  // saved at once (it is not part of the API settings)
+  $("vp-live")?.addEventListener("change", (e) => { try { localStorage.setItem(VOICE_LIVE_KEY, e.target.checked ? "1" : "0") } catch {} })
   pop?.addEventListener("click", (e) => e.stopPropagation())
   pop?.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeVoicePop(); mic?.focus() } })
   document.addEventListener("click", (e) => { if (pop && !pop.hidden && !e.target.closest("#voice-wrap")) closeVoicePop() })

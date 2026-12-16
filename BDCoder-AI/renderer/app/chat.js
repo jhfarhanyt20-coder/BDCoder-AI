@@ -890,7 +890,7 @@ function compactionHistoryEl(m) {
   return el
 }
 
-function renderHistoryMessages(msgs, { editable = true, usageRing = true, retryRow = true, assistantName = "BDCoder" } = {}) {
+function renderHistoryMessages(msgs, { editable = true, usageRing = true, retryRow = true, assistantName = "BDCoder", scrollToEnd = true } = {}) {
   if (usageRing) setUsageFromMessages(msgs)
   $("messages").innerHTML = ""
   liveCompactEl = null
@@ -923,18 +923,44 @@ function renderHistoryMessages(msgs, { editable = true, usageRing = true, retryR
   if (assistantName !== "BDCoder") {
     $("messages").querySelectorAll(".msg.assistant .who").forEach((node) => { node.textContent = assistantName })
   }
-  scrollChat(true)
+  if (scrollToEnd) scrollChat(true)
   if (retryRow) restoreRetryRow()
   if (usageRing) renderAutoCompact()
 }
 
-async function renderSessionHistory(sessionID) {
-  const res = await vibe.getMessages({ sessionID, limit: 200 })
+/* A long chat opens at once: only its last turns are fetched and drawn; the
+   button at the top brings earlier ones (more each time). */
+const HISTORY_FIRST_TURNS = 10
+const HISTORY_MORE_TURNS = 20
+const historyTurns = new Map() // sessionID -> turns shown now
+
+async function renderSessionHistory(sessionID, { keepScroll = false } = {}) {
+  const turns = historyTurns.get(sessionID) || HISTORY_FIRST_TURNS
+  const res = await vibe.getMessages({ sessionID, limit: 200, tail: turns })
   if (!res.ok) return
   if (sessionID !== state.activeSessionID || state.subagentView) return // user switched while loading
-  const msgs = Array.isArray(res.data) ? res.data : (res.data?.data ?? [])
-  renderHistoryMessages(msgs)
+  const page = Array.isArray(res.data) ? { data: res.data, hasMore: false } : (res.data || {})
+  const msgs = Array.isArray(page.data) ? page.data : []
+  const scroller = $("messages").closest(".chat-scroll") || $("messages").parentElement
+  const fromBottom = keepScroll && scroller ? scroller.scrollHeight - scroller.scrollTop : 0
+  renderHistoryMessages(msgs, { scrollToEnd: !keepScroll })
+  if (page.hasMore) $("messages").prepend(earlierHistoryButton(sessionID, turns))
+  if (keepScroll && scroller) scroller.scrollTop = scroller.scrollHeight - fromBottom
   renderQueueStrip()
+}
+
+function earlierHistoryButton(sessionID, turns) {
+  const b = document.createElement("button")
+  b.type = "button"
+  b.className = "history-more"
+  b.textContent = "Show earlier messages"
+  b.onclick = async () => {
+    b.disabled = true
+    b.textContent = "Loading…"
+    historyTurns.set(sessionID, turns + HISTORY_MORE_TURNS)
+    await renderSessionHistory(sessionID, { keepScroll: true })
+  }
+  return b
 }
 
 /* ---------- edit & resend a sent user message ---------- */
@@ -1070,10 +1096,24 @@ async function resolveUserMessageId(msg) {
   // pairs the 1st bubble with the 1st server row, the 2nd with the 2nd, ...
   const taken = new Set()
   const ids = new Array(userEls.length).fill(null)
+  // A long chat shows only its last turns: bubbles drawn from history already
+  // know their server id, so the walk starts after the newest of them instead
+  // of at the first message of the whole chat.
+  let from = 0
   for (let i = 0; i < userEls.length; i++) {
+    const known = userEls[i].dataset.msgId
+    if (!known) continue
+    const at = msgs.findIndex((m) => m.id === known)
+    if (at < 0) continue
+    ids[i] = known
+    taken.add(known)
+    from = Math.max(from, at + 1)
+  }
+  for (let i = 0; i < userEls.length; i++) {
+    if (ids[i]) continue
     const text = userEls[i].dataset.text || ""
     if (!text) continue
-    for (let k = 0; k < msgs.length; k++) {
+    for (let k = from; k < msgs.length; k++) {
       if (taken.has(msgs[k].id)) continue
       if (pick(msgs[k]) !== text) continue
       taken.add(msgs[k].id)
@@ -1125,6 +1165,7 @@ async function editAndResend(msg, text) {
 
 function openSession(id) {
   if (state.subagentView) leaveSubagentView(false)
+  switchComposerDraft(id)
   state.activeSessionID = id
   refreshPlanChip(id)
   // the Stop button belongs to the chat that is open: show it only while this one works
@@ -1172,17 +1213,66 @@ function clearSubmittedAttachments(submitted) {
   }
   renderAttachments()
 }
-const COMPOSER_DRAFT_KEY = "vibecoder.composerDraft"
+/* ---------- composer drafts: one per chat ----------
+   Text typed and left unsent stays with ITS chat: switching chats puts the
+   other chat's own draft (or nothing) in the box. "__new__" is the New task
+   screen before a chat exists. Kept in localStorage, newest 100 chats. */
+const COMPOSER_DRAFT_KEY = "vibecoder.composerDraft"      // before 0.3.40: one draft for all chats
+const COMPOSER_DRAFTS_KEY = "vibecoder.composerDrafts"
+const draftKey = (sid) => sid || "__new__"
 
+function readComposerDrafts() {
+  try {
+    const v = JSON.parse(localStorage.getItem(COMPOSER_DRAFTS_KEY) || "{}")
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {}
+  } catch { return {} }
+}
+function writeComposerDrafts(drafts) {
+  const keys = Object.keys(drafts).sort((a, b) => (drafts[b].at || 0) - (drafts[a].at || 0))
+  for (const k of keys.slice(100)) delete drafts[k]
+  try { localStorage.setItem(COMPOSER_DRAFTS_KEY, JSON.stringify(drafts)) } catch {}
+}
+
+/** The box's text is the draft of the chat that is open now. */
 function saveComposerDraft() {
   const ta = $("input")
-  try {
-    localStorage.setItem(COMPOSER_DRAFT_KEY, JSON.stringify({ text: ta.value, start: ta.selectionStart, end: ta.selectionEnd }))
-  } catch {}
+  const drafts = readComposerDrafts()
+  const k = draftKey(state.activeSessionID)
+  if (ta.value) drafts[k] = { text: ta.value, start: ta.selectionStart, end: ta.selectionEnd, at: Date.now() }
+  else delete drafts[k]
+  writeComposerDrafts(drafts)
+}
+
+/** Call BEFORE the open chat changes: keeps this chat's draft, shows the next one's. */
+function switchComposerDraft(toSessionID) {
+  const ta = $("input")
+  if (!ta || draftKey(toSessionID) === draftKey(state.activeSessionID)) return
+  saveComposerDraft()
+  const d = readComposerDrafts()[draftKey(toSessionID)]
+  ta.value = d && typeof d.text === "string" ? d.text : ""
+  try { ta.setSelectionRange(d ? d.start || 0 : 0, d ? d.end || 0 : 0) } catch {}
+  ta.style.height = ""
+  const send = $("btn-send")
+  if (send) send.disabled = state.running ? false : !ta.value.trim()
+}
+
+/** A chat that is gone (deleted) or a New task text that became a chat. */
+function forgetComposerDraft(sessionID) {
+  const drafts = readComposerDrafts()
+  delete drafts[draftKey(sessionID)]
+  writeComposerDrafts(drafts)
 }
 
 try {
-  const draft = JSON.parse(localStorage.getItem(COMPOSER_DRAFT_KEY) || "null")
+  // the old single draft becomes the New task screen's draft, once
+  const old = JSON.parse(localStorage.getItem(COMPOSER_DRAFT_KEY) || "null")
+  if (old && typeof old.text === "string" && old.text) {
+    const drafts = readComposerDrafts()
+    if (!drafts.__new__) drafts.__new__ = { ...old, at: Date.now() }
+    writeComposerDrafts(drafts)
+  }
+  localStorage.removeItem(COMPOSER_DRAFT_KEY)
+  const draft = readComposerDrafts()[draftKey(state.activeSessionID)]
   if (draft && typeof draft.text === "string") {
     $("input").value = draft.text
     $("input").setSelectionRange(draft.start || 0, draft.end || 0)
@@ -1324,6 +1414,7 @@ async function performSend(queued = null) {
     if (!res.ok) return alert(res.error)
     const s = res.data?.data ?? res.data
     targetSessionID = s.id ?? s.sessionID
+    forgetComposerDraft(null) // the New task text is being sent as this chat's first message
     state.activeSessionID = targetSessionID
     await carryPlanChip(targetSessionID)
     await refreshSessions()

@@ -134,4 +134,21 @@ function convertMessages(session) {
   return out
 }
 
-module.exports = { convertMessages }
+/**
+ * The last `turns` user turns of the converted history (a long chat opens at
+ * once and draws only its end; "Show earlier" asks for more). Cut at a user
+ * bubble so a turn and its tool rows stay together; ids are unchanged.
+ */
+function tailMessages(all, turns) {
+  const n = Math.max(1, Math.floor(Number(turns) || 0))
+  let seen = 0
+  let start = 0
+  for (let i = all.length - 1; i >= 0; i--) {
+    if (all[i] && all[i].type === "user" && ++seen === n) { start = i; break }
+  }
+  if (seen < n) start = 0
+  const userTurns = all.reduce((c, m) => c + (m && m.type === "user" ? 1 : 0), 0)
+  return { data: all.slice(start), hasMore: start > 0, start, total: all.length, turns: userTurns }
+}
+
+module.exports = { convertMessages, tailMessages }

@@ -35,3 +35,6 @@
 .vp-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast, #111); font-weight: 600; }
 .vp-btn.primary:hover { filter: brightness(1.08); }
 .vp-btn:disabled { opacity: .6; cursor: progress; }
+.vp-check { display: flex; gap: 8px; align-items: flex-start; font-size: calc(12.5px * var(--fs-scale, 1)); color: var(--text); cursor: pointer; }
+.vp-check input { margin-top: 2px; accent-color: var(--accent); }
+.vp-check small { display: block; color: var(--muted); font-size: calc(11.5px * var(--fs-scale, 1)); }

@@ -1160,3 +1160,8 @@ html[data-theme] .main > .bg-job .bg-job-btn::after {
   html[data-theme] .main > .bg-job .bg-job-ico { animation: none; }
   html[data-theme] .main > .bg-job .bg-job-btn::after { display: none; }
 }
+
+/* long chats open with their last turns; this brings earlier ones */
+.history-more { display: block; margin: 6px auto 14px; padding: 6px 14px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: calc(12.5px * var(--fs-scale, 1)); cursor: pointer; }
+.history-more:hover { background: var(--hover); color: var(--text-strong); }
+.history-more:disabled { opacity: .6; cursor: progress; }

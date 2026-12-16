@@ -262,6 +262,7 @@
               <label class="vp-field"><span>Base URL</span><input id="vp-base" type="text" spellcheck="false" placeholder="https://api.groq.com/openai/v1" /></label>
               <label class="vp-field"><span>API key</span><input id="vp-key" type="password" spellcheck="false" placeholder="paste the key" /></label>
               <label class="vp-field"><span>Model</span><input id="vp-model" type="text" spellcheck="false" placeholder="whisper-large-v3-turbo" /></label>
+              <label class="vp-check"><input id="vp-live" type="checkbox" /> <span>Show words while speaking <small>(sends the audio a few times, so a paid API costs a little more)</small></span></label>
               <div class="vp-err" id="vp-err" hidden></div>
               <div class="vp-actions">
                 <button type="button" class="vp-btn ghost" id="vp-auto" title="Use the chat's provider, an Audio provider or a local whisper">Use automatic</button>
@@ -1793,6 +1794,7 @@ Review my latest changes for bugs and unclear names. Focus on: $ARGUMENTS</pre>
     <script src="tether.js"></script>
     <script src="../core/composer/vim.js"></script>
     <script src="../core/composer/keys.js"></script>
+    <script src="voice-live.js"></script>
     <script src="composer-extras.js"></script>
 </body>
 </html>

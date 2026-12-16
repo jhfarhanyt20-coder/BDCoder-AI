@@ -381,7 +381,9 @@
           pins = pins.filter((x) => x.id !== id)
           if (typeof state !== "undefined") {
             state.sessions = state.sessions.filter((x) => x.id !== id)
+            if (typeof forgetComposerDraft === "function") forgetComposerDraft(id)
             if (state.activeSessionID === id) {
+              if (typeof switchComposerDraft === "function") switchComposerDraft(null)
               state.activeSessionID = null
               const m = $("messages"); if (m) m.innerHTML = ""
               if (typeof resetUsage === "function") resetUsage()

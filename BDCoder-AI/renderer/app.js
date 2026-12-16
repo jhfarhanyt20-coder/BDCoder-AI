@@ -1473,7 +1473,9 @@ function renderSessions() {
         // Drop it from the list immediately, then confirm with the server.
         state.sessions = state.sessions.filter((x) => x.id !== s.id)
         renderSessions()
+        forgetComposerDraft(s.id)
         if (state.activeSessionID === s.id) {
+          switchComposerDraft(null)
           state.activeSessionID = null
           $("messages").innerHTML = ""
           resetUsage()
@@ -1540,6 +1542,7 @@ function resetActiveSessionForWorkspace() {
   if (!state.activeSessionID || state.running) return
   if (state.sessions.some((s) => (s.id ?? s.sessionID) === state.activeSessionID)) return
   if (state.subagentView) leaveSubagentView(false)
+  switchComposerDraft(null)
   state.activeSessionID = null
   $("messages").innerHTML = ""
   resetCompactionUi()
@@ -1552,6 +1555,7 @@ async function newTask() {
   const res = await vibe.createSession({ directory: projectDir })
   if (!res.ok) return alert(res.error)
   const s = res.data?.data ?? res.data
+  switchComposerDraft(s.id ?? s.sessionID)
   state.activeSessionID = s.id ?? s.sessionID
   carryPlanChip(state.activeSessionID)
   // A brand-new chat is never running, even while another chat still works:

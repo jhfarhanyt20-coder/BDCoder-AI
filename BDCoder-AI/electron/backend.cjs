@@ -14,7 +14,7 @@ const { promisify } = require("node:util")
 const { app, BrowserWindow, ipcMain, dialog, clipboard, shell, Notification, globalShortcut, screen } = require("electron")
 const { createBDCoder } = require("../sdk")
 const { createServer } = require("../cli/server")
-const { convertMessages } = require("./messages.cjs")
+const { convertMessages, tailMessages } = require("./messages.cjs")
 const updater = require("./updater.cjs")
 const { setWindowTheme } = require("./window-theme.cjs")
 const { homeDir } = require("../core/util")
@@ -1118,7 +1118,9 @@ const handlers = {
     emitUI("session.created", s.id, { session: { id: s.id, title: s.title, directory } })
     return s
   },
-  getMessages: async (a = {}) => { const id = idOf(a); if (activeSessionId !== id) pickedAttachmentPaths.clear(); activeSessionId = id; return internalMessagesToUI(requireSession(id)) },
+  // a.tail = N: only the last N user turns ({ data, hasMore, ... }), so a long
+  // chat opens at once; without it the whole list as before.
+  getMessages: async (a = {}) => { const id = idOf(a); if (activeSessionId !== id) pickedAttachmentPaths.clear(); activeSessionId = id; const all = internalMessagesToUI(requireSession(id)); return a.tail ? tailMessages(all, a.tail) : all },
   renameSession: async (a = {}) => { const s = engine.renameSession(idOf(a), a.title || a.name || "New session"); emitUI("session.renamed", s.id, { session: { id: s.id, title: s.title } }); return s },
   deleteSession: async (a = {}) => { const id = idOf(a); engine.removeSession(id); if (activeSessionId === id) activeSessionId = null; pickedAttachmentPaths.clear(); emitUI("session.deleted", id, { sessionID: id }); return { deleted: true } },
   revertSession: async (a = {}) => engine.revertSession(idOf(a), a.messageID || a.messageId),
