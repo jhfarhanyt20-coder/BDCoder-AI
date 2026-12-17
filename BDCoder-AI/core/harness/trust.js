@@ -184,10 +184,52 @@ function trustedProjects(home) {
     })
 }
 
+/* ---- folder trust: asked once when a new folder is added (like Claude) ----
+   Separate from the project-tools approval above, which still asks again
+   whenever those files change. */
+function writeTrust(home, data) {
+  const file = trustFile(home)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const temp = `${file}.${process.pid}.tmp`
+  fs.writeFileSync(temp, JSON.stringify(data, null, 2), { mode: 0o600 })
+  fs.renameSync(temp, file)
+}
+function isFolderTrusted(directory, home) {
+  if (!directory) return false
+  const data = readTrust(home)
+  const key = keyOf(directory)
+  return !!((data.folders && data.folders[key] && data.folders[key].trusted === true) || (data.projects[key] && data.projects[key].trusted === true))
+}
+/** Trust a folder; its project tools (if any) are approved with it. */
+function trustFolder(directory, home) {
+  const data = readTrust(home)
+  data.folders = data.folders && typeof data.folders === "object" ? data.folders : {}
+  data.folders[keyOf(directory)] = { directory: path.resolve(String(directory)), trusted: true, approvedAt: new Date().toISOString() }
+  writeTrust(home, data)
+  trustProject(directory, home)
+  return { trusted: true }
+}
+/** Folders the user already worked in before this question existed count as trusted (once). */
+function seedTrustedFolders(directories, home) {
+  const data = readTrust(home)
+  if (data.foldersSeeded) return { seeded: 0 }
+  data.folders = data.folders && typeof data.folders === "object" ? data.folders : {}
+  let n = 0
+  for (const d of Array.isArray(directories) ? directories : []) {
+    if (!d) continue
+    const key = keyOf(d)
+    if (!data.folders[key]) { data.folders[key] = { directory: path.resolve(String(d)), trusted: true, approvedAt: new Date().toISOString(), seeded: true }; n++ }
+  }
+  data.foldersSeeded = true
+  writeTrust(home, data)
+  return { seeded: n }
+}
+
 function revokeProject(directory, home) {
   const file = trustFile(home)
   const data = readTrust(home)
   const key = keyOf(directory)
+  if (data.folders && data.folders[key]) { delete data.folders[key]; writeTrust(home, data) }
   const removed = Object.prototype.hasOwnProperty.call(data.projects, key)
   if (removed) {
     delete data.projects[key]
@@ -198,4 +240,4 @@ function revokeProject(directory, home) {
   return { removed }
 }
 
-module.exports = { trustFile, projectFiles, projectSignature, isProjectTrusted, trustProject, trustedProjects, revokeProject }
+module.exports = { trustFile, projectFiles, projectSignature, isProjectTrusted, trustProject, trustedProjects, revokeProject, isFolderTrusted, trustFolder, seedTrustedFolders }

@@ -458,7 +458,10 @@ public static class VcComputer {
   // ---------------- screenshot ----------------
   static Dictionary<string, object> Screenshot(Dictionary<string, object> a) {
     IntPtr h = Hwnd(a);
-    Rectangle area = h != IntPtr.Zero && IsWindow(h) ? Rectangle.Intersect(WinRect(h), VirtualScreenRect()) : VirtualScreenRect();
+    // "full": always the whole monitor(s), taskbar included (like a person looking at the screen);
+    // the window (if any) only decides whose controls get numbered.
+    bool wholeScreen = Bool(a, "full");
+    Rectangle area = !wholeScreen && h != IntPtr.Zero && IsWindow(h) ? Rectangle.Intersect(WinRect(h), VirtualScreenRect()) : VirtualScreenRect();
     bool zoom = a.ContainsKey("rw");
     if (zoom) area = Rectangle.Intersect(new Rectangle(Int(a, "rx", 0), Int(a, "ry", 0), Math.Max(8, Int(a, "rw", 0)), Math.Max(8, Int(a, "rh", 0))), VirtualScreenRect());
     if (area.Width < 1 || area.Height < 1) throw new Exception(zoom ? "That area is outside the screen." : "That window is minimized or off-screen. Call computer_focus first.");

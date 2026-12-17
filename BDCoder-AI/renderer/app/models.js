@@ -504,8 +504,75 @@ async function selectWorkspace(ws) {
   resetActiveSessionForWorkspace()
 }
 
+/* ---------- "Do you trust the files in this folder?" (asked once per new folder) ---------- */
+const TRUST_SHIELD = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="m9 12 2 2 4-4"/></svg>'
+function askFolderTrust(dir, tools = []) {
+  return new Promise((resolve) => {
+    const veil = document.createElement("div")
+    veil.className = "tr-veil"
+    const card = document.createElement("div")
+    card.className = "tr-card"
+    card.setAttribute("role", "dialog")
+    card.setAttribute("aria-modal", "true")
+    card.setAttribute("aria-labelledby", "tr-title")
+    const top = document.createElement("div"); top.className = "tr-top"
+    const ic = document.createElement("div"); ic.className = "tr-ic"; ic.innerHTML = TRUST_SHIELD
+    const head = document.createElement("div")
+    const title = document.createElement("div"); title.className = "tr-title"; title.id = "tr-title"; title.textContent = "Do you trust the files in this folder?"
+    const lead = document.createElement("div"); lead.textContent = "BDCoder will read, run and change files here when you ask. Files from someone else could make it do something harmful."
+    head.append(title, lead); top.append(ic, head)
+    const where = document.createElement("div"); where.className = "tr-path"; where.textContent = "📁 " + dir; where.title = dir
+    const list = document.createElement("ul"); list.className = "tr-list"
+    for (const t of ["Only trust folders you made yourself or know well.", "Not sure? Choose \"Don't trust\": nothing in this folder is opened or run."]) { const li = document.createElement("li"); li.textContent = t; list.appendChild(li) }
+    card.append(top, where, list)
+    if (tools.length) {
+      const box = document.createElement("div"); box.className = "tr-tools"
+      const b = document.createElement("b"); b.textContent = "This folder has its own tools"
+      box.append(b, document.createTextNode(" (MCP servers, plugins or agents): " + tools.slice(0, 4).join(", ") + (tools.length > 4 ? ` and ${tools.length - 4} more` : "") + ". They run only if you trust it."))
+      card.appendChild(box)
+    }
+    const btns = document.createElement("div"); btns.className = "tr-btns"
+    const no = document.createElement("button"); no.type = "button"; no.className = "tr-btn"; no.textContent = "Don't trust"
+    const yes = document.createElement("button"); yes.type = "button"; yes.className = "tr-btn primary"; yes.textContent = "Trust this folder"
+    btns.append(no, yes)
+    const foot = document.createElement("div"); foot.className = "tr-foot"; foot.textContent = "Asked once per folder. Change it later in Settings → General → Trusted project tools."
+    card.append(btns, foot)
+    veil.appendChild(card)
+    const done = (ok) => { document.removeEventListener("keydown", onKey, true); veil.remove(); resolve(ok) }
+    const onKey = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(false) }
+      else if (e.key === "Tab") { e.preventDefault(); (document.activeElement === yes ? no : yes).focus() }
+    }
+    no.onclick = () => done(false)
+    yes.onclick = () => done(true)
+    document.addEventListener("keydown", onKey, true)
+    document.body.appendChild(veil)
+    yes.focus()
+  })
+}
+/** true when the folder may be opened: already trusted, or the user trusts it now */
+async function folderTrustGate(directory) {
+  if (!vibe.folderTrustStatus) return true
+  let st = null
+  try { const r = await vibe.folderTrustStatus({ directory }); st = r && r.ok !== false ? (r.data ?? r) : null } catch {}
+  if (!st || st.trusted) return true
+  if (!(await askFolderTrust(directory, st.tools || []))) return false
+  try { await vibe.folderTrustSet({ directory }) } catch {}
+  return true
+}
+/** Folders added before this question existed are trusted already (done once). */
+async function seedFolderTrust() {
+  try {
+    if (localStorage.getItem("vibecoder.trustSeeded") === "1" || !vibe.folderTrustSeed) return
+    await vibe.folderTrustSeed({ directories: workspaces.map((w) => w.dir) })
+    localStorage.setItem("vibecoder.trustSeeded", "1")
+  } catch {}
+}
+
 async function addWorkspace({ directory, name }) {
   if (!directory) return
+  // a folder that is new to the list: ask once whether its files are trusted
+  if (!workspaces.find((w) => w.dir === directory) && !(await folderTrustGate(directory))) return
   let ws = workspaces.find((w) => w.dir === directory)
   if (!ws) {
     ws = { dir: directory, name: name || directory.split(/[\\/]/).pop() }

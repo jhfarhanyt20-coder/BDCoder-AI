@@ -81,7 +81,7 @@ const fails = (fn, re) => assert.throws(fn, re)
     const block = css.slice(css.indexOf(`html[data-theme="${t}"] {`))
     for (const v of ["--bg", "--bg-main", "--panel", "--border", "--text", "--muted", "--accent", "--accent-contrast", "--code-bg", "--err-bg"]) assert.match(block.slice(0, block.indexOf("\n}")), new RegExp(`\\n  ${v}: `), `${t} sets ${v}`)
   }
-  assert.match(activity, /LIGHT_THEMES = new Set\(\["light", "paper"\]\)/, "Paper gets a light title bar")
+  assert.match(activity, /LIGHT_THEMES = new Set\(\[[^\]]*"paper"[^\]]*\]\)/, "Paper (and every light theme) gets a light title bar")
   const account = read("renderer/app/account.js")
   assert.match(account, /access: "auto",\s*thinking: "Medium",/)
   assert.match(account, /setAccess\("auto"\)\s*setThinking\("Medium"\)/)

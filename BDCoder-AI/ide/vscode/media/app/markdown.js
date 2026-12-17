@@ -106,9 +106,60 @@
     const out = renderMarkdown(text)
     if (out instanceof window.Node) el.replaceChildren(out)
     else el.innerHTML = out
+    addCopyButtons(el)
+  }
+
+  /* A Copy button on every code block (commands, errors, paths, config…).
+     Made here, after sanitizing, so the model's own HTML can never add one. */
+  function copyText(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text))
+    }
+    return Promise.resolve(fallbackCopy(text))
+  }
+  function fallbackCopy(text) {
+    const ta = document.createElement("textarea")
+    ta.value = text
+    ta.setAttribute("readonly", "")
+    ta.className = "code-copy-buffer"
+    document.body.appendChild(ta)
+    ta.select()
+    try { document.execCommand("copy") } catch {}
+    ta.remove()
+  }
+  // icon-only, like Claude: two squares to copy, a tick once copied
+  const COPY_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 3.2V3a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.3"/></svg>'
+  const DONE_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg>'
+  function addCopyButtons(root) {
+    if (!root || typeof root.querySelectorAll !== "function") return
+    for (const pre of root.querySelectorAll("pre")) {
+      if (pre.querySelector(":scope > .code-copy")) continue
+      const code = pre.querySelector("code") || pre
+      const btn = document.createElement("button")
+      btn.type = "button"
+      btn.className = "code-copy"
+      btn.title = "Copy"
+      btn.setAttribute("aria-label", "Copy this code")
+      btn.innerHTML = COPY_ICON
+      btn.addEventListener("click", (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        const text = String(code.innerText || code.textContent || "").replace(/\n$/, "")
+        copyText(text).then(() => {
+          btn.innerHTML = DONE_ICON
+          btn.title = "Copied"
+          btn.classList.add("done")
+          clearTimeout(btn._t)
+          btn._t = setTimeout(() => { btn.innerHTML = COPY_ICON; btn.title = "Copy"; btn.classList.remove("done") }, 1500)
+        })
+      })
+      pre.classList.add("has-copy")
+      pre.appendChild(btn)
+    }
   }
 
   window.renderMarkdown = renderMarkdown
   window.renderMarkdownInto = renderMarkdownInto
+  window.addCodeCopyButtons = addCopyButtons
   window.__vibeMarkdownUrlGuard = { unsafeUrlAttribute, unsafeUrlValue }
 })()

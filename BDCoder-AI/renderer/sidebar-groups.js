@@ -138,11 +138,125 @@
     if (blockRef.parentNode !== ul.parentNode || blockRef.previousElementSibling !== ul) ul.parentNode.insertBefore(blockRef, ul.nextSibling)
   }
   function beforeWorkspaces() { parkBlock() }
+  /* ---- Filter (▽): folder order and hiding empty folders ---- */
+  const VIEW_KEY = "vibecoder.sidebarView"
+  let view = load(VIEW_KEY, { sort: "added", hideEmpty: false })
+  const chatsIn = (dir) => all.filter((s) => sameDir(dirOf(s), dir))
+  const lastUse = (dir) => chatsIn(dir).reduce((m, s) => Math.max(m, Number(s.time?.updated ?? s.time?.created ?? s.updatedAt ?? s.createdAt ?? 0)), 0)
+  function arrangeFolders(ul) {
+    const heads = [...ul.querySelectorAll(":scope > li[data-dir]")]
+    if (view.sort === "recent" && allLoaded) heads.sort((a, b) => lastUse(b.dataset.dir) - lastUse(a.dataset.dir))
+    else if (view.sort === "name") heads.sort((a, b) => (a.querySelector(".ws-name")?.textContent || a.dataset.dir).localeCompare(b.querySelector(".ws-name")?.textContent || b.dataset.dir, undefined, { sensitivity: "base" }))
+    for (const li of heads) {
+      ul.appendChild(li)
+      // the open folder always shows, even when it has no chats yet
+      li.classList.toggle("sg-filtered", !!view.hideEmpty && allLoaded && !sameDir(li.dataset.dir, curDir()) && !chatsIn(li.dataset.dir).length)
+    }
+  }
+  function closeViewMenu() {
+    const m = $("sg-view-menu"); if (m) m.remove()
+    $("btn-ws-filter")?.setAttribute("aria-expanded", "false")
+  }
+  function openViewMenu(btn) {
+    closeSearch()
+    if ($("sg-view-menu")) return closeViewMenu()
+    const m = document.createElement("div")
+    m.id = "sg-view-menu"
+    m.className = "sg-view-menu"
+    m.setAttribute("role", "menu")
+    const item = (label, on, act) => {
+      const b = document.createElement("button")
+      b.type = "button"
+      b.className = "sg-view-item" + (on ? " on" : "")
+      b.setAttribute("role", "menuitemradio")
+      b.setAttribute("aria-checked", on ? "true" : "false")
+      b.innerHTML = '<span class="sg-view-tick">' + (on ? "✓" : "") + "</span>"
+      b.appendChild(document.createTextNode(label))
+      b.onclick = (e) => { e.stopPropagation(); act(); save(VIEW_KEY, view); closeViewMenu(); afterWorkspaces() }
+      return b
+    }
+    const title = (t) => { const d = document.createElement("div"); d.className = "sg-view-title"; d.textContent = t; return d }
+    m.append(title("Sort folders"),
+      item("Order added", view.sort === "added", () => { view.sort = "added" }),
+      item("Most recent chat first", view.sort === "recent", () => { view.sort = "recent" }),
+      item("Name A–Z", view.sort === "name", () => { view.sort = "name" }),
+      title("Show"),
+      item("Hide folders with no chats", !!view.hideEmpty, () => { view.hideEmpty = !view.hideEmpty }))
+    const sec = btn.closest(".side-section")
+    sec.after(m)
+    btn.setAttribute("aria-expanded", "true")
+  }
+
+  /* ---- Search (⌕): every chat and folder, click to open ---- */
+  function closeSearch() {
+    const box = $("sg-search"); if (box) box.remove()
+    $("btn-ws-search")?.setAttribute("aria-expanded", "false")
+  }
+  function openSearch(btn) {
+    closeViewMenu()
+    if ($("sg-search")) return closeSearch()
+    if (!allLoaded) loadAll()
+    const box = document.createElement("div")
+    box.id = "sg-search"
+    box.className = "sg-search"
+    const input = document.createElement("input")
+    input.type = "search"
+    input.className = "sg-search-input"
+    input.placeholder = "Search chats and folders"
+    input.setAttribute("aria-label", "Search chats and folders")
+    const results = document.createElement("ul")
+    results.className = "sg-search-results"
+    box.append(input, results)
+    const nameOf = (dir) => (wsList().find((w) => sameDir(w.dir, dir))?.name) || String(dir || "").split(/[\\/]/).filter(Boolean).pop() || ""
+    const row = (main, sub, act) => {
+      const li = document.createElement("li")
+      li.className = "sg-search-row"
+      li.tabIndex = 0
+      const a = document.createElement("span"); a.className = "sg-search-main"; a.textContent = main
+      const b = document.createElement("span"); b.className = "sg-search-sub"; b.textContent = sub
+      li.append(a, b)
+      li.onclick = () => { closeSearch(); act() }
+      li.onkeydown = (e) => { if (e.key === "Enter") li.onclick() }
+      return li
+    }
+    const show = () => {
+      const q = input.value.trim().toLowerCase()
+      results.textContent = ""
+      if (!q) return
+      const folders = wsList().filter((w) => String(w.name || "").toLowerCase().includes(q) || String(w.dir || "").toLowerCase().includes(q)).slice(0, 5)
+      for (const w of folders) results.appendChild(row(w.name || w.dir, "Folder", () => { if (typeof selectWorkspace === "function") selectWorkspace(w) }))
+      const chats = all.filter((s) => String(s.title || "").toLowerCase().includes(q)).slice(0, 25)
+      for (const s of chats) results.appendChild(row(s.title || "New session", [nameOf(dirOf(s)), when(s)].filter(Boolean).join(" · "), () => openChatIn(dirOf(s), s.id)))
+      if (!folders.length && !chats.length) {
+        const none = document.createElement("li"); none.className = "sg-search-none"; none.textContent = allLoaded ? "Nothing found" : "Loading chats…"; results.appendChild(none)
+      }
+    }
+    input.addEventListener("input", show)
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); closeSearch(); btn.focus() }
+      if (e.key === "ArrowDown") { e.preventDefault(); results.querySelector(".sg-search-row")?.focus() }
+    })
+    results.addEventListener("keydown", (e) => {
+      const rows = [...results.querySelectorAll(".sg-search-row")]
+      const i = rows.indexOf(document.activeElement)
+      if (e.key === "ArrowDown" && i >= 0 && rows[i + 1]) { e.preventDefault(); rows[i + 1].focus() }
+      if (e.key === "ArrowUp" && i >= 0) { e.preventDefault(); (rows[i - 1] || input).focus() }
+      if (e.key === "Escape") { closeSearch(); btn.focus() }
+    })
+    btn.closest(".side-section").after(box)
+    btn.setAttribute("aria-expanded", "true")
+    input.focus()
+  }
+  $("btn-ws-filter")?.addEventListener("click", (e) => { e.stopPropagation(); openViewMenu(e.currentTarget) })
+  $("btn-ws-search")?.addEventListener("click", (e) => { e.stopPropagation(); openSearch(e.currentTarget) })
+  document.addEventListener("click", (e) => { if (!e.target.closest("#sg-view-menu, #btn-ws-filter")) closeViewMenu() })
+
   function afterWorkspaces() {
     if (blockRef && !blockRef.isConnected) parkBlock()
     const ul = $("workspace-list")
     const block = $("project-block")
     if (!ul) return
+    arrangeFolders(ul)
     ul.classList.add("sg-groups")
     if (block) block.classList.add("sg-grouped")
     ul.querySelectorAll(":scope > li.sg-host").forEach((li) => {
@@ -152,6 +266,7 @@
     })
     for (const li of [...ul.querySelectorAll(":scope > li[data-dir]")]) {
       const dir = li.dataset.dir
+      if (li.classList.contains("sg-filtered")) continue
       const open = isOpen(dir)
       li.classList.add("sg-head")
       li.classList.toggle("sg-open", open)

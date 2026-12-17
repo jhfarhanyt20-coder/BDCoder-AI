@@ -12,7 +12,6 @@ const html = read("renderer/index.html")
 const app = rendererAppSource()
 const css = read("renderer/theme.css")
 const skin = read("renderer/skin.css")
-const obsidian = read("renderer/obsidian.css")
 const backend = read("electron/backend.cjs")
 const preload = read("electron/preload.cjs")
 const messages = read("electron/messages.cjs")
@@ -35,26 +34,21 @@ assert.match(app, /\$\("pf-key-toggle"\)\?\.addEventListener\("click", async/)
 assert.doesNotMatch(html, /\sstyle=/, "renderer HTML must not use inline style attributes")
 assert.match(html, /<link rel="stylesheet" href="skin\.css" \/>/)
 assert.match(skin, /consistent application surfaces and settings finish/)
-assert.match(html, /<link rel="stylesheet" href="obsidian\.css" \/>/)
-assert.ok(html.indexOf('href="obsidian.css"') > html.indexOf('href="skin.css"'), "Obsidian must load after the base skin")
-assert.match(obsidian, /Obsidian production skin/)
-// The Obsidian skin must follow Settings > UI font size like every other
-// theme; hard-coded px sizes made the slider appear dead in that theme.
-assert.doesNotMatch(obsidian, /font-size:\s*\d+(?:\.\d+)?px/, "Obsidian font sizes must scale with --fs-scale")
-for (const selector of ["#btn-new-task", ".settings-nav", ".ctx-menu", ".dlg-box", ".modal", ".file-row"]) {
-  assert.ok(obsidian.includes(`html[data-theme="obsidian"] ${selector}`), `Obsidian is missing scoped ${selector}`)
-}
-assert.doesNotMatch(obsidian, /(^|\n)\s*:root\s*[,\{]/, "Obsidian must not override the original themes")
-for (const theme of ["obsidian", "dark", "amoled", "light", "system"]) {
+// Obsidian was removed (owner, 2026-12-17): no stylesheet, no option, and a
+// saved Obsidian moves to Carbon before the first paint and in the app.
+assert.doesNotMatch(html, /obsidian\.css/, "the Obsidian stylesheet is gone")
+assert.doesNotMatch(html, /<option value=["']obsidian["']/, "Obsidian is not offered any more")
+for (const theme of ["dark", "amoled", "light", "system", "carbon"]) {
   assert.match(html, new RegExp(`<option value=["']${theme}["']`), `missing Appearance option ${theme}`)
 }
-assert.match(app, /const THEMES = \[[^\]]*["']obsidian["'][^\]]*["']dark["'][^\]]*["']amoled["'][^\]]*["']light["'][^\]]*["']system["'][^\]]*\]/)
-assert.match(themeBoot, /resolved === ["']obsidian["']/)
+assert.match(app, /const THEMES = \["dark",[^\]]*["']amoled["'][^\]]*["']light["'][^\]]*["']system["'][^\]]*\]/)
+assert.doesNotMatch(app, /const THEMES = \[[^\]]*["']obsidian["']/)
+assert.match(themeBoot, /if \(pref === "obsidian"\) \{ pref = "carbon";/, "a saved Obsidian becomes Carbon before the first paint")
+assert.match(app, /if \(t === "obsidian"\) \{ t = "carbon"; localStorage\.setItem\(THEME_KEY, t\) \}/)
 assert.match(main, /nativeImage\.createFromDataURL\(/, "Windows title-bar icon must use a transparent image")
 assert.match(app, /tone === ["']warning["']/)
 assert.match(app, /Saved, but this format may not work[\s\S]*tone: ["']warning["']/)
 assert.match(css, /\.error-banner\[data-tone=["']warning["']\]/)
-assert.match(obsidian, /\.error-banner\[data-tone=\"warning\"\]/)
 assert.match(app, /function normalizedFontPx\(/)
 assert.match(app, /raw < 4 \? raw \* 14 : raw/)
 assert.match(app, /localStorage\.setItem\(FONT_KEY, String\(n\)\)/)

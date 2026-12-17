@@ -371,6 +371,13 @@ const webfetch = {
         }
       }
       let text = Buffer.concat(chunks).subarray(0, CAP).toString("utf8") + (cut ? `\n\n[response truncated at ${CAP} bytes]` : "")
+      // The site turned a plain fetch away (403 / 401 / 429 / 503 or a bot
+      // check): read it the way a person would, in the built-in browser.
+      if (blockedFetch(res.status, text)) {
+        const viaBrowser = await readInBrowser(c, cur.href, res.status)
+        if (viaBrowser) return viaBrowser
+        return `HTTP ${res.status}: ${cur.host} blocks plain fetching (bots). Open it in the built-in browser instead (browser.tabs.open with this URL, then browser.snapshot to read it), or use another source. What the server sent:\n${clip(htmlToMarkdown(text)).slice(0, 1500)}`
+      }
       
       // Convert based on format
       const ct = res.headers.get("content-type") || ""
@@ -390,4 +397,34 @@ const webfetch = {
   },
 }
 
-module.exports = { webfetch, isPrivateAddr }
+/** A plain fetch was turned away: forbidden, rate-limited or a bot-check page. */
+function blockedFetch(status, body) {
+  if ([401, 403, 429, 503].includes(status)) return true
+  return status >= 200 && status < 300 && /<title>\s*(just a moment|attention required|access denied|verify you are human)/i.test(String(body || "").slice(0, 4000))
+}
+
+/** Open the page in the built-in browser and read its text (desktop app, or an attached browser). */
+async function readInBrowser(c, url, status) {
+  const eng = c && (c.engine || c.vibe)
+  if (!eng || typeof eng.browserCreateTab !== "function") return null
+  try {
+    const tab = await eng.browserCreateTab({ url })
+    if (!tab || !tab.ok || !tab.data) return null
+    const tabID = tab.data.tabID
+    if (typeof eng.browserWait === "function") await eng.browserWait({ tabID, networkIdle: true, timeoutMs: 15000 }).catch(() => {})
+    let text = ""
+    if (typeof eng.browserEvaluate === "function") {
+      const r = await eng.browserEvaluate({ tabID, script: "document.body ? document.body.innerText : ''" }).catch(() => null)
+      if (r && r.ok && r.data && typeof r.data.result === "string") text = r.data.result
+    }
+    let title = tab.data.title || "", finalUrl = tab.data.url || url
+    if (!text.trim() && typeof eng.browserSnapshot === "function") {
+      const snap = await eng.browserSnapshot({ tabID, depth: 8 }).catch(() => null)
+      if (snap && snap.ok && snap.data) { text = String(snap.data.snapshot || ""); title = snap.data.title || title; finalUrl = snap.data.url || finalUrl }
+    }
+    if (!text.trim()) return null
+    return `HTTP ${status} for a plain fetch (the site blocks bots), so it was opened in the built-in browser and read there (tab ${tabID}; the user can see it).\nTitle: ${title || "(untitled)"}\nURL: ${finalUrl}\n\n${clip(text.replace(/\n{3,}/g, "\n\n"))}`
+  } catch { return null }
+}
+
+module.exports = { webfetch, isPrivateAddr, _internal: { blockedFetch, readInBrowser } }

@@ -160,13 +160,21 @@ function writtenOutside(cmd, cwd) {
   return ""
 }
 
-/** Programs that must not be stopped by name without asking (the system, browsers, editors, BDCoder). */
-const PROTECTED_PROCESS = /^(?:explorer|svchost|csrss|lsass|winlogon|wininit|services|smss|dwm|system|registry|fontdrvhost|sihost|ctfmon|spoolsv|msmpeng|securityhealthservice|searchhost|startmenuexperiencehost|chrome|msedge|firefox|brave|opera|vivaldi|safari|code|code - insiders|devenv|idea64|pycharm64|webstorm64|bdcoder ai|bdcoder|claude|outlook|winword|excel|powerpnt|teams|slack|discord|whatsapp|telegram|zoom|launchd|kernel_task|windowserver|finder|dock|loginwindow|systemd|init|gnome-shell|xorg|plasmashell)(?:\.exe)?$/i
+/**
+ * Programs that are never stopped by name without asking: Windows / macOS /
+ * Linux's own parts (stopping them freezes or logs out the computer), security
+ * software, and BDCoder itself. Every other app (browsers, editors, chat apps,
+ * games, emulators) is closed without asking in Auto: the owner wants "close X"
+ * to just happen, with one line in the chat saying what was closed.
+ */
+const PROTECTED_PROCESS = /^(?:explorer|svchost|csrss|lsass|lsaiso|winlogon|wininit|services|smss|dwm|system|idle|registry|fontdrvhost|sihost|ctfmon|spoolsv|conhost|audiodg|runtimebroker|msmpeng|mssense|nissrv|securityhealthservice|securityhealthsystray|smartscreen|searchhost|startmenuexperiencehost|shellexperiencehost|textinputhost|lockapp|userinit|bdcoder ai|bdcoder|launchd|kernel_task|windowserver|finder|dock|loginwindow|systemd|init|gnome-shell|xorg|plasmashell)(?:\.exe)?$/i
 
-/** Stopping programs by name: asks for the system, browsers, editors and BDCoder itself, or "everything". */
+/** Stopping programs by name: asks only for the system's own parts, security software, BDCoder itself, or "everything". */
 function killsProtected(text) {
   const names = []
   for (const m of text.matchAll(/\btaskkill(?:\.exe)?\b[^;|&]*?\/IM\s+("[^"]*"|\S+)/gi)) names.push(m[1])
+  // the admin-prompt form: Start-Process taskkill -Verb RunAs -ArgumentList '/F','/IM','name.exe'
+  for (const m of text.matchAll(/['"]\/IM['"]\s*,\s*['"]([^'"]+)['"]/gi)) names.push(m[1])
   for (const m of text.matchAll(/\b(?:killall|pkill)\s+(?:-\S+\s+)*("[^"]*"|\S+)/gi)) names.push(m[1])
   for (const m of text.matchAll(/\bStop-Process\b[^;|&]*?-Name\s+("[^"]*"|[^\s;|&]+)/gi)) names.push(...m[1].replace(/["']/g, "").split(","))
   for (const raw of names) {
@@ -213,7 +221,7 @@ function shellSegment(cmd, cwd) {
     if (why) return ask(why)
   }
   const killed = killsProtected(text)
-  if (killed) return ask(`stops ${killed === "every program" ? killed : "a program the user needs (" + killed + ")"}`)
+  if (killed) return ask(`stops ${killed === "every program" ? killed : "a part of the system the computer needs (" + killed + ")"}`)
   const outside = writtenOutside(text, cwd)
   if (outside) return ask(`changes something outside the project (${outside})`)
   return ok("ordinary work inside the project")

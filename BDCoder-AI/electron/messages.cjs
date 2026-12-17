@@ -59,7 +59,7 @@ function convertMessages(session) {
       if (text) content.push({ type: "text", text })
       // media parts so renderSessionHistory() can show the sent images as thumbnails
       for (const im of images) content.push({ type: "media", mime: im.mime, dataUrl: `data:${im.mime};base64,${im.data}` })
-      out.push({ id: `msg-${i}`, type: "user", content, metadata: { displayText: text }, time: { created: session.updatedAt } })
+      out.push({ id: `msg-${i}`, type: "user", content, metadata: { displayText: text }, time: { created: session.updatedAt }, ...(Number(m.at) > 0 ? { sentAt: Number(m.at) } : {}) })
       flushCompactions(i)
       return
     }

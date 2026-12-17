@@ -7,7 +7,7 @@ const { THEMES, configureTheme, safeText, providerName } = require("./theme")
 const settings = require("./settings")
 const { publicData } = require("../core/control")
 
-const COMMANDS = ["help", "chat", "run", "review", "resume", "serve", "attach", "trust", "models", "provider", "fallback", "profile", "auth", "sessions", "session", "compact", "undo", "redo", "steps", "diff", "usage", "skills", "playbooks", "agents", "recipes", "mcp", "plugins", "extensions", "tools", "doctor", "memory", "config", "access", "computer", "search", "lsp", "ide", "connectors", "schedule", "permissions", "locks", "forms", "crew", "shells", "shell", "trail", "todos", "browser", "marketplace", "registry", "theme", "init", "completion"]
+const COMMANDS = ["help", "chat", "run", "review", "resume", "serve", "attach", "trust", "models", "provider", "fallback", "profile", "auth", "sessions", "session", "compact", "undo", "redo", "steps", "diff", "usage", "skills", "playbooks", "agents", "recipes", "mcp", "plugins", "extensions", "tools", "doctor", "memory", "config", "access", "admin-helper", "computer", "search", "lsp", "ide", "connectors", "schedule", "permissions", "locks", "forms", "crew", "shells", "shell", "trail", "todos", "browser", "marketplace", "registry", "theme", "init", "completion"]
 const HELP = `bdcoder - BDCoder coding agent CLI (the old command name vibe still works)
 
   bdcoder / bdcoder chat          interactive agent, pickers and multiline composer
@@ -510,6 +510,15 @@ async function runCommand(ctx, argv) {
         show({ access: sub, saved: true }, () => log(sub === "full" ? "Full Access saved. Permission requests auto-approved; hard Locks and agent denies still apply." : sub === "auto" ? "Auto saved. Low-risk steps run without a prompt; risky ones still ask. Hard Locks stay." : "Ask before changes saved."))
       }
       break
+    case "admin-helper": {
+      // Windows: one admin prompt turns on a helper that can only stop programs running as administrator
+      const helper = require("../core/admin-helper")
+      if (!helper.supported()) { show({ supported: false }, () => log("The admin helper is for Windows only.")); break }
+      if (!sub || sub === "status") { const st = helper.status(); show(st, () => log(st.installed ? "Admin helper: on (programs that run as administrator can be closed without a prompt)." : "Admin helper: off. Turn it on with: bdcoder admin-helper on")); break }
+      if (sub === "on" || sub === "install") { log("Windows will ask for permission once: click Yes."); const st = await helper.install(); show(st, () => log("Admin helper is on. It can only stop programs; it never stops Windows or security programs.")); break }
+      if (sub === "off" || sub === "remove") { log("Windows will ask for permission once: click Yes."); const st = await helper.remove(); show(st, () => log("Admin helper is off.")); break }
+      throw new Error("Use bdcoder admin-helper on, off or status.")
+    }
     case "schedule":
     case "schedules": {
       // Same schedules as the Schedules page in the app (~/.bdcoder/schedules.json).

@@ -427,6 +427,7 @@ window.addEventListener("resize", () => {
 loadModelLabel()
 loadAuthInfo()
 loadWorkspaces()
+void seedFolderTrust()
 restoreActiveProject()
 refreshAuthUI()
 refreshCliStatus()

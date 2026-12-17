@@ -36,7 +36,7 @@ const scroll = app.slice(app.indexOf("var chatFollowing"), app.indexOf("function
 assert(scroll.includes("} else if (!chatUserAway && (chatFollowing || nearBottom())) {"), "follows by where the user was")
 // It glides to the newest line (a paragraph used to snap the chat 50-74px up in one frame).
 assert(scroll.includes("function glideStep()") && scroll.includes("Math.max(2, dist * 0.22)"), "glides instead of snapping")
-assert(scroll.includes("if (!window.vibeChatGliding) {") && scroll.includes("} else chatFollowing = nearBottom()"), "a glide is not mistaken for the user scrolling")
+assert(scroll.includes("if (!window.vibeChatGliding) {") && /\} else \{\n[^}]*chatFollowing = true\n\s*\}/.test(scroll.replace(/\r\n/g, "\n")), "a glide, or any scroll the user did not make, is not mistaken for the user scrolling up")
 // Scrolling up by hand stops following and the glide at once.
 assert.match(scroll, /const stop = \(\) => \{ chatFollowing = false;[\s\S]*"wheel"[\s\S]*deltaY < 0 && !innerScroller\(event\.target\)\) stop\(\)/)
 assert(steady.includes("!!window.vibeChatGliding ||"), "the steady chat treats a glide as following")

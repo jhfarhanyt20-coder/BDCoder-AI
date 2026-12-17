@@ -289,7 +289,7 @@ const logArgs = (name, a) => (name === "computer_type" ? { ...a, text: `[${Strin
 
 const screenshot = tool(
   "computer_screenshot",
-  `See the screen. Returns a plain image of the screen plus a numbered list of the buttons, fields and menus of the window in front ([N] type "name" at (x, y) in the image). Use those numbers with computer_click / computer_type. ${GUIDE}`,
+  `See the screen. Returns a plain image of the WHOLE screen (every monitor, the taskbar included) plus a numbered list of the buttons, fields and menus of the window in front ([N] type "name" at (x, y) in the image). Use those numbers with computer_click / computer_type. ${GUIDE}`,
   { window: windowProp },
   [],
   "look",
@@ -303,7 +303,8 @@ const screenshot = tool(
         if (ex.isOwnWindow(fg)) await ex.ensureFront(ex.target.hwnd, `"${ex.target.title}"`)
       } catch {}
     }
-    const shot = await captureClean(ctx, ex, { hwnd: a.window || "", marks: true, draw: false, maxW: 1280, maxH: 800, quality: 80 }, 30000)
+    // the picture is always the whole screen, taskbar included; "window" only picks whose controls are numbered
+    const shot = await captureClean(ctx, ex, { hwnd: a.window || "", full: true, marks: true, draw: false, maxW: 1280, maxH: 800, quality: 80 }, 30000)
     ex.lastShot = { x: shot.x, y: shot.y, w: shot.w, h: shot.h, scale: shot.scale, sentW: shot.sentW, sentH: shot.sentH, at: Date.now() }
     ex.elementsWindow = shot.window && shot.window.hwnd ? shot.window : null
     ex.lastElementsList = shot.elements || []
@@ -316,7 +317,7 @@ const screenshot = tool(
     }
     const lines = elementLines(shot.elements).map((line, i) => line + at((shot.elements || [])[i]))
     const text = [
-      `Screenshot ${shot.sentW}x${shot.sentH} pixels${a.window ? " of one window" : " of the whole screen"}. ${fgLine(shot.foreground)}`,
+      `Screenshot ${shot.sentW}x${shot.sentH} pixels of the whole screen (taskbar included). ${fgLine(shot.foreground)}`,
       lines.length
         ? `Numbered elements in "${(shot.window && shot.window.title) || "the window in front"}" (use element=N):\n${lines.join("\n")}`
         : "No numbered elements were found in this window (common in browsers and games): use x/y in the image pixels instead.",

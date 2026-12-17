@@ -1098,6 +1098,18 @@ const handlers = {
   voiceEndpointGet: async () => require("../core/voice").voiceEndpoint(engine.home),
   voiceEndpointSet: async (a = {}) => require("../core/voice").setVoiceEndpoint(engine.home, { baseURL: a.baseURL, apiKey: a.apiKey, model: a.model }),
   voiceEndpointClear: async () => require("../core/voice").clearVoiceEndpoint(engine.home),
+  // Settings > Computer Use > Admin helper (Windows: one UAC prompt to turn on or off)
+  // Adding a folder: "Do you trust the files in this folder?" (asked once per folder)
+  folderTrustStatus: async (a = {}) => {
+    const dir = String(a.directory || "")
+    if (!dir) return { trusted: false, tools: [] }
+    const tools = trust.projectFiles(dir).map((file) => path.relative(dir, file).replace(/\\/g, "/")).slice(0, 12)
+    return { trusted: trust.isFolderTrusted(dir, home), tools }
+  },
+  folderTrustSet: async (a = {}) => { if (!a.directory) throw new Error("No folder given."); return trust.trustFolder(String(a.directory), home) },
+  folderTrustSeed: async (a = {}) => trust.seedTrustedFolders(a.directories, home),
+  adminHelperStatus: async () => require("../core/admin-helper").status(),
+  adminHelperSet: async (a = {}) => { const h = require("../core/admin-helper"); return a.on ? h.install() : h.remove() },
   stylesList: async (a = {}) => require("../core/styles").listStyles({ home: engine.home, dir: a.directory || currentDirectory }).map(({ text, file, ...rest }) => ({ ...rest, preview: String(text || "").slice(0, 200) })),
   sessionStyle: async (a = {}) => {
     const s = requireSession(idOf(a))
@@ -1748,7 +1760,7 @@ const handlers = {
 }
 
 const preloadNames = [
-  "info","setMode","windowTheme","windowMinimize","windowMaximize","windowClose","trustList","trustRevoke","getAllUsage","clearSessionRules","planMode","composerGet","composerSet","voiceStatus","voiceTranscribe","voiceEndpointGet","voiceEndpointSet","voiceEndpointClear","stylesList","sessionStyle","tetherStatus","tetherAttach","browserCreateTab","browserCloseTab","browserListTabs","browserCurrent","browserNavigate","browserScreenshot","browserEvaluate","browserSnapshot","browserClick","browserFill","browserPress","browserScroll","browserClickAt","browserType",
+  "info","setMode","windowTheme","windowMinimize","windowMaximize","windowClose","trustList","trustRevoke","getAllUsage","clearSessionRules","planMode","composerGet","composerSet","voiceStatus","voiceTranscribe","voiceEndpointGet","voiceEndpointSet","voiceEndpointClear","adminHelperStatus","adminHelperSet","folderTrustStatus","folderTrustSet","folderTrustSeed","stylesList","sessionStyle","tetherStatus","tetherAttach","browserCreateTab","browserCloseTab","browserListTabs","browserCurrent","browserNavigate","browserScreenshot","browserEvaluate","browserSnapshot","browserClick","browserFill","browserPress","browserScroll","browserClickAt","browserType",
   "listSessions","sideNotes","createSession","getMessages","renameSession","deleteSession","revertSession","undoSession","listSnapshots","listStepSnapshots","previewSnapshot","undoStepSession","redoSession","listRedo","getTrail","prompt","queuePrompt","resumeRun","interrupt","compactSession","getCompactionSettings","setCompactionSettings","configCheck",
   "listShells","shellOutput","shellInput","backgroundSession","backgroundShell","cancelShell","setPermissions","listPermissionRequests","replyPermission","listForms","replyForm","cancelForm",
   "listModels","listAllModels","listModelLimits","setModel","providerCatalog","providerList","providerSave","providerRemove","providerDraftSave","providerDraftLoad","providerDraftRemove","providerDisabled","providerKey","providerModels","providerModel","providerMeta","fallbackGet","fallbackSave","fallbackReset",

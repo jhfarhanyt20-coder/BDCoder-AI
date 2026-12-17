@@ -18,7 +18,7 @@
  */
 const { envGet } = require("../env")
 
-const WORK_BEFORE_LIST = 4
+const WORK_BEFORE_LIST = 2 // even a small job gets a list (the owner's rule)
 const WORK_TOOLS = new Set(["write", "edit", "multiedit", "apply_patch", "notebook_edit", "bash", "shell"])
 
 function guardOn(env = process.env) {

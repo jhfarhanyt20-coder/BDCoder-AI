@@ -67,10 +67,27 @@ window.vibeChatFollowing = () => chatFollowing && !chatUserAway
         // Back at the very bottom by the user's own scrolling: follow again.
         if (el.scrollHeight - el.scrollTop - el.clientHeight <= 6) { chatUserAway = false; chatFollowing = true }
         else chatFollowing = false
-      } else chatFollowing = nearBottom()
+      } else {
+        // Only the user's own move up (wheel, keys, scroll bar: see stop()) ends
+        // following. A scroll the user did not make (the page settling after a
+        // big block, a tool row growing) used to read as "far from the bottom"
+        // and quietly stopped the chat from coming along with the agent.
+        chatFollowing = true
+      }
     }
     anchor()
   }, { passive: true })
+  // Whatever lands in the chat (text, tool rows, outputs, the live "writing…"
+  // row, Computer Use steps) brings it along while the user has not scrolled
+  // up, even where the code that added it did not ask to scroll.
+  if (typeof MutationObserver === "function") {
+    let queued = false
+    new MutationObserver(() => {
+      if (queued || chatUserAway || !chatFollowing) return
+      queued = true
+      requestAnimationFrame(() => { queued = false; if (!chatUserAway && chatFollowing) scrollChat() })
+    }).observe(el, { childList: true, subtree: true, characterData: true })
+  }
   // Scrolling up by hand stops following (and any glide) at once, before the
   // next streamed word could pull the chat back down.
   const stop = () => { chatFollowing = false; chatUserAway = true; window.vibeChatGliding = false; if (chatGlide) cancelAnimationFrame(chatGlide); chatGlide = 0; anchor() }
@@ -85,6 +102,7 @@ window.vibeChatFollowing = () => chatFollowing && !chatUserAway
   el.addEventListener("wheel", (event) => { if (event.deltaY < 0 && !innerScroller(event.target)) stop() }, { passive: true })
   el.addEventListener("keydown", (event) => { if (["ArrowUp", "PageUp", "Home"].includes(event.key)) stop() })
   el.addEventListener("pointerdown", (event) => { if (event.offsetX > el.clientWidth) stop() }) // the scroll bar
+  el.addEventListener("touchmove", () => stop(), { passive: true }) // a finger on a touch screen
 }
 
 function updateJumpButton() {
@@ -161,12 +179,71 @@ function addMsg(role, text, cls = "", images = []) {
       img.loading = "lazy"
       box.appendChild(img)
     }
-    if (box.children.length) bubble.appendChild(box)
+    // your own pictures sit above your message as their own cards (like Claude)
+    if (box.children.length) {
+      if (role === "user") { box.classList.add("msg-imgs-above"); el.insertBefore(box, bubble) }
+      else bubble.appendChild(box)
+    }
   }
+  if (role === "user") el.appendChild(userMetaRow(text))
   if (role === "assistant" && cls === "commentary") appendTimeline(el, "commentary")
   else $("messages").appendChild(el)
   scrollChat()
   return bubble
+}
+
+/* ---------- under your message: when it was sent, edit, copy ---------- */
+const META_ICON = {
+  copy: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 3.2V3a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.3"/></svg>',
+  done: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg>',
+  edit: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 2.5l3 3L6 13H3v-3z"/></svg>',
+}
+/** "just now", "5 minutes ago", "3 hours ago", "yesterday", "Dec 17" */
+function sentAgo(at) {
+  const t = Number(at)
+  if (!t) return ""
+  const s = Math.max(0, (Date.now() - t) / 1000)
+  if (s < 45) return "just now"
+  const m = Math.round(s / 60)
+  if (m < 60) return m === 1 ? "1 minute ago" : `${m} minutes ago`
+  const h = Math.round(m / 60)
+  if (h < 24) return h === 1 ? "1 hour ago" : `${h} hours ago`
+  const d = Math.round(h / 24)
+  if (d === 1) return "yesterday"
+  if (d < 7) return `${d} days ago`
+  return new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" })
+}
+function paintSentTimes(root = document) {
+  for (const el of root.querySelectorAll(".msg.user .msg-time")) {
+    const at = Number(el.closest(".msg")?.dataset.at)
+    el.textContent = sentAgo(at)
+    el.title = at ? new Date(at).toLocaleString() : ""
+  }
+}
+setInterval(() => paintSentTimes(), 60 * 1000)
+function userMetaRow(text) {
+  const row = document.createElement("div")
+  row.className = "msg-meta"
+  const time = document.createElement("span")
+  time.className = "msg-time"
+  const copy = document.createElement("button")
+  copy.type = "button"
+  copy.className = "msg-act msg-copy"
+  copy.title = "Copy"
+  copy.setAttribute("aria-label", "Copy this message")
+  copy.innerHTML = META_ICON.copy
+  copy.onclick = (e) => {
+    e.stopPropagation()
+    const msg = copy.closest(".msg")
+    const t = (msg && msg.dataset.text) || text || ""
+    const done = () => { copy.innerHTML = META_ICON.done; copy.classList.add("done"); clearTimeout(copy._t); copy._t = setTimeout(() => { copy.innerHTML = META_ICON.copy; copy.classList.remove("done") }, 1500) }
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(t).then(done, done)
+    else done()
+  }
+  row.append(time, copy)
+  // the time shows once the message is in the page
+  requestAnimationFrame(() => { const msg = row.closest(".msg"); if (msg && !msg.dataset.at) msg.dataset.at = String(Date.now()); paintSentTimes(msg || document) })
+  return row
 }
 
 /** Pull image data URLs out of a stored user message (v2 media/file parts). */
@@ -902,6 +979,8 @@ function renderHistoryMessages(msgs, { editable = true, usageRing = true, retryR
       const images = userMessageImages(m)
       if (text || images.length) {
         const bubble = addMsg("user", text, "", images)
+        const row = bubble.closest(".msg")
+        if (row) { if (m.sentAt) row.dataset.at = String(m.sentAt); else row.dataset.at = "0" }
         if (editable) attachUserActions(bubble, text, m.id)
         else bubble.closest(".msg")?.querySelector(".who")?.replaceChildren(document.createTextNode("Task"))
       }
@@ -971,15 +1050,19 @@ function attachUserActions(bubble, text, messageID) {
   msg.dataset.msgId = messageID || ""
   const btn = document.createElement("button")
   btn.type = "button"
-  btn.className = "msg-edit"
+  btn.className = "msg-edit msg-act"
   btn.title = "Edit and resend"
   btn.setAttribute("aria-label", "Edit and resend")
-  btn.textContent = "✎"
+  btn.innerHTML = META_ICON.edit
   btn.onclick = (e) => {
     e.stopPropagation()
     beginEditMessage(msg)
   }
-  msg.appendChild(btn)
+  // in the line under the message, before Copy (like Claude)
+  const meta = msg.querySelector(":scope > .msg-meta")
+  const copy = meta && meta.querySelector(".msg-copy")
+  if (meta) meta.insertBefore(btn, copy || null)
+  else msg.appendChild(btn)
   return bubble
 }
 

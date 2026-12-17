@@ -35,6 +35,11 @@ const api = {
   voiceEndpointGet: call("voiceEndpointGet"),
   voiceEndpointSet: call("voiceEndpointSet"),
   voiceEndpointClear: call("voiceEndpointClear"),
+  folderTrustStatus: call("folderTrustStatus"),
+  folderTrustSet: call("folderTrustSet"),
+  folderTrustSeed: call("folderTrustSeed"),
+  adminHelperStatus: call("adminHelperStatus"),
+  adminHelperSet: call("adminHelperSet"),
   stylesList: call("stylesList"),
   sessionStyle: call("sessionStyle"),
 

@@ -10,7 +10,6 @@
   <link rel="stylesheet" href="vendor/codemirror/addon-dialog.css" />
   <link rel="stylesheet" href="theme.css" />
   <link rel="stylesheet" href="skin.css" />
-  <link rel="stylesheet" href="obsidian.css" />
   <link rel="stylesheet" href="polish.css" />
   <link rel="stylesheet" href="composer-extras.css" />
   <link rel="stylesheet" href="themes-pro.css" />
@@ -76,8 +75,8 @@
           <span class="side-section-title">Workspace</span>
           <span class="side-section-tools">
             <button class="mini-icon" id="btn-add-workspace" title="Add workspace">＋</button>
-            <button class="mini-icon" title="Filter">▽</button>
-            <button class="mini-icon" title="Search">⌕</button>
+            <button class="mini-icon" id="btn-ws-filter" type="button" title="Sort and filter folders" aria-haspopup="menu" aria-expanded="false">▽</button>
+            <button class="mini-icon" id="btn-ws-search" type="button" title="Search chats and folders" aria-expanded="false">⌕</button>
             <button class="mini-icon" id="btn-clear-workspaces" title="Clear all">🗑</button>
           </span>
         </div>
@@ -233,8 +232,41 @@
         <textarea id="subagent-input" rows="2" placeholder="Send a follow-up to this subagent…"></textarea>
         <button class="send" id="subagent-send" type="button" title="Resume subagent">↑</button>
       </div>
-      <div class="composer" id="composer">
-        <div class="composer-chips">
+      <div class="composer vc-split" id="composer">
+        <!-- the box: what you type, +, mic and send; the rest sits in the line under it -->
+        <div class="composer-box" id="composer-box">
+          <textarea id="input" rows="2"
+            placeholder="Ask BDCoder, type @ to add files, / for recipes, $ for playbooks, # to link chats"></textarea>
+
+          <div class="attach-tray" id="attach-tray" hidden></div>
+
+          <div class="composer-foot">
+            <button class="icon-btn" id="btn-attach" title="Attach">＋</button>
+            <span class="voice-wrap" id="voice-wrap">
+              <button class="icon-btn voice-btn" id="btn-voice" type="button" title="Voice input: speak, then check the text before sending (right-click for the speech-to-text API)" aria-pressed="false"><svg class="mic-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/></svg></button>
+              <button class="voice-more" id="btn-voice-more" type="button" title="Speech-to-text API" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg></button>
+              <form class="voice-pop" id="voice-pop" hidden autocomplete="off">
+                <div class="vp-head">Speech-to-text API</div>
+                <div class="vp-sub" id="vp-status">Any OpenAI-style whisper API (OpenAI, Groq, a local whisper server).</div>
+                <label class="vp-field"><span>Base URL</span><input id="vp-base" type="text" spellcheck="false" placeholder="https://api.groq.com/openai/v1" /></label>
+                <label class="vp-field"><span>API key</span><input id="vp-key" type="password" spellcheck="false" placeholder="paste the key" /></label>
+                <label class="vp-field"><span>Model</span><input id="vp-model" type="text" spellcheck="false" placeholder="whisper-large-v3-turbo" /></label>
+                <label class="vp-check"><input id="vp-live" type="checkbox" /> <span>Show words while speaking <small>(sends the audio a few times, so a paid API costs a little more)</small></span></label>
+                <div class="vp-err" id="vp-err" hidden></div>
+                <div class="vp-actions">
+                  <button type="button" class="vp-btn ghost" id="vp-auto" title="Use the chat's provider, an Audio provider or a local whisper">Use automatic</button>
+                  <span class="vp-gap"></span>
+                  <button type="button" class="vp-btn ghost" id="vp-cancel">Cancel</button>
+                  <button type="submit" class="vp-btn primary" id="vp-save">Save</button>
+                </div>
+              </form>
+            </span>
+            <span class="spacer"></span>
+            <span class="run-badge" id="run-badge" hidden>● Running</span>
+            <button class="send" id="btn-send" title="Send">↑</button>
+          </div>
+        </div>
+        <div class="composer-under" id="composer-under">
           <button class="chip" id="chip-project" title="Choose a project directory">
             <span class="chip-ic">▣</span>
             <span id="chip-project-label">Select project</span>
@@ -244,35 +276,7 @@
             <span class="chip-ic">⑂</span> <span id="chip-branch-label"></span>
             <span class="chev">▾</span>
           </button>
-        </div>
-
-        <textarea id="input" rows="2"
-          placeholder="Ask BDCoder, type @ to add files, / for recipes, $ for playbooks, # to link chats"></textarea>
-
-        <div class="attach-tray" id="attach-tray" hidden></div>
-
-        <div class="composer-foot">
-          <button class="icon-btn" id="btn-attach" title="Attach">＋</button>
-          <span class="voice-wrap" id="voice-wrap">
-            <button class="icon-btn voice-btn" id="btn-voice" type="button" title="Voice input: speak, then check the text before sending (right-click for the speech-to-text API)" aria-pressed="false"><svg class="mic-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/></svg></button>
-            <button class="voice-more" id="btn-voice-more" type="button" title="Speech-to-text API" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg></button>
-            <form class="voice-pop" id="voice-pop" hidden autocomplete="off">
-              <div class="vp-head">Speech-to-text API</div>
-              <div class="vp-sub" id="vp-status">Any OpenAI-style whisper API (OpenAI, Groq, a local whisper server).</div>
-              <label class="vp-field"><span>Base URL</span><input id="vp-base" type="text" spellcheck="false" placeholder="https://api.groq.com/openai/v1" /></label>
-              <label class="vp-field"><span>API key</span><input id="vp-key" type="password" spellcheck="false" placeholder="paste the key" /></label>
-              <label class="vp-field"><span>Model</span><input id="vp-model" type="text" spellcheck="false" placeholder="whisper-large-v3-turbo" /></label>
-              <label class="vp-check"><input id="vp-live" type="checkbox" /> <span>Show words while speaking <small>(sends the audio a few times, so a paid API costs a little more)</small></span></label>
-              <div class="vp-err" id="vp-err" hidden></div>
-              <div class="vp-actions">
-                <button type="button" class="vp-btn ghost" id="vp-auto" title="Use the chat's provider, an Audio provider or a local whisper">Use automatic</button>
-                <span class="vp-gap"></span>
-                <button type="button" class="vp-btn ghost" id="vp-cancel">Cancel</button>
-                <button type="submit" class="vp-btn primary" id="vp-save">Save</button>
-              </div>
-            </form>
-          </span>
-          <span class="vim-badge" id="vim-badge" hidden>INSERT</span>
+          <span class="under-dot" aria-hidden="true"></span>
           <div class="menu-wrap">
             <button class="mode-pill" id="btn-access" title="Permission mode">
               <span class="ic">🛡</span> <span id="access-label">Auto</span>
@@ -325,6 +329,19 @@
             </div>
           </div>
           <div class="menu-wrap">
+            <button class="mode-pill" id="btn-rewind" title="Preview or rewind agent file changes">
+              <span class="ic">↶</span><span>Rewind</span>
+            </button>
+            <div class="drop-menu rewind-menu" id="rewind-menu" hidden>
+              <div class="drop-title">Rewind changes</div>
+              <div class="rewind-summary" id="rewind-summary">No captured changes in this session.</div>
+              <div class="rewind-files" id="rewind-files"></div>
+              <button class="drop-item" id="rewind-step" type="button">Undo latest step<small>Restore files and tool history from that step</small></button>
+              <button class="drop-item" id="rewind-turn" type="button">Undo latest turn<small>Restore the latest user turn that changed files</small></button>
+              <button class="drop-item" id="rewind-redo" type="button">Redo<small>Restore the most recently rewound state</small></button>
+            </div>
+          </div>
+          <div class="menu-wrap">
             <button class="ctx-btn unknown" id="btn-ctx" title="Context window usage" aria-label="Context window usage">
               <svg class="ctx-svg" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
                 <circle class="ctx-track" cx="12" cy="12" r="9" />
@@ -360,21 +377,7 @@
               <div class="ctx-note">Manual and automatic summaries always use the model selected in ChatComposer.</div>
             </div>
           </div>
-          <div class="menu-wrap">
-            <button class="mode-pill" id="btn-rewind" title="Preview or rewind agent file changes">
-              <span class="ic">↶</span><span>Rewind</span>
-            </button>
-            <div class="drop-menu rewind-menu" id="rewind-menu" hidden>
-              <div class="drop-title">Rewind changes</div>
-              <div class="rewind-summary" id="rewind-summary">No captured changes in this session.</div>
-              <div class="rewind-files" id="rewind-files"></div>
-              <button class="drop-item" id="rewind-step" type="button">Undo latest step<small>Restore files and tool history from that step</small></button>
-              <button class="drop-item" id="rewind-turn" type="button">Undo latest turn<small>Restore the latest user turn that changed files</small></button>
-              <button class="drop-item" id="rewind-redo" type="button">Redo<small>Restore the most recently rewound state</small></button>
-            </div>
-          </div>
-          <span class="run-badge" id="run-badge" hidden>● Running</span>
-          <button class="send" id="btn-send" title="Send">↑</button>
+          <span class="vim-badge" id="vim-badge" hidden>INSERT</span>
         </div>
       </div>
     </main>
@@ -734,10 +737,9 @@
             <div class="s-row">
               <div class="s-col">
                 <div class="s-name">App theme</div>
-                <div class="s-desc">Choose Obsidian, dark, AMOLED (pure black), Ember (warm dark), Midnight, Slate, Forest, Royal, light, Paper (clean light), or follow the system theme. The chat, settings, and every popup follow it.</div>
+                <div class="s-desc">Open the list and move the mouse over the themes: the whole app shows each one live. Click to keep it. The chat, settings and every popup follow it.</div>
               </div>
-              <select class="s-input s-select-compact" id="theme-select">
-                <option value="obsidian">◆ Obsidian</option>
+              <select class="s-input s-select-compact theme-select-quiet" id="theme-select" aria-label="App theme">
                 <option value="dark">🌙 Dark</option>
                 <option value="amoled">🌑 AMOLED</option>
                 <option value="ember">🔥 Ember (warm)</option>
@@ -745,10 +747,13 @@
                 <option value="slate">🪨 Slate (graphite)</option>
                 <option value="forest">🌲 Forest (green)</option>
                 <option value="royal">💜 Royal (indigo)</option>
+                <option value="carbon">⬛ Carbon (neutral dark)</option>
                 <option value="light">☀️ Light</option>
                 <option value="paper">📄 Paper (clean light)</option>
+                <option value="mist">🌫 Mist (soft light)</option>
                 <option value="system">🖥 Follow the system</option>
               </select>
+              <div class="theme-pick" id="theme-pick"></div>
             </div>
           </div>
 
@@ -1031,6 +1036,13 @@
                 <div class="s-desc" id="computer-use-desc">Let the agent see your screen and use the mouse and keyboard to do tasks for you — for example, open and test an app it built. Press Ctrl+Alt+Esc anytime to stop it.</div>
               </div>
               <div class="toggle on" id="toggle-computer-use" role="switch" aria-checked="true" tabindex="0"></div>
+            </div>
+            <div class="s-row" id="admin-helper-row">
+              <div class="s-col">
+                <div class="s-name">Admin helper for closing programs</div>
+                <div class="s-desc" id="admin-helper-desc">Some programs run as administrator (games, key and mouse tools), and Windows does not let BDCoder close them. Turn this on once (Windows asks you one time) and the agent can close them when you ask. It can only stop programs; it never stops Windows or security programs. Windows only.</div>
+              </div>
+              <button class="save-btn ghost" id="admin-helper-btn" type="button">Turn on</button>
             </div>
           </div>
         </div>

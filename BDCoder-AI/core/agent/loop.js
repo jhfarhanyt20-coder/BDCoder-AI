@@ -16,6 +16,7 @@ const { sleep } = require("../util")
 const repeatGuard = require("./repeat-guard")
 const verifyGuard = require("./verify-guard")
 const todoGuard = require("./todo-guard")
+const { killHint } = require("./kill-help")
 
 /**
  * A tool call still being written by the model (partial JSON): which file it
@@ -717,7 +718,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
         for (const file of prompt.files || []) {
           if (file?.data && String(file.mime || "").startsWith("image/")) parts.push({ type: "image", mime: file.mime, data: file.data })
         }
-        session.messages.push({ role: "user", parts, turn: session.turnSeq, pendingID: prompt.id })
+        session.messages.push({ role: "user", parts, turn: session.turnSeq, pendingID: prompt.id, at: Date.now() })
       }
       const listNote = todoWatch.onNewPrompt(session)
       const lastPrompt = session.messages[session.messages.length - 1]
@@ -1025,6 +1026,8 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
       if (prepNotes.length && !isError) out = `${out}
 (note: ${prepNotes.join("; ")})`
       out = String(out == null ? "" : out) + noteOutcome(shown, c.args, isError)
+      // a program running as administrator: show the admin-prompt way to stop it
+      out += killHint(shown, c.args, out)
       verifyWatch.note(shown, c.args, isError, out)
       todoWatch.note(shown, isError)
       const durationMs = elapsed()

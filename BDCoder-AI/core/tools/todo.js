@@ -4,7 +4,7 @@
 const todowrite = {
   name: "todowrite",
   description:
-    "Create/update the task list for a big multi-step job. Send the WHOLE list every time. Statuses: pending, in_progress, completed. Do not use for simple one-off tasks.",
+    "Create/update the task list for every task that changes files or runs commands, even a small one (two steps are enough). Send the WHOLE list every time. Statuses: pending, in_progress, completed. Skip it only for a plain question or a single read.",
   parameters: {
     type: "object",
     properties: {

@@ -1,16 +1,18 @@
-/* ---------- the theme (Obsidian + original dark / amoled / light / system) ---------- */
+/* ---------- the theme (dark / amoled / light / system and the pro themes; Obsidian removed) ---------- */
 const THEME_KEY = "vibecoder.theme"
 const FONT_KEY = "vibecoder.fontScale"
 const CHAT_FONT_KEY = "vibecoder.chatFontScale"
-const THEMES = ["obsidian", "dark", "amoled", "light", "system", "ember", "midnight", "slate", "forest", "royal", "paper"]
+const THEMES = ["dark", "amoled", "light", "system", "ember", "midnight", "slate", "forest", "royal", "paper", "carbon", "mist"]
 // light themes: the native title bar and window frame go light with them
-const LIGHT_THEMES = new Set(["light", "paper"])
+const LIGHT_THEMES = new Set(["light", "paper", "mist"])
 // a first start (no saved choice) uses AMOLED, pure black
 const DEFAULT_THEME = "amoled"
 
 function currentTheme() {
   try {
-    const t = localStorage.getItem(THEME_KEY)
+    let t = localStorage.getItem(THEME_KEY)
+    // Obsidian was removed: a saved Obsidian becomes Carbon (closest neutral dark)
+    if (t === "obsidian") { t = "carbon"; localStorage.setItem(THEME_KEY, t) }
     return THEMES.includes(t) ? t : DEFAULT_THEME
   } catch {
     return DEFAULT_THEME
@@ -116,7 +118,129 @@ function applyChatFontScale(px, save = true) {
   }
 }
 
-$("theme-select")?.addEventListener("change", (e) => applyTheme(e.target.value))
+$("theme-select")?.addEventListener("change", (e) => { applyTheme(e.target.value); paintThemeGrid() })
+
+/* ---------- theme cards: point at one to see the app in it, click to keep it ---------- */
+// Each card shows that theme's own colours, read once by switching the page's
+// theme inside one task (no paint happens in between, so nothing flickers).
+let themeSwatches = null
+function readThemeSwatches() {
+  const root = document.documentElement
+  const keep = root.dataset.theme
+  const out = {}
+  for (const t of THEMES) {
+    root.dataset.theme = resolvedTheme(t)
+    const css = getComputedStyle(root)
+    const v = (n) => css.getPropertyValue(n).trim()
+    out[t] = { bg: v("--bg-main") || v("--bg"), side: v("--bg") || v("--bg-main"), panel: v("--panel"), border: v("--border"), text: v("--text"), muted: v("--muted"), accent: v("--accent") }
+  }
+  root.dataset.theme = keep
+  return out
+}
+let themePreviewing = false
+function previewTheme(t) {
+  themePreviewing = true
+  document.documentElement.dataset.theme = resolvedTheme(t)
+}
+function endThemePreview() {
+  if (!themePreviewing) return
+  themePreviewing = false
+  document.documentElement.dataset.theme = resolvedTheme(currentTheme())
+  syncWindowTheme()
+}
+/* The theme list: a dropdown like before, but moving the mouse down the open
+   list shows the whole app in each theme live; a click keeps it; leaving the
+   list, Escape or a click outside puts the kept theme back. (A native <select>
+   list tells the page nothing while the mouse moves over it, so this is ours.) */
+function closeThemeList(revert = true) {
+  const list = $("theme-pick-list")
+  if (list) list.hidden = true
+  $("theme-pick-btn")?.setAttribute("aria-expanded", "false")
+  if (revert) endThemePreview()
+}
+function paintThemeGrid() {
+  const host = $("theme-pick")
+  const sel = $("theme-select")
+  if (!host || !sel) return
+  if (!themeSwatches) themeSwatches = readThemeSwatches()
+  const now = currentTheme()
+  const labelOf = (opt) => opt.textContent.replace(/^[^A-Za-z]+/, "").trim()
+  const swatch = (t) => {
+    const sw = themeSwatches[t] || {}
+    const e = document.createElement("span")
+    e.className = "tpk-swatch" + (t === "system" ? " split" : "")
+    e.style.setProperty("--bg", sw.bg || "#000")
+    e.style.setProperty("--panel", sw.panel || "#222")
+    e.style.setProperty("--accent", sw.accent || "#888")
+    return e
+  }
+  const wasOpen = $("theme-pick-list") && !$("theme-pick-list").hidden
+  host.textContent = ""
+  const btn = document.createElement("button")
+  btn.type = "button"
+  btn.id = "theme-pick-btn"
+  btn.className = "tpk-btn"
+  btn.setAttribute("aria-haspopup", "listbox")
+  btn.setAttribute("aria-expanded", "false")
+  const cur = [...sel.options].find((o) => o.value === now) || sel.options[0]
+  const name = document.createElement("span")
+  name.className = "tpk-name"
+  name.textContent = labelOf(cur)
+  const chev = document.createElement("span")
+  chev.className = "tpk-chev"
+  chev.textContent = "▾"
+  btn.append(swatch(now), name, chev)
+  const list = document.createElement("ul")
+  list.id = "theme-pick-list"
+  list.className = "tpk-list"
+  list.setAttribute("role", "listbox")
+  list.hidden = !wasOpen
+  for (const opt of sel.options) {
+    const t = opt.value
+    const li = document.createElement("li")
+    li.className = "tpk-item" + (t === now ? " on" : "")
+    li.dataset.theme = t
+    li.setAttribute("role", "option")
+    li.setAttribute("aria-selected", t === now ? "true" : "false")
+    li.tabIndex = -1
+    const n = document.createElement("span")
+    n.className = "tpk-label"
+    n.textContent = labelOf(opt)
+    const tick = document.createElement("span")
+    tick.className = "tpk-tick"
+    tick.textContent = t === now ? "✓" : ""
+    li.append(swatch(t), n, tick)
+    li.addEventListener("mouseenter", () => previewTheme(t))
+    li.addEventListener("focus", () => previewTheme(t))
+    li.addEventListener("click", (e) => { e.stopPropagation(); themePreviewing = false; closeThemeList(false); applyTheme(t); paintThemeGrid() })
+    li.addEventListener("keydown", (e) => {
+      const items = [...list.querySelectorAll(".tpk-item")]
+      const i = items.indexOf(li)
+      if (e.key === "ArrowDown") { e.preventDefault(); (items[i + 1] || items[0]).focus() }
+      else if (e.key === "ArrowUp") { e.preventDefault(); (items[i - 1] || items[items.length - 1]).focus() }
+      else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); li.click() }
+      else if (e.key === "Escape") { e.preventDefault(); closeThemeList(); btn.focus() }
+    })
+    list.appendChild(li)
+  }
+  // leaving the list (without a click) shows the kept theme again; the list stays open
+  list.addEventListener("mouseleave", endThemePreview)
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation()
+    const open = list.hidden
+    list.hidden = !open
+    btn.setAttribute("aria-expanded", open ? "true" : "false")
+    if (open) (list.querySelector(".tpk-item.on") || list.firstChild)?.scrollIntoView({ block: "nearest" })
+    else endThemePreview()
+  })
+  btn.addEventListener("keydown", (e) => { if (e.key === "ArrowDown" && list.hidden) { e.preventDefault(); btn.click(); (list.querySelector(".tpk-item.on") || list.firstChild)?.focus() } })
+  host.append(btn, list)
+}
+document.addEventListener("click", (e) => { if (!e.target.closest || !e.target.closest("#theme-pick")) closeThemeList() })
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("theme-pick-list") && !$("theme-pick-list").hidden) closeThemeList() })
+// the Settings page opens: draw the list (colours read once)
+document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest('[data-page="appearance"], .settings-nav')) setTimeout(paintThemeGrid, 0) })
+setTimeout(paintThemeGrid, 0)
 $("font-size-range")?.addEventListener("input", (e) => applyFontScale(e.target.value))
 $("chat-font-size-range")?.addEventListener("input", (e) => applyChatFontScale(e.target.value))
 // the theme has to be set before the first paint -> renderer/theme.js does that

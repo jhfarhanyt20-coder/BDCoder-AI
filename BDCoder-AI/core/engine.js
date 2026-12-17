@@ -1398,7 +1398,7 @@ class Engine {
       session.messages.push({
         role: "user",
         parts,
-        ...(opts.agentOnly ? {} : { turn: session.turnSeq }),
+        ...(opts.agentOnly ? {} : { turn: session.turnSeq, at: Date.now() }), // at: when it was sent (shown under the message)
         ...(opts.pendingID ? { pendingID: opts.pendingID } : {}),
         ...(recipe ? { recipe: { id: recipe.id, agent: recipe.agent || "", model: recipe.model || "" } } : {}),
       })

@@ -730,6 +730,36 @@ $("toggle-computer-use")?.addEventListener("keydown", (e) => {
 })
 void loadComputerUse().catch(() => {})
 
+/* ---------- Settings → Computer Use → Admin helper (Windows, one prompt) ---------- */
+function paintAdminHelper(st) {
+  const btn = $("admin-helper-btn")
+  const row = $("admin-helper-row")
+  if (!btn || !row) return
+  if (st && st.supported === false) { row.hidden = true; return }
+  row.hidden = false
+  btn.dataset.on = st && st.installed ? "1" : ""
+  btn.textContent = st && st.installed ? "Turn off" : "Turn on"
+  btn.disabled = false
+}
+async function loadAdminHelper() {
+  if (typeof vibe.adminHelperStatus !== "function") return
+  const r = await vibe.adminHelperStatus()
+  if (r && r.ok !== false) paintAdminHelper(r.data ?? r)
+}
+$("admin-helper-btn")?.addEventListener("click", async () => {
+  const btn = $("admin-helper-btn")
+  if (!btn || typeof vibe.adminHelperSet !== "function") return
+  const on = !btn.dataset.on
+  btn.disabled = true
+  btn.textContent = "Waiting for Windows…"
+  const r = await vibe.adminHelperSet({ on })
+  if (r && r.ok === false) showError("Admin helper", r.error || "It could not be changed.", { key: "admin-helper" })
+  else hideError("admin-helper")
+  await loadAdminHelper().catch(() => {})
+  if (btn.disabled) { btn.disabled = false; btn.textContent = on ? "Turn on" : "Turn off" }
+})
+void loadAdminHelper().catch(() => {})
+
 /* ---------- Settings → General → Load tools on demand (Index, on by default) ---------- */
 function applyToolIndexUi(enabled, last) {
   const t = $("toggle-tool-index")
@@ -946,7 +976,7 @@ async function loadTodos() {
 function placeTodoPanel(panel) {
   const job = $("bg-job")
   const under = !!(job && !job.hidden)
-  panel.style.top = under ? "48px" : "12px"
+  panel.style.top = under ? "44px" : "6px" // a little higher than before (owner)
 }
 
 /** Keep the strip glued under the Running chip when that chip appears/disappears. */

@@ -89,18 +89,19 @@ async function main() {
   // 2. Work without a list -> reminder; list left open at the end -> sent back once to tick it off.
   {
     const r = await loopRun(function* (step, request) {
-      if (step < 4) yield { type: "tool_call", id: "b" + step, name: "bash", args: { command: "echo step" + step } }
-      else if (step === 4) {
-        assert.match(allText(lastUser(request)), /Write a task list with todowrite/, "after 4 work calls the model is reminded")
+      const W = tg.WORK_BEFORE_LIST
+      if (step < W) yield { type: "tool_call", id: "b" + step, name: "bash", args: { command: "echo step" + step } }
+      else if (step === W) {
+        assert.match(allText(lastUser(request)), /Write a task list with todowrite/, `after ${W} work calls the model is reminded`)
         yield { type: "tool_call", id: "t1", name: "todowrite", args: { todos: [{ content: "Write UI", status: "completed" }, { content: "Test build", status: "in_progress" }] } }
-      } else if (step === 5) yield { type: "text", delta: "All done." }
-      else if (step === 6) {
+      } else if (step === W + 1) yield { type: "text", delta: "All done." }
+      else if (step === W + 2) {
         const note = lastUser(request)
         assert.ok(note.parts.some((p) => p.agentOnly && /Task list still open[\s\S]*Test build/.test(p.text)), "open items are named in an agent-only note")
         yield { type: "tool_call", id: "t2", name: "todowrite", args: { todos: [{ content: "Write UI", status: "completed" }, { content: "Test build", status: "completed" }] } }
       } else yield { type: "text", delta: "All done, both steps finished." }
     })
-    assert.equal(r.requests, 8)
+    assert.equal(r.requests, tg.WORK_BEFORE_LIST + 4)
     assert.equal(r.done, "stop")
     assert.ok(r.session.todos.every((t) => t.status === "completed"), "the list ends fully ticked")
     assert.ok(r.notices.some((t) => /task list/.test(t)), "the user sees a short notice")
