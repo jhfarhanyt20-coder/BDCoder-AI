@@ -6,7 +6,7 @@ const assert = require("node:assert/strict")
 const fs = require("node:fs")
 const path = require("node:path")
 const html = fs.readFileSync(path.join(__dirname, "..", "renderer", "index.html"), "utf8").replace(/\r\n/g, "\n")
-const css = fs.readFileSync(path.join(__dirname, "..", "renderer", "polish.css"), "utf8")
+const css = fs.readFileSync(path.join(__dirname, "..", "renderer", "polish.css"), "utf8").replace(/\r\n/g, "\n")
 
 const start = html.indexOf('<div class="composer vc-split" id="composer">')
 assert.ok(start > 0, "composer wrapper")
@@ -38,7 +38,7 @@ console.log("PASS composer layout: box with + / mic / send, quiet line under it,
   assert.match(chat, /\} else \{\n[^}]*chatFollowing = true\n\s*\}/, "a scroll the user did not make never stops following")
   assert.match(chat, /el\.addEventListener\("wheel", \(event\) => \{ if \(event\.deltaY < 0 && !innerScroller\(event\.target\)\) stop\(\) \}/, "the wheel up stops it")
   assert.match(chat, /el\.addEventListener\("touchmove", \(\) => stop\(\), \{ passive: true \}\)/)
-  const features = fs.readFileSync(path.join(__dirname, "..", "renderer", "app", "features.js"), "utf8")
+  const features = fs.readFileSync(path.join(__dirname, "..", "renderer", "app", "features.js"), "utf8").replace(/\r\n/g, "\n")
   assert.match(features, /panel\.style\.top = under \? "44px" : "6px"/, "the task list sits a little higher")
   assert.match(css, /\.todo-panel\.open \{ width: 260px;/, "open task list is narrow")
   assert.match(css, /\.todo-panel\.open \.todo-list \{ max-height: min\(64vh, 560px\);/, "and tall")
@@ -73,7 +73,7 @@ console.log("PASS composer layout: box with + / mic / send, quiet line under it,
 // Themes: Carbon and Mist added; cards preview on hover, click keeps.
 {
   const act = fs.readFileSync(path.join(__dirname, "..", "renderer", "app", "activity.js"), "utf8").replace(/\r\n/g, "\n")
-  const pro = fs.readFileSync(path.join(__dirname, "..", "renderer", "themes-pro.css"), "utf8")
+  const pro = fs.readFileSync(path.join(__dirname, "..", "renderer", "themes-pro.css"), "utf8").replace(/\r\n/g, "\n")
   for (const t of ["carbon", "mist"]) {
     assert.match(html, new RegExp(`<option value="${t}">`))
     assert.match(pro, new RegExp(`html\\[data-theme="${t}"\\] \\{`))
@@ -84,9 +84,9 @@ console.log("PASS composer layout: box with + / mic / send, quiet line under it,
   assert.match(act, /li\.addEventListener\("mouseenter", \(\) => previewTheme\(t\)\)/, "moving down the open list shows each theme live")
   assert.match(act, /list\.addEventListener\("mouseleave", endThemePreview\)/, "leaving the list puts the kept theme back")
   assert.match(act, /li\.addEventListener\("click", \(e\) => \{ e\.stopPropagation\(\); themePreviewing = false; closeThemeList\(false\); applyTheme\(t\); paintThemeGrid\(\) \}\)/, "a click keeps it")
-  const cu = fs.readFileSync(path.join(__dirname, "..", "core", "tools", "computer.js"), "utf8")
+  const cu = fs.readFileSync(path.join(__dirname, "..", "core", "tools", "computer.js"), "utf8").replace(/\r\n/g, "\n")
   assert.match(cu, /captureClean\(ctx, ex, \{ hwnd: a\.window \|\| "", full: true, marks: true,/, "Computer Use screenshots are always the whole screen")
-  const helper = fs.readFileSync(path.join(__dirname, "..", "core", "computer", "helper.ps1"), "utf8")
+  const helper = fs.readFileSync(path.join(__dirname, "..", "core", "computer", "helper.ps1"), "utf8").replace(/\r\n/g, "\n")
   assert.match(helper, /bool wholeScreen = Bool\(a, "full"\);\s*Rectangle area = !wholeScreen && h != IntPtr\.Zero/)
   console.log("PASS themes Carbon + Mist, live-preview theme list, full-screen Computer Use screenshots")
 }
@@ -100,7 +100,7 @@ console.log("PASS composer layout: box with + / mic / send, quiet line under it,
   assert.match(chat, /if \(m\.sentAt\) row\.dataset\.at = String\(m\.sentAt\)/, "history shows the real send time")
   assert.match(css, /\.msg\.user:not\(\.pending-prompt\) > \.who \{ display: none !important; \}/, "no \"You\" label (Pending still shows)")
   assert.match(css, /\.msg\.user > \.bubble \{ border: 0 !important;/, "no outline on your bubble")
-  const engine = fs.readFileSync(path.join(__dirname, "..", "core", "engine.js"), "utf8")
+  const engine = fs.readFileSync(path.join(__dirname, "..", "core", "engine.js"), "utf8").replace(/\r\n/g, "\n")
   assert.match(engine, /turn: session\.turnSeq, at: Date\.now\(\) \}/, "each new prompt keeps when it was sent")
   const { convertMessages } = require("../electron/messages.cjs")
   const rows = convertMessages({ updatedAt: 1, messages: [{ role: "user", parts: [{ type: "text", text: "hi" }], at: 1700000000000 }, { role: "user", parts: [{ type: "text", text: "old" }] }] })
@@ -128,8 +128,8 @@ console.log("PASS composer layout: box with + / mic / send, quiet line under it,
   const models = fs.readFileSync(path.join(__dirname, "..", "renderer", "app", "models.js"), "utf8").replace(/\r\n/g, "\n")
   assert.match(models, /if \(!workspaces\.find\(\(w\) => w\.dir === directory\) && !\(await folderTrustGate\(directory\)\)\) return/, "a new folder is only added after Trust")
   assert.match(models, /title\.textContent = "Do you trust the files in this folder\?"/)
-  assert.match(fs.readFileSync(path.join(__dirname, "..", "renderer", "app", "startup.js"), "utf8"), /loadWorkspaces\(\)\s*\n\s*void seedFolderTrust\(\)/)
-  const backend = fs.readFileSync(path.join(__dirname, "..", "electron", "backend.cjs"), "utf8")
+  assert.match(fs.readFileSync(path.join(__dirname, "..", "renderer", "app", "startup.js"), "utf8").replace(/\r\n/g, "\n"), /loadWorkspaces\(\)\s*\n\s*void seedFolderTrust\(\)/)
+  const backend = fs.readFileSync(path.join(__dirname, "..", "electron", "backend.cjs"), "utf8").replace(/\r\n/g, "\n")
   assert.match(backend, /"folderTrustStatus","folderTrustSet","folderTrustSeed"/)
   console.log("PASS folder trust: asked once for each new folder, old folders kept, Don't trust adds nothing")
 }
