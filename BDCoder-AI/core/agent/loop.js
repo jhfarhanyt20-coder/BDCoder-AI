@@ -994,7 +994,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
         if (!granted) throw new Error(perm.locked ? "Blocked by a hard lock. Do not retry this action; explain the limitation to the user and choose a safe alternative." : "The user denied permission for this action. Do not retry the same action; ask how to proceed.")
         if (perm && perm.autoApproved === true) autoApproved = true
         const toolValue = await abortable(Promise.resolve().then(() => tool.run(c.args, ctx)), signal)
-        if (toolValue && (toolValue.__vibeStructuredToolResult === "browser-screenshot" || toolValue.__vibeStructuredToolResult === "computer-screenshot")) {
+        if (toolValue && (toolValue.__vibeStructuredToolResult === "browser-screenshot" || toolValue.__vibeStructuredToolResult === "computer-screenshot" || toolValue.__vibeStructuredToolResult === "file-image")) {
           out = tools.clip(String(toolValue.text || "Screenshot captured."))
           const source = toolValue.screenshot && typeof toolValue.screenshot === "object" ? toolValue.screenshot : {}
           if (typeof source.data === "string" && source.data) {

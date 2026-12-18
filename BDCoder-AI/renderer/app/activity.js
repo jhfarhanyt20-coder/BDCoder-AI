@@ -2,7 +2,7 @@
 const THEME_KEY = "vibecoder.theme"
 const FONT_KEY = "vibecoder.fontScale"
 const CHAT_FONT_KEY = "vibecoder.chatFontScale"
-const THEMES = ["dark", "amoled", "light", "system", "ember", "midnight", "slate", "forest", "royal", "paper", "carbon", "mist"]
+const THEMES = ["dark", "amoled", "light", "system", "ember", "midnight", "slate", "forest", "royal", "paper", "carbon", "mist", "jet"]
 // light themes: the native title bar and window frame go light with them
 const LIGHT_THEMES = new Set(["light", "paper", "mist"])
 // a first start (no saved choice) uses AMOLED, pure black
@@ -257,7 +257,9 @@ try {
 function updateMaximizeButton(maximized) {
   const button = $("win-max")
   if (!button) return
-  button.textContent = maximized ? "❐" : "□"
+  button.innerHTML = maximized
+    ? '<svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><rect x="0.5" y="2.5" width="7" height="7"/><path d="M2.5 2.5V0.5h7v7h-2"/></svg>'
+    : '<svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><rect x="0.5" y="0.5" width="9" height="9"/></svg>'
   button.title = maximized ? "Restore" : "Maximize"
   button.setAttribute("aria-label", button.title)
 }

@@ -1301,3 +1301,70 @@ html[data-theme] .msg.user .msg-copy.done { color: var(--ok); }
 .tr-btn.primary:hover { filter: brightness(1.08); }
 .tr-btn:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 2px; }
 .tr-foot { margin-top: 10px; color: var(--muted); font-size: calc(11.5px * var(--fs-scale, 1)); text-align: right; }
+/* simple composer: folder, branch and model under the box; Effort/Style in the model menu */
+html[data-theme] #composer.vc-simple #btn-thinking, html[data-theme] #composer.vc-simple #btn-style { display: none !important; }
+html[data-theme] #composer.vc-simple .composer-under .menu-wrap:has(> #btn-thinking), html[data-theme] #composer.vc-simple .composer-under .menu-wrap:has(> #btn-style) { display: none !important; }
+html[data-theme] #composer.vc-simple .composer-under .under-dot { display: none !important; }
+html[data-theme] #composer.vc-simple .composer-under .ctx-pct { display: none; }
+html[data-theme] #composer.vc-simple .composer-under #btn-ctx { padding: 0 5px !important; }
+html[data-theme] #composer.vc-simple #vim-badge[data-mode="insert"] { display: none !important; }
+html[data-theme] #composer.vc-simple #btn-rewind > span:not(.ic) { display: none; }
+html[data-theme] #composer.vc-simple .composer-under .menu-wrap:has(> #btn-rewind) { display: none !important; }
+html[data-theme] .msg-rw-wrap { position: relative; display: inline-flex; }
+html[data-theme] .drop-menu.msg-rw-menu { position: absolute; top: calc(100% + 6px); right: 0; left: auto; bottom: auto; min-width: 260px; z-index: 70; text-align: left; }
+html[data-theme] #composer.vc-simple #btn-rewind { padding: 0 6px; }
+html[data-theme] #composer.vc-simple .mdl-eff:not(:empty) { margin-left: 7px; color: var(--muted); font-weight: 400; }
+html[data-theme] #composer.vc-simple .menu-wrap.in-box { display: inline-flex; align-items: center; }
+html[data-theme] #composer.vc-simple .menu-wrap.in-box #btn-access { height: 28px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: calc(12.5px * var(--fs-scale, 1)); }
+html[data-theme] #composer.vc-simple .menu-wrap.in-box #btn-access:hover { background: var(--hover); color: var(--text); }
+html[data-theme] #composer.vc-simple .menu-wrap.in-box .drop-menu { left: -8px; right: auto; top: auto; bottom: calc(100% + 10px); }
+html[data-theme] .model-menu-foot { border-top: 1px solid var(--border); margin-top: 2px; padding-top: 4px; display: flex; flex-direction: column; gap: 1px; }
+html[data-theme] .mm-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: calc(13px * var(--fs-scale, 1)); text-align: left; cursor: pointer; }
+html[data-theme] .mm-row:hover, html[data-theme] .mm-row.on, html[data-theme] .mm-row:focus-visible { background: var(--hover); outline: none; }
+html[data-theme] .mm-row .mm-val { margin-left: auto; color: var(--muted); font-size: calc(12px * var(--fs-scale, 1)); }
+html[data-theme] .mm-row .mm-arrow { color: var(--muted); }
+html[data-theme] .drop-menu.mm-flyout { position: absolute; right: calc(380px + 8px); left: auto; top: auto; bottom: calc(100% + 8px); width: 240px; min-width: 220px; z-index: 60; }
+html[data-theme] #composer.vc-simple #input { min-height: 0; max-height: none; padding: 2px 2px 6px; }
+html[data-theme] #composer.vc-simple > .composer-box { padding: 10px 12px 8px 16px; }
+/* sidebar edge through the title bar (the sidebar reads as one full-height column) */
+.window-drag.vc-split-bar.side-split::before { content: ""; position: absolute; left: 0; top: 0; bottom: -1px; width: var(--side-edge, 0px); background: var(--side-bg, transparent); pointer-events: none; z-index: 0; }
+.window-drag.vc-split-bar.side-split::after { content: ""; position: absolute; top: 0; bottom: -1px; left: calc(var(--side-edge, 0px) - 1px); width: 1px; background: var(--border); pointer-events: none; z-index: 1; }
+.window-drag.vc-split-bar > * { position: relative; z-index: 2; }
+/* pictures open large */
+.msg-imgs img, #attach-tray img.thumb { cursor: zoom-in; }
+.img-view { position: fixed; inset: 0; z-index: 100002; display: grid; place-items: center; background: rgba(0, 0, 0, .78); backdrop-filter: blur(3px); cursor: zoom-out; animation: imgViewIn .14s ease; }
+.img-view-pic { max-width: min(92vw, 1600px); max-height: 88vh; object-fit: contain; border-radius: 10px; box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .8); cursor: default; background: var(--panel); }
+.img-view-x { position: fixed; top: 44px; right: 18px; width: 34px; height: 34px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .18); background: rgba(20, 20, 20, .7); color: #fff; font-size: 14px; cursor: pointer; }
+.img-view-x:hover { background: rgba(50, 50, 50, .9); }
+@keyframes imgViewIn { from { opacity: 0; } to { opacity: 1; } }
+/* ---------- polish pass (owner approved 2026-12-18) ---------- */
+/* model button: the name only (provider in the tooltip and the menu) */
+html[data-theme] #btn-model .mdl-prov { display: none; }
+/* send: grey while the box is empty, accent when there is something to send, Stop while running */
+html[data-theme] #composer.vc-split:has(#input:placeholder-shown) #btn-send:not(.stop) { background: color-mix(in srgb, var(--text) 13%, transparent) !important; color: var(--muted) !important; opacity: 1 !important; cursor: not-allowed; box-shadow: none !important; }
+html[data-theme] #composer.vc-split #btn-send:not(.stop):hover { filter: brightness(1.08); }
+/* the open chat: accent bar on the left and a lighter row */
+html[data-theme] .session-list li.active, html[data-theme] .sg-chat.active { box-shadow: inset 2px 0 0 var(--accent) !important; background: color-mix(in srgb, var(--text) 8%, transparent) !important; color: var(--text-strong) !important; }
+html[data-theme] .workspace-list .sg-more { list-style: none; padding: 0; }
+html[data-theme] .workspace-list .sg-more .show-more { display: inline-block; width: auto; text-align: left; margin-left: 18px; border: 0; background: transparent; cursor: pointer; font: inherit; font-size: calc(12px * var(--fs-scale, 1)); }
+/* title bar: app buttons apart from the window buttons; all three window buttons alike */
+html[data-theme] #btn-side-panel { margin-right: 10px; position: relative; }
+html[data-theme] #btn-side-panel::after { content: ""; position: absolute; right: -6px; top: 9px; bottom: 9px; width: 1px; background: var(--border); }
+html[data-theme] .win-btn { color: var(--muted) !important; }
+html[data-theme] .win-btn:hover { background: var(--hover) !important; color: var(--text-strong) !important; }
+html[data-theme] .win-btn.win-close:hover { background: #c42b1c !important; color: #ffffff !important; }
+html[data-theme] .win-btn svg { display: block; }
+/* thin scrollbars, seen while the mouse is over the area */
+html[data-theme] ::-webkit-scrollbar { width: 6px !important; height: 6px !important; background: transparent; }
+html[data-theme] ::-webkit-scrollbar-track { background: transparent !important; }
+html[data-theme] ::-webkit-scrollbar-thumb { background: transparent !important; border-radius: 6px !important; border: 0 !important; }
+html[data-theme] :hover::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text) 22%, transparent) !important; }
+html[data-theme] ::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--text) 35%, transparent) !important; }
+/* code inside a sentence: light, sits well in Bangla text */
+html[data-theme] .msg .bubble :not(pre) > code { border: 0 !important; background: color-mix(in srgb, var(--text) 9%, transparent) !important; padding: 1px 5px !important; font-size: .88em !important; border-radius: 5px !important; box-shadow: none !important; }
+/* Bangla: Windows' own Bangla font (Nirmala UI) after the UI font, more room between lines */
+html[data-theme] { --font-ui: "Segoe UI", "Nirmala UI", "Vrinda", "Noto Sans Bengali", system-ui, sans-serif; }
+html[data-theme] .msg .bubble, html[data-theme] .msg .bubble p, html[data-theme] .msg .bubble li { font-family: var(--font-ui) !important; line-height: 1.7 !important; }
+/* settings gear: bigger and clearer */
+html[data-theme] #btn-settings { font-size: 17px !important; width: 30px !important; height: 30px !important; color: var(--text) !important; opacity: .85; }
+html[data-theme] #btn-settings:hover { opacity: 1; background: var(--hover); }

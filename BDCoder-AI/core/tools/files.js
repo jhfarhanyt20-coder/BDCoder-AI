@@ -59,7 +59,7 @@ function missingPathMessage(error, abs, cwd, verb) {
 
 const read = {
   name: "read",
-  description: "Read a file (line-numbered) or list a directory. Use offset/limit for big files.",
+  description: "Read a file (line-numbered) or list a directory. Use offset/limit for big files. Also reads Word (.docx), Excel (.xlsx), PowerPoint (.pptx) and text PDFs as plain text, and shows pictures (.png .jpg .gif .webp) to you when the model can see images.",
   parameters: {
     type: "object",
     properties: {
@@ -81,6 +81,22 @@ const read = {
         .map((e) => e.name + (e.isDirectory() ? "/" : ""))
         .sort()
         .join("\n")
+    const docs = require("./docs")
+    const mime = docs.imageMime(abs)
+    if (mime) {
+      if (st.size > 8 * 1024 * 1024) throw new Error("Picture larger than 8 MB; make a smaller copy first")
+      fileGuard.noteRead(c, abs)
+      return {
+        __vibeStructuredToolResult: "file-image",
+        text: `Picture ${path.basename(abs)} (${Math.round(st.size / 1024)} KB) is attached below.`,
+        screenshot: { mime, data: fs.readFileSync(abs).toString("base64"), caption: "Picture" },
+      }
+    }
+    if (docs.DOC_EXT.has(path.extname(abs).toLowerCase())) {
+      if (st.size > 25 * 1024 * 1024) throw new Error("Document larger than 25 MB")
+      fileGuard.noteRead(c, abs)
+      return docs.documentText(abs, fs.readFileSync(abs))
+    }
     if (st.size > 5 * 1024 * 1024) throw new Error("File larger than 5 MB; use grep or a bash command instead")
     const buf = fs.readFileSync(abs)
     if (looksBinary(buf)) throw new Error("Binary file, cannot display")

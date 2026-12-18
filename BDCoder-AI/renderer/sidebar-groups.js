@@ -7,7 +7,8 @@
 ;(() => {
   const PIN_KEY = "vibe.pinnedChats"
   const OPEN_KEY = "vibe.sidebarGroups"
-  const PREVIEW = 5
+  const PREVIEW = 4
+  const moreOpen = new Set() // folders whose whole chat list is shown
   const $ = (id) => document.getElementById(id)
   const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || "null"); return v == null ? d : v } catch { return d } }
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} }
@@ -25,7 +26,7 @@
   const isPinned = (id) => pins.some((p) => p.id === id)
   const isOpen = (dir) => (dir in groups ? !!groups[dir] : sameDir(dir, curDir()))
   const busy = (id) => typeof busySessions !== "undefined" && busySessions.has(id)
-  const when = (s) => (typeof relDay === "function" ? relDay(s?.time?.updated ?? s?.time?.created ?? s?.updatedAt ?? s?.createdAt) : "")
+  const when = (s) => (typeof relDay === "function" ? relDay(typeof chatTime === "function" ? chatTime(s) : (s?.time?.updated ?? s?.time?.created ?? s?.updatedAt ?? s?.createdAt)) : "")
 
   function setOpen(dir, open) {
     groups[dir] = !!open
@@ -300,8 +301,20 @@
       } else {
         const list = document.createElement("ul")
         list.className = "session-list sg-list"
-        const chats = all.filter((s) => sameDir(dirOf(s), dir) && !isPinned(s.id)).slice(0, PREVIEW)
+        const every = all.filter((s) => sameDir(dirOf(s), dir) && !isPinned(s.id) && !(typeof isEmptyChat === "function" && isEmptyChat(s)))
+        const chats = moreOpen.has(dir) ? every : every.slice(0, PREVIEW)
         for (const s of chats) list.appendChild(chatRow(s, dir))
+        if (every.length > chats.length) {
+          const more = document.createElement("li")
+          more.className = "sg-more"
+          const b = document.createElement("button")
+          b.type = "button"
+          b.className = "show-more"
+          b.textContent = "Show more"
+          b.onclick = (e) => { e.stopPropagation(); moreOpen.add(dir); afterWorkspaces() }
+          more.appendChild(b)
+          list.appendChild(more)
+        }
         if (!chats.length) {
           const none = document.createElement("li")
           none.className = "sg-none"

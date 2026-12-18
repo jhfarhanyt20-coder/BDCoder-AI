@@ -74,7 +74,7 @@ console.log("PASS composer layout: box with + / mic / send, quiet line under it,
 {
   const act = fs.readFileSync(path.join(__dirname, "..", "renderer", "app", "activity.js"), "utf8").replace(/\r\n/g, "\n")
   const pro = fs.readFileSync(path.join(__dirname, "..", "renderer", "themes-pro.css"), "utf8").replace(/\r\n/g, "\n")
-  for (const t of ["carbon", "mist"]) {
+  for (const t of ["carbon", "mist", "jet"]) {
     assert.match(html, new RegExp(`<option value="${t}">`))
     assert.match(pro, new RegExp(`html\\[data-theme="${t}"\\] \\{`))
     assert.match(act, new RegExp(`const THEMES = \\[[^\\]]*"${t}"`))
@@ -132,4 +132,96 @@ console.log("PASS composer layout: box with + / mic / send, quiet line under it,
   const backend = fs.readFileSync(path.join(__dirname, "..", "electron", "backend.cjs"), "utf8").replace(/\r\n/g, "\n")
   assert.match(backend, /"folderTrustStatus","folderTrustSet","folderTrustSeed"/)
   console.log("PASS folder trust: asked once for each new folder, old folders kept, Don't trust adds nothing")
+}
+
+// The sidebar folder list survives a lost app storage (locked or cleared right after an update).
+{
+  const models = fs.readFileSync(path.join(__dirname, "..", "renderer", "app", "models.js"), "utf8").replace(/\r\n/g, "\n")
+  assert.match(models, /workspacesReady = restoreWorkspacesFromBackup\(raw === null\)/, "only a missing list (not an emptied one) is restored")
+  assert.match(models, /function saveWorkspaces\(\) \{\n  localStorage\.setItem\(WS_KEY, JSON\.stringify\(workspaces\)\)\n  backupWorkspaces\(\)/, "every save also updates the backup file")
+  assert.match(models, /async function restoreActiveProject\(\) \{\n  await workspacesReady/, "the open folder waits for the restored list")
+  assert.match(models, /if \(!workspaceBackupOn \|\| !vibe\.workspaceBackupSet\) return/, "nothing overwrites the backup before the restore check")
+  const backend = fs.readFileSync(path.join(__dirname, "..", "electron", "backend.cjs"), "utf8").replace(/\r\n/g, "\n")
+  assert.match(backend, /"workspaceBackupGet","workspaceBackupSet"/)
+  assert.match(backend, /path\.join\(home, "workspaces-backup\.json"\)/)
+  console.log("PASS folder list: kept in ~/.bdcoder/workspaces-backup.json and restored when the app storage is lost")
+}
+
+// Simple composer: folder, branch and model under the box; Effort/Style inside the model menu; the box grows with the text.
+{
+  const h = fs.readFileSync(path.join(__dirname, "..", "renderer", "index.html"), "utf8").replace(/\r\n/g, "\n")
+  assert.match(h, /id="model-menu-foot"[\s\S]*id="mm-effort"[\s\S]*id="mm-style"/, "Effort and Style rows sit in the model menu")
+  assert.match(h, /id="model-label">Select model<\/span><span class="mdl-eff" id="model-effort"><\/span>/, "the model button also shows the effort")
+  assert.match(h, /id="btn-thinking"/, "the old effort menu stays (it is reused)")
+  const x = fs.readFileSync(path.join(__dirname, "..", "renderer", "composer-extras.js"), "utf8").replace(/\r\n/g, "\n")
+  assert.match(x, /m\.classList\.add\("mm-flyout"\); modelWrap\.appendChild\(m\)/, "Effort/Style menus open beside the model menu")
+  assert.match(x, /voice\.parentNode\.insertBefore\(accWrap, voice\.nextSibling\)/, "the permission mode sits in the box")
+  assert.match(x, /ta\.rows = 1/, "the box starts one line high")
+  assert.match(x, /Math\.min\(320, Math\.round\(window\.innerHeight \* 0\.4\)\)/, "and grows only up to a limit")
+  assert.match(x, /btn\.title = Number\.isFinite\(n\) \? `Context window: \$\{n\}% used`/, "the context ring is always there, its % on hover")
+  const c0 = fs.readFileSync(path.join(__dirname, "..", "renderer", "polish.css"), "utf8")
+  assert.match(c0, /#composer\.vc-simple #vim-badge\[data-mode="insert"\] \{ display: none !important; \}/, "the INSERT tag is gone; NORMAL still shows in Vim mode")
+  assert.doesNotMatch(c0, /menu-wrap:has\(> #btn-ctx\) \{ display: none; \}/, "the ring is not hidden")
+  const c = fs.readFileSync(path.join(__dirname, "..", "renderer", "polish.css"), "utf8").replace(/\r\n/g, "\n")
+  assert.match(c, /#composer\.vc-simple #btn-thinking, html\[data-theme\] #composer\.vc-simple #btn-style \{ display: none !important; \}/)
+  console.log("PASS simple composer: folder, branch, model under the box; Effort/Style in the model menu; box grows with the text")
+}
+
+// The sidebar edge runs through the title bar; pictures (chat and message box) open large on click.
+{
+  const x = fs.readFileSync(path.join(__dirname, "..", "renderer", "composer-extras.js"), "utf8").replace(/\r\n/g, "\n")
+  assert.match(x, /root\.style\.setProperty\("--side-edge", shown \? Math\.round\(r\.right\) \+ "px" : "0px"\)/, "the title bar knows where the sidebar ends")
+  assert.match(x, /bar\.classList\.toggle\("side-split", shown\)/, "a hidden sidebar draws no line")
+  assert.match(x, /e\.target\.closest\("\.msg-imgs img, #attach-tray img\.thumb"\)/, "pictures in the chat and in the box can be opened")
+  assert.match(x, /if \(e\.key === "Escape"\)/, "Esc closes the picture")
+  const c = fs.readFileSync(path.join(__dirname, "..", "renderer", "polish.css"), "utf8").replace(/\r\n/g, "\n")
+  assert.match(c, /\.window-drag\.vc-split-bar\.side-split::after \{[^}]*left: calc\(var\(--side-edge, 0px\) - 1px\)/)
+  assert.match(c, /\.img-view-pic \{ max-width: min\(92vw, 1600px\); max-height: 88vh; object-fit: contain;/, "big pictures fit the screen")
+  console.log("PASS sidebar edge through the title bar; click a picture to see it large")
+}
+
+// Rewind to here: under each of your messages (edit, rewind, copy); the code undo moved there from under the box.
+{
+  const chat = fs.readFileSync(path.join(__dirname, "..", "renderer", "app", "chat.js"), "utf8").replace(/\r\n/g, "\n")
+  assert.match(chat, /if \(meta\) meta\.insertBefore\(rewindHere\(msg\), copy \|\| null\)/, "the rewind button sits between edit and copy")
+  assert.match(chat, /const res = await vibe\.revertSession\(\{ sessionID: sid, messageID \}\)\n  if \(!res \|\| res\.ok === false\)/, "rewind takes the message and everything after it out")
+  assert.match(chat, /input\.value = text\n  input\.dispatchEvent\(new Event\("input"\)\)/, "your words go back into the box")
+  assert.match(chat, /users\[users\.length - 1\] === msg && typeof refreshRewindMenu === "function"/, "the latest message also offers the code undo")
+  assert.match(chat, /applyRewind\("step"\)[\s\S]*applyRewind\("turn"\)[\s\S]*applyRewind\("redo"\)/, "no code undo option is lost")
+  const c = fs.readFileSync(path.join(__dirname, "..", "renderer", "polish.css"), "utf8").replace(/\r\n/g, "\n")
+  assert.match(c, /#composer\.vc-simple \.composer-under \.menu-wrap:has\(> #btn-rewind\) \{ display: none !important; \}/)
+  console.log("PASS Rewind to here under your messages; code undo kept under the latest one")
+}
+
+// Polish pass: chat names, one time format, empty chats hidden, Show more everywhere, short box text, model name only, grey send when empty, window buttons, scrollbars, light inline code, Bangla font, bigger gear.
+{
+  const { chatTitle } = require("../core/title")
+  assert.equal(chatTitle("Bro, আমাদের একটা প্রশ্ন ছিল। তুমি যেই app-এ running আছো বর্তমানে, ধরো সেটা কয়েকটা tool আছে।"), "তুমি যেই app-এ running আছো বর্তমানে", "greeting and filler are left out")
+  assert.equal(chatTitle("ব্রো আমার একটা অ্যাপ বানাতে হবে যেটা ছবি থেকে লেখা বের করে").split(" ").length <= 6, true, "at most six words")
+  assert.equal(chatTitle("Add headshot % slider to the settings page please"), "Add headshot % slider", "no dangling little words")
+  assert.equal(chatTitle("hi"), "hi", "a bare greeting stays as it is")
+  assert.equal(chatTitle(""), "New session")
+  const engine = fs.readFileSync(path.join(__dirname, "..", "core", "engine.js"), "utf8")
+  assert.match(engine, /if \(session\.title === "New session"\) session\.title = require\("\.\/title"\)\.chatTitle\(text, session\.title\)/)
+  const app = fs.readFileSync(path.join(__dirname, "..", "renderer", "app.js"), "utf8").replace(/\r\n/g, "\n")
+  assert.match(app, /const chatTime = \(s\) => s\?\.time\?\.updated \?\? s\?\.time\?\.created \?\? s\?\.updatedAt \?\? s\?\.createdAt/, "every time field is read (the open folder showed no time)")
+  assert.match(app, /if \(d === 1\) return "Yesterday"/)
+  assert.match(app, /if \(isEmptyChat\(s\)\) continue/, "an empty New session is not listed")
+  const sg = fs.readFileSync(path.join(__dirname, "..", "renderer", "sidebar-groups.js"), "utf8").replace(/\r\n/g, "\n")
+  assert.match(sg, /const chats = moreOpen\.has\(dir\) \? every : every\.slice\(0, PREVIEW\)/, "every folder gets Show more")
+  const h = fs.readFileSync(path.join(__dirname, "..", "renderer", "index.html"), "utf8")
+  assert.match(h, /placeholder="Ask BDCoder…" data-hint="Ask BDCoder…   @ files · \/ recipes · \$ playbooks · # link chats"/)
+  const x = fs.readFileSync(path.join(__dirname, "..", "renderer", "composer-extras.js"), "utf8")
+  assert.match(x, /prov\.className = "mdl-prov"/, "the provider name is kept in the label, only hidden")
+  const c = fs.readFileSync(path.join(__dirname, "..", "renderer", "polish.css"), "utf8").replace(/\r\n/g, "\n")
+  for (const re of [/#composer\.vc-split:has\(#input:placeholder-shown\) #btn-send:not\(\.stop\)/, /\.session-list li\.active, html\[data-theme\] \.sg-chat\.active \{ box-shadow: inset 2px 0 0 var\(--accent\)/, /::-webkit-scrollbar \{ width: 6px !important;/, /:not\(pre\) > code \{ border: 0 !important;/, /"Nirmala UI"/, /line-height: 1\.7 !important/, /#btn-settings \{ font-size: 17px/, /#btn-side-panel::after/]) assert.match(c, re)
+  console.log("PASS polish: chat names, one time format, no empty chats, Show more everywhere, short box text, model name, grey send, window buttons, thin scrollbars, light code, Bangla font, bigger gear")
+}
+
+// The title bar line follows the Settings menu while Settings is open.
+{
+  const x = fs.readFileSync(path.join(__dirname, "..", "renderer", "composer-extras.js"), "utf8").replace(/\r\n/g, "\n")
+  assert.match(x, /const nav = settings && !settings\.hidden \? settings\.querySelector\("\.settings-nav"\) : null\n    const col = visible\(nav\) \? nav : side/)
+  assert.match(x, /observe\(settingsPage, \{ attributes: true, attributeFilter: \["hidden", "class"\] \}\)/)
+  console.log("PASS title bar line matches the Settings menu")
 }

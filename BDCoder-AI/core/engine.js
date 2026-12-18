@@ -1402,7 +1402,7 @@ class Engine {
         ...(opts.pendingID ? { pendingID: opts.pendingID } : {}),
         ...(recipe ? { recipe: { id: recipe.id, agent: recipe.agent || "", model: recipe.model || "" } } : {}),
       })
-      if (session.title === "New session") session.title = String(text).replace(/\s+/g, " ").trim().slice(0, 60) || session.title
+      if (session.title === "New session") session.title = require("./title").chatTitle(text, session.title)
       if (opts.pendingID) session.pendingPrompts = (session.pendingPrompts || []).filter((item) => item.id !== opts.pendingID)
       this.store.save(session)
       persisted = true

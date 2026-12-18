@@ -236,7 +236,7 @@
         <!-- the box: what you type, +, mic and send; the rest sits in the line under it -->
         <div class="composer-box" id="composer-box">
           <textarea id="input" rows="2"
-            placeholder="Ask BDCoder, type @ to add files, / for recipes, $ for playbooks, # to link chats"></textarea>
+            placeholder="Ask BDCoder…" data-hint="Ask BDCoder…   @ files · / recipes · $ playbooks · # link chats"></textarea>
 
           <div class="attach-tray" id="attach-tray" hidden></div>
 
@@ -296,7 +296,7 @@
           <span class="spacer"></span>
           <div class="menu-wrap">
             <button class="mode-pill" id="btn-model" title="Model">
-              <span class="mdl" id="model-label">Select model</span> <span class="chev">▾</span>
+              <span class="mdl" id="model-label">Select model</span><span class="mdl-eff" id="model-effort"></span> <span class="chev">▾</span>
             </button>
             <div class="drop-menu model-menu" id="model-menu" hidden>
               <div class="model-search-row">
@@ -304,6 +304,10 @@
                 <button class="mini-icon" id="btn-model-refresh" type="button" title="Refresh the model list">⟳</button>
               </div>
               <div class="model-results" id="model-results"></div>
+              <div class="model-menu-foot" id="model-menu-foot">
+                <button type="button" class="mm-row" id="mm-effort" aria-haspopup="menu"><span>Effort</span><span class="mm-val" id="mm-effort-val">Medium</span><span class="mm-arrow">›</span></button>
+                <button type="button" class="mm-row" id="mm-style" aria-haspopup="menu"><span>Style</span><span class="mm-val" id="mm-style-val">Default</span><span class="mm-arrow">›</span></button>
+              </div>
             </div>
           </div>
           <div class="menu-wrap">
@@ -748,6 +752,7 @@
                 <option value="forest">🌲 Forest (green)</option>
                 <option value="royal">💜 Royal (indigo)</option>
                 <option value="carbon">⬛ Carbon (neutral dark)</option>
+                <option value="jet">🖤 Jet Black (black, orange)</option>
                 <option value="light">☀️ Light</option>
                 <option value="paper">📄 Paper (clean light)</option>
                 <option value="mist">🌫 Mist (soft light)</option>

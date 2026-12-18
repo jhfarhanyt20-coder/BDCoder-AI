@@ -197,6 +197,7 @@ const META_ICON = {
   copy: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 3.2V3a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.3"/></svg>',
   done: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg>',
   edit: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 2.5l3 3L6 13H3v-3z"/></svg>',
+  rewind: '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3.5v3.2h3.2"/><path d="M3.4 6.6A5 5 0 1 1 3.5 10"/></svg>',
 }
 /** "just now", "5 minutes ago", "3 hours ago", "yesterday", "Dec 17" */
 function sentAgo(at) {
@@ -1063,7 +1064,82 @@ function attachUserActions(bubble, text, messageID) {
   const copy = meta && meta.querySelector(".msg-copy")
   if (meta) meta.insertBefore(btn, copy || null)
   else msg.appendChild(btn)
+  if (meta) meta.insertBefore(rewindHere(msg), copy || null)
   return bubble
+}
+
+/* ---------- Rewind to here: under each of your messages (like Claude) ----------
+   Takes this message and everything after it out of the chat (your words go
+   back into the box). Under the latest message it also offers the code undo
+   that used to sit under the message box. */
+function rewindHere(msg) {
+  const wrap = document.createElement("span")
+  wrap.className = "menu-wrap msg-rw-wrap"
+  const btn = document.createElement("button")
+  btn.type = "button"
+  btn.className = "msg-act msg-rewind"
+  btn.title = "Rewind to here"
+  btn.setAttribute("aria-label", "Rewind to here")
+  btn.setAttribute("aria-haspopup", "menu")
+  btn.innerHTML = META_ICON.rewind
+  const menu = document.createElement("div")
+  menu.className = "drop-menu msg-rw-menu"
+  menu.setAttribute("role", "menu")
+  menu.hidden = true
+  wrap.append(btn, menu)
+  const item = (label, note, act, disabled) => {
+    const b = document.createElement("button")
+    b.type = "button"
+    b.className = "drop-item"
+    b.setAttribute("role", "menuitem")
+    b.textContent = label
+    if (note) { const s = document.createElement("small"); s.textContent = note; b.appendChild(s) }
+    b.disabled = !!disabled
+    b.onclick = (e) => { e.stopPropagation(); if (typeof closeAllMenus === "function") closeAllMenus(); act() }
+    return b
+  }
+  btn.onclick = async (e) => {
+    e.stopPropagation()
+    const wasHidden = menu.hidden
+    if (typeof closeAllMenus === "function") closeAllMenus()
+    if (!wasHidden) return
+    menu.replaceChildren(item("Rewind to here", "Takes this message and everything after it out of the chat", () => rewindChatTo(msg), state.running))
+    const users = [...document.querySelectorAll("#messages .msg.user")]
+    if (users[users.length - 1] === msg && typeof refreshRewindMenu === "function" && typeof applyRewind === "function") {
+      try { await refreshRewindMenu() } catch {}
+      const t = document.createElement("div"); t.className = "drop-title"; t.textContent = "Code changes"
+      menu.append(t,
+        item("Undo latest step", "Restore files from that step", () => applyRewind("step"), $("rewind-step")?.disabled),
+        item("Undo latest turn", "Restore files changed in the latest turn", () => applyRewind("turn"), $("rewind-turn")?.disabled),
+        item("Redo", "Bring back what was undone", () => applyRewind("redo"), $("rewind-redo")?.disabled))
+    }
+    menu.hidden = false
+  }
+  menu.onclick = (e) => e.stopPropagation()
+  return wrap
+}
+
+async function rewindChatTo(msg) {
+  const sid = state.activeSessionID
+  if (!sid) return false
+  if (state.running) { alert("The agent is still running. Stop it first, then rewind."); return false }
+  const text = msg.dataset.text || msg.querySelector(".bubble")?.textContent || ""
+  const messageID = msg.dataset.msgId || (await resolveUserMessageId(msg))
+  if (!messageID) return false
+  const ok = await showConfirm(
+    "Rewind to here takes this message and every reply after it out of the chat.\n" +
+      "Your message goes back into the box. Code changes the agent made are kept.\n\nContinue?",
+    "Rewind to here", "Rewind",
+  )
+  if (!ok) return false
+  const res = await vibe.revertSession({ sessionID: sid, messageID })
+  if (!res || res.ok === false) { alert("Could not rewind: " + ((res && res.error) || "unknown error")); return false }
+  await renderSessionHistory(sid)
+  const input = $("input")
+  input.value = text
+  input.dispatchEvent(new Event("input"))
+  input.focus()
+  return true
 }
 
 function beginEditMessage(msg) {

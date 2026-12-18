@@ -38,6 +38,8 @@ const api = {
   folderTrustStatus: call("folderTrustStatus"),
   folderTrustSet: call("folderTrustSet"),
   folderTrustSeed: call("folderTrustSeed"),
+  workspaceBackupGet: call("workspaceBackupGet"),
+  workspaceBackupSet: call("workspaceBackupSet"),
   adminHelperStatus: call("adminHelperStatus"),
   adminHelperSet: call("adminHelperSet"),
   stylesList: call("stylesList"),

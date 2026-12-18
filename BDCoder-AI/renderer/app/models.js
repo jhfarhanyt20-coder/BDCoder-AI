@@ -322,12 +322,43 @@ const WS_KEY = "vibecoder.workspaces"
 const ACTIVE_PROJECT_KEY = "vibecoder.activeProject"
 let workspaces = []
 
-function loadWorkspaces() {
+/* The folder list also lives in ~/.bdcoder/workspaces-backup.json. If the
+   app ever starts without its saved list (its storage was locked or cleared,
+   e.g. right after an update), the list comes back from that file. */
+let workspacesReady = Promise.resolve()
+let workspaceBackupOn = false
+function backupWorkspaces() {
+  if (!workspaceBackupOn || !vibe.workspaceBackupSet) return
+  try { Promise.resolve(vibe.workspaceBackupSet({ workspaces })).catch(() => {}) } catch {}
+}
+async function restoreWorkspacesFromBackup(storageMissing) {
   try {
-    workspaces = JSON.parse(localStorage.getItem(WS_KEY) || "[]")
+    if (!storageMissing || !vibe.workspaceBackupGet) return
+    const r = await vibe.workspaceBackupGet()
+    const saved = r && r.ok !== false ? (r.data ?? r) : null
+    const list = Array.isArray(saved && saved.workspaces) ? saved.workspaces.filter((w) => w && typeof w.dir === "string" && w.dir) : []
+    if (!list.length) return
+    const merged = list.map((w) => ({ dir: w.dir, name: w.name || w.dir.split(/[\\/]/).filter(Boolean).pop() || w.dir }))
+    for (const w of workspaces) if (!merged.some((m) => m.dir === w.dir)) merged.push(w)
+    workspaces = merged
+    try { localStorage.setItem(WS_KEY, JSON.stringify(workspaces)) } catch {}
+    if (saved.activeProject) { try { if (!localStorage.getItem(ACTIVE_PROJECT_KEY)) localStorage.setItem(ACTIVE_PROJECT_KEY, saved.activeProject) } catch {} }
+    renderWorkspaces()
+  } catch {} finally {
+    workspaceBackupOn = true
+    backupWorkspaces()
+  }
+}
+
+function loadWorkspaces() {
+  let raw = null
+  try { raw = localStorage.getItem(WS_KEY) } catch {}
+  try {
+    workspaces = JSON.parse(raw || "[]")
   } catch {
     workspaces = []
   }
+  workspacesReady = restoreWorkspacesFromBackup(raw === null)
   // Drop cached branch names: the branch is always verified live now, and a
   // stale value (e.g. "master") used to show up for folders that are not repos.
   let changed = false
@@ -346,6 +377,7 @@ function loadWorkspaces() {
 
 function saveWorkspaces() {
   localStorage.setItem(WS_KEY, JSON.stringify(workspaces))
+  backupWorkspaces()
 }
 
 /** Write/refresh the agent + AGENTS.md rules for a project (temp cleanup, verify). */
@@ -370,6 +402,7 @@ function saveActiveProject(dir) {
 }
 
 async function restoreActiveProject() {
+  await workspacesReady
   let dir = null
   try {
     dir = localStorage.getItem(ACTIVE_PROJECT_KEY)
@@ -563,7 +596,8 @@ async function folderTrustGate(directory) {
 /** Folders added before this question existed are trusted already (done once). */
 async function seedFolderTrust() {
   try {
-    if (localStorage.getItem("vibecoder.trustSeeded") === "1" || !vibe.folderTrustSeed) return
+    await workspacesReady
+    if (localStorage.getItem("vibecoder.trustSeeded") === "1" || !vibe.folderTrustSeed || !workspaces.length) return
     await vibe.folderTrustSeed({ directories: workspaces.map((w) => w.dir) })
     localStorage.setItem("vibecoder.trustSeeded", "1")
   } catch {}

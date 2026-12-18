@@ -1281,3 +1281,21 @@ Branch only, not merged, not pushed; release only on the owner's word.
 
 - Everything in §37 (A fixed, B done) and the items listed after it ships in 0.3.41: Claude-style composer and messages, Copy on code, task list and auto-follow, sidebar Filter/Search, Carbon/Mist with live theme preview (Obsidian removed), folder trust on adding a folder, close any app in Auto, stop_program + optional Admin helper, todo for small tasks, full-screen Computer Use screenshots, browser fallback for blocked pages.
 - Shipped in 0.3.41.
+
+## 39. Next (2026-12-18, not released)
+
+Done in source after 0.3.41: folder list backup (~/.bdcoder/workspaces-backup.json, restored when the app storage is lost, e.g. right after an update), simple composer (folder/branch/model under the box, Effort and Style in the model menu, permission mode in the box, box starts one line and grows to a limit), context ring always shown in place of the INSERT tag (NORMAL still shows in Vim), theme Jet Black, sidebar edge through the title bar, pictures open large on click (chat and box), Rewind to here under every user message (code undo under the latest one).
+
+### Tools to add (owner approved the plan; checked against the real tool list)
+1. Test runner (run_tests): runs the project's tests (npm/jest/vitest/node --test, pytest, go test, cargo test) and returns pass/fail counts and each failure with file, line and message, short. Faster fix loop.
+2. Document reader: read gives text for .docx / .xlsx (zip + XML, no new dependency) and plain-text PDFs; read shows .png/.jpg/.gif/.webp files to the model as pictures.
+3. HTTP request (http_request): any method, headers, JSON/text body, timeout; returns status, headers and body (trimmed). Same permission rules as webfetch plus asking for non-GET to non-local hosts.
+Not now: structured git (bash git is enough), database (needs drivers = new dependency), semantic search (embedding cost), debugger, deploy/docker/audit tools (bash CLIs cover them), visual regression (later, on browser screenshots).
+All of these go to the app and the CLI (shared core/tools).
+- DONE 2026-12-18 (not released): core/tools/devtools.js (run_tests: npm/jest/vitest/node --test incl. the newer spec output, pytest, go, cargo; http_request: GET/HEAD/OPTIONS and anything to localhost run, other sends ask in Auto), core/tools/docs.js (docx/xlsx/pptx via a small ZIP reader, text PDFs; read shows .png/.jpg/.gif/.webp as a picture, loop.js treats it like a screenshot). test/devtools-test.cjs.
+
+### UI polish list from a review (15 points; check each in code, demo first, build on the owner's yes)
+P0: chat auto-titles + rename + no empty chats; short placeholder "Ask BDCoder…"; model chip shows only the model name, effort labelled; idle icons get tooltips / hidden when idle; send button grey when empty, orange when ready, Stop while running.
+P1: one timestamp format on every chat row; clear sidebar levels (section, project, chat, strong active bar); same "Show more" rule for every folder; title bar: app buttons apart from window buttons, same size/colour, red close hover; thin scrollbars shown on hover; lighter inline code; Bengali font + line-height 1.7.
+P2: bigger settings gear / open settings from the avatar row; message actions on hover with keyboard access; muted text contrast AA; one 4/8px spacing scale.
+- DONE 2026-12-18 (owner: "সব বসাও", not released): core/title.js chat names (greeting/filler left out, max 6 words, no model call); one time format via relDay + chatTime (the open folder read only time.updated, so it showed no time); empty New session chats hidden unless open; Show more (4 rows) in every folder; placeholder "Ask BDCoder…" with the @ / $ # hints while focused; model button shows the model name (provider kept in a hidden span + tooltip, label text unchanged for tests); send grey while the box is empty; accent bar on the open chat; window buttons drawn as SVG with a divider; 6px scrollbars on hover; light inline code; Nirmala UI for Bangla + line-height 1.7; bigger gear. Skipped: contrast (already AA), spacing scale (large, later), assistant message actions (later).

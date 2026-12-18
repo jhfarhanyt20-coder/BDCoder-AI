@@ -12,7 +12,7 @@
       resolved = light ? "light" : "dark"
     }
     if (resolved === "amoled" || resolved === "ember" || resolved === "light" || resolved === "dark" ||
-        ["midnight", "slate", "forest", "royal", "paper", "carbon", "mist"].indexOf(resolved) !== -1) {
+        ["midnight", "slate", "forest", "royal", "paper", "carbon", "mist", "jet"].indexOf(resolved) !== -1) {
       document.documentElement.dataset.theme = resolved
     }
     var savedFont = Number(localStorage.getItem("vibecoder.fontScale"))

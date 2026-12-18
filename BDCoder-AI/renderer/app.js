@@ -1385,14 +1385,23 @@ function resetCompactionUi() {
 }
 
 /* ---------- helpers ---------- */
+// one format on every chat row: today = time, then Yesterday, 2d…6d, 1w…4w, then the date
 const relDay = (ts) => {
   if (!ts) return ""
-  const ms = Date.now() - new Date(ts).getTime()
-  const d = Math.floor(ms / 86400000)
-  if (d <= 0) return "Today"
-  if (d === 1) return "1d"
-  return `${d}d`
+  const t = new Date(ts)
+  if (isNaN(t)) return ""
+  const now = new Date()
+  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  const d = Math.round((day(now) - day(t)) / 86400000)
+  if (d <= 0) return t.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+  if (d === 1) return "Yesterday"
+  if (d < 7) return `${d}d`
+  if (d < 35) return `${Math.floor(d / 7)}w`
+  return t.toLocaleDateString([], { month: "short", day: "numeric", ...(t.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) })
 }
+const chatTime = (s) => s?.time?.updated ?? s?.time?.created ?? s?.updatedAt ?? s?.createdAt
+/** a chat nobody wrote in yet ("New session", no messages) is not listed, unless it is open */
+const isEmptyChat = (s) => !!s && (s.messages === 0 || s.messageCount === 0) && (!s.title || s.title === "New session") && s.id !== state.activeSessionID
 
 function setMainEmpty(empty) {
   $("main").classList.toggle("empty", empty)
@@ -1417,6 +1426,7 @@ function renderSessions() {
   const ul = $("session-list")
   ul.innerHTML = ""
   for (const s of state.sessions) {
+    if (isEmptyChat(s)) continue
     const li = document.createElement("li")
     if (s.id === state.activeSessionID) li.classList.add("active")
     if (busySessions.has(s.id)) li.classList.add("is-running")
@@ -1424,7 +1434,7 @@ function renderSessions() {
     li.dataset.id = s.id
     li.querySelector(".left").textContent = s.title || s.id.slice(0, 8)
     li.querySelector(".left").title = sessionDir(s) ?? ""
-    li.querySelector(".when").textContent = relDay(s.time?.updated ?? s.time?.created)
+    li.querySelector(".when").textContent = relDay(chatTime(s))
 
     const acts = document.createElement("span")
     acts.className = "ws-acts"
@@ -1493,7 +1503,7 @@ function renderSessions() {
     li.onclick = () => openSession(s.id)
     ul.appendChild(li)
   }
-  if (state.sessions.length > 4) $("show-more").hidden = false
+  if (state.sessions.filter((s) => !isEmptyChat(s)).length > 4) $("show-more").hidden = false
   if (window.vcSidebar) window.vcSidebar.afterSessions()
 }
 

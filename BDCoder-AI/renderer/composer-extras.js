@@ -472,8 +472,190 @@
   }
   async function refresh() { try { applyPrefs(await call("composerGet", {})) } catch {} }
 
+  window.vcLoadStyles = loadStyles
   window.vcComposer = { setVim, setStyle, toggleVoice, refresh, get vim() { return vim }, get bindings() { return { ...bindings } } }
   paintMic("idle")
   void refresh()
   void loadStyles()
 })()
+
+/* ---------- simple composer (like Claude) ----------
+   Under the box: folder, branch and the model only. Effort and Style live in
+   the model menu; the permission mode sits inside the box; the context ring
+   shows only when the chat is getting full. The box starts one line high and
+   grows with the text up to a limit. */
+;(() => {
+  const $ = (id) => document.getElementById(id)
+  const modelBtn = $("btn-model"), modelMenu = $("model-menu")
+  if (!modelBtn || !modelMenu) return
+  const modelWrap = modelBtn.closest(".menu-wrap")
+  const thinkMenu = $("thinking-menu"), styleMenu = $("style-menu")
+  document.getElementById("composer")?.classList.add("vc-simple")
+  // permission mode (Auto) into the box, next to the mic
+  const accWrap = $("btn-access")?.closest(".menu-wrap"), voice = $("voice-wrap")
+  if (accWrap && voice && voice.parentNode) { accWrap.classList.add("in-box"); voice.parentNode.insertBefore(accWrap, voice.nextSibling) }
+  // Effort / Style open beside the model menu
+  for (const m of [thinkMenu, styleMenu]) if (m && modelWrap) { m.classList.add("mm-flyout"); modelWrap.appendChild(m) }
+  const flyouts = () => [thinkMenu, styleMenu].filter(Boolean)
+  const openFly = (menu, row) => {
+    for (const m of flyouts()) m.hidden = m !== menu
+    for (const r of [$("mm-effort"), $("mm-style")]) r?.classList.toggle("on", r === row)
+    if (menu === styleMenu && typeof window.vcLoadStyles === "function") void window.vcLoadStyles()
+  }
+  const closeFly = () => { for (const m of flyouts()) m.hidden = true; for (const r of [$("mm-effort"), $("mm-style")]) r?.classList.remove("on") }
+  for (const [rowId, menu] of [["mm-effort", thinkMenu], ["mm-style", styleMenu]]) {
+    const row = $(rowId)
+    if (!row || !menu) continue
+    row.addEventListener("mouseenter", () => openFly(menu, row))
+    row.addEventListener("focus", () => openFly(menu, row))
+    row.addEventListener("click", (e) => { e.stopPropagation(); if (menu.hidden) openFly(menu, row); else closeFly() })
+  }
+  // moving into the model list closes the side menu
+  $("model-results")?.addEventListener("mouseenter", closeFly)
+  $("model-search")?.addEventListener("focus", closeFly)
+  // a style pick closes the whole model menu, like an effort pick
+  styleMenu?.addEventListener("click", (e) => { if (e.target.closest(".drop-item, button") && typeof closeAllMenus === "function") setTimeout(closeAllMenus, 0) })
+  // the values shown in the button and the menu rows follow the real settings
+  const mirror = () => {
+    const eff = ($("thinking-label")?.textContent || "").trim()
+    const sty = ($("style-label")?.textContent || "").trim()
+    if ($("mm-effort-val")) $("mm-effort-val").textContent = eff
+    if ($("mm-style-val")) $("mm-style-val").textContent = sty
+    if ($("model-effort")) $("model-effort").textContent = eff && eff !== "Off" ? eff : ""
+  }
+  for (const id of ["thinking-label", "style-label"]) { const el = $(id); if (el) new MutationObserver(mirror).observe(el, { childList: true, characterData: true, subtree: true }) }
+  mirror()
+  // context ring: always there (where the INSERT tag was), just the ring; the % is on hover
+  const under = $("composer-under"), pct = $("ctx-pct")
+  const paintCtx = () => {
+    const n = parseFloat((pct?.textContent || "").replace(/[^\d.]/g, ""))
+    under?.classList.toggle("ctx-high", Number.isFinite(n) && n >= 60)
+    const btn = $("btn-ctx")
+    if (btn) btn.title = Number.isFinite(n) ? `Context window: ${n}% used` : "Context window usage"
+  }
+  if (pct) new MutationObserver(paintCtx).observe(pct, { childList: true, characterData: true, subtree: true })
+  paintCtx()
+  // the box: one line to start, grows with the text up to a limit
+  const ta = $("input")
+  if (ta) {
+    ta.rows = 1
+    const fit = () => {
+      const max = Math.max(120, Math.min(320, Math.round(window.innerHeight * 0.4)))
+      ta.style.height = "auto"
+      const h = Math.min(ta.scrollHeight, max)
+      ta.style.height = h + "px"
+      ta.style.overflowY = ta.scrollHeight > max ? "auto" : "hidden"
+    }
+    ta.addEventListener("input", fit)
+    window.addEventListener("resize", fit)
+    // value changes made by code (send, draft switch, voice) refit too
+    const desc = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")
+    if (desc && desc.set) Object.defineProperty(ta, "value", { configurable: true, get() { return desc.get.call(this) }, set(v) { desc.set.call(this, v); requestAnimationFrame(fit) } })
+    fit()
+    window.vcFitComposer = fit
+  }
+})()
+
+/* ---------- the sidebar runs the full height (its edge goes through the title bar) ---------- */
+;(() => {
+  const side = document.getElementById("app-sidebar"), bar = document.getElementById("window-drag")
+  if (!side || !bar) return
+  const root = document.documentElement
+  const visible = (el) => { if (!el) return false; const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return r.width > 40 && r.height > 40 && cs.display !== "none" && cs.visibility !== "hidden" }
+  const paint = () => {
+    // the left column on screen: the Settings menu while Settings is open, else the sidebar
+    const settings = document.getElementById("settings")
+    const nav = settings && !settings.hidden ? settings.querySelector(".settings-nav") : null
+    const col = visible(nav) ? nav : side
+    const shown = visible(col)
+    const r = col.getBoundingClientRect()
+    root.style.setProperty("--side-edge", shown ? Math.round(r.right) + "px" : "0px")
+    root.style.setProperty("--side-bg", getComputedStyle(col).backgroundColor || "transparent")
+    bar.classList.toggle("side-split", shown)
+  }
+  bar.classList.add("vc-split-bar")
+  try { new ResizeObserver(paint).observe(side) } catch {}
+  new MutationObserver(paint).observe(root, { attributes: true, attributeFilter: ["data-theme", "class"] })
+  const shell = side.parentElement
+  if (shell) new MutationObserver(paint).observe(shell, { attributes: true, attributeFilter: ["class"] })
+  const settingsPage = document.getElementById("settings")
+  if (settingsPage) {
+    new MutationObserver(() => requestAnimationFrame(paint)).observe(settingsPage, { attributes: true, attributeFilter: ["hidden", "class"] })
+    const nav = settingsPage.querySelector(".settings-nav")
+    if (nav) try { new ResizeObserver(paint).observe(nav) } catch {}
+  }
+  window.addEventListener("resize", paint)
+  paint(); setTimeout(paint, 300)
+})()
+
+/* ---------- click a picture (in the chat or in the message box) to see it large ---------- */
+;(() => {
+  let veil = null
+  const close = () => { if (!veil) return; veil.remove(); veil = null; document.removeEventListener("keydown", onKey, true) }
+  const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close() } }
+  function open(src, alt) {
+    close()
+    veil = document.createElement("div")
+    veil.className = "img-view"
+    veil.setAttribute("role", "dialog")
+    veil.setAttribute("aria-modal", "true")
+    veil.setAttribute("aria-label", "Picture")
+    const img = document.createElement("img")
+    img.className = "img-view-pic"
+    img.src = src
+    img.alt = alt || "picture"
+    const x = document.createElement("button")
+    x.type = "button"
+    x.className = "img-view-x"
+    x.setAttribute("aria-label", "Close")
+    x.textContent = "✕"
+    x.onclick = (e) => { e.stopPropagation(); close() }
+    veil.append(img, x)
+    veil.addEventListener("click", (e) => { if (e.target !== img) close() })
+    document.addEventListener("keydown", onKey, true)
+    document.body.appendChild(veil)
+    x.focus()
+  }
+  document.addEventListener("click", (e) => {
+    const img = e.target.closest && e.target.closest(".msg-imgs img, #attach-tray img.thumb")
+    if (!img || !img.src) return
+    e.preventDefault(); e.stopPropagation()
+    open(img.currentSrc || img.src, img.alt)
+  }, true)
+  window.vcOpenImage = open
+})()
+
+/* ---------- polish: short box text, model name only, window buttons ---------- */
+;(() => {
+  const $ = (id) => document.getElementById(id)
+  // the box says "Ask BDCoder…"; the @ / $ # hints show while it is focused and empty
+  const ta = $("input")
+  if (ta && ta.dataset.hint) {
+    const short = ta.getAttribute("placeholder") || "Ask BDCoder…"
+    ta.addEventListener("focus", () => { ta.placeholder = ta.dataset.hint })
+    ta.addEventListener("blur", () => { ta.placeholder = short })
+  }
+  // the model button shows the model's name; the provider stays in its tooltip and the menu
+  const label = $("model-label"), btn = $("btn-model")
+  const split = () => {
+    if (!label || label.querySelector(".mdl-prov")) return
+    const t = label.textContent || ""
+    const at = t.indexOf(" · ")
+    if (btn) btn.title = t ? "Model: " + t : "Model"
+    if (at <= 0) return
+    const prov = document.createElement("span")
+    prov.className = "mdl-prov"
+    prov.textContent = t.slice(0, at + 3)
+    label.textContent = t.slice(at + 3)
+    label.prepend(prov)
+  }
+  if (label) { new MutationObserver(split).observe(label, { childList: true, characterData: true, subtree: true }); split() }
+  // window buttons: drawn icons, same size and colour (close turns red on hover)
+  const min = $("win-min"), close = $("win-close"), max = $("win-max")
+  if (min) min.innerHTML = '<svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><path d="M0 5.5h10"/></svg>'
+  if (close) close.innerHTML = '<svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.1" aria-hidden="true"><path d="M0.5 0.5l9 9M9.5 0.5l-9 9"/></svg>'
+  if (max && /^[□❐]$/.test((max.textContent || "").trim())) max.innerHTML = '<svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><rect x="0.5" y="0.5" width="9" height="9"/></svg>'
+  // settings button: a label for screen readers too
+  $("btn-settings")?.setAttribute("aria-label", "Settings")
+})()
+

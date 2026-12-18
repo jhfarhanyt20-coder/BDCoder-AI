@@ -258,6 +258,12 @@ function assess({ tool, subject, cwd, perm = {}, segments } = {}) {
     if (subj && isSecretFile(subj)) return ask("reads a credentials file")
     return ok("reads a file")
   }
+  if (name === "http_request") {
+    const [method, host] = subj.split(" ")
+    if (/^(GET|HEAD|OPTIONS)$/i.test(method || "GET")) return ok("reads a web address")
+    if (/^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|0\.0\.0\.0)(:\d+)?$/i.test(host || "") || /\.(localhost|test)(:\d+)?$/i.test(host || "")) return ok("talks to a server on this computer")
+    return ask("sends data to a website")
+  }
   if (LOW_TOOLS.has(name)) return ok("reads or asks only")
   if (name === "write" || name === "edit") {
     if (/^crew merge /.test(subj)) return ok("applies a helper's work to the project")
