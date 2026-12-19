@@ -295,7 +295,14 @@ function voiceEndpoint(home = homeDir()) {
   try { p = profiles.listProfiles(home).find((x) => x.id === VOICE_PROFILE) || null } catch {}
   let hasKey = false
   try { hasKey = !!p && profiles.hasKey(p, home) } catch {}
-  return { active: cfg.provider === VOICE_PROFILE && !!p, baseURL: p ? String(p.baseURL || "") : "", model: p ? String(cfg.model || p.model || "") : "", hasKey, language: cfg.language }
+  return { active: cfg.provider === VOICE_PROFILE && !!p, baseURL: p ? String(p.baseURL || "") : "", model: p ? String(cfg.model || p.model || "") : "", hasKey, maskedKey: hasKey ? "••••••••" : "", language: cfg.language }
+}
+/** The saved key itself, for the eye button (same as a provider's key in Model settings). */
+function voiceEndpointKey(home = homeDir()) {
+  let p = null
+  try { p = profiles.listProfiles(home).find((x) => x.id === VOICE_PROFILE) || null } catch {}
+  if (!p || p.noAuth) return { key: "" }
+  try { return { key: profiles.getKey(p, home) || "" } } catch { return { key: "" } }
 }
 
 /** Save the endpoint and use it for voice. An empty key keeps the saved one. */
@@ -329,4 +336,4 @@ function clearVoiceEndpoint(home = homeDir()) {
   return voiceEndpoint(home)
 }
 
-module.exports = { VOICE_PROFILE, cleanVoiceURL, voiceEndpoint, setVoiceEndpoint, clearVoiceEndpoint, LANGUAGES, NONE, voiceConfig, setVoiceConfig, sttModel, pickProvider, findLocal, status, transcribe, recorder, startRecording, which, _internal: { splitCommand, transcribeLocal } }
+module.exports = { VOICE_PROFILE, cleanVoiceURL, voiceEndpoint, voiceEndpointKey, setVoiceEndpoint, clearVoiceEndpoint, LANGUAGES, NONE, voiceConfig, setVoiceConfig, sttModel, pickProvider, findLocal, status, transcribe, recorder, startRecording, which, _internal: { splitCommand, transcribeLocal } }

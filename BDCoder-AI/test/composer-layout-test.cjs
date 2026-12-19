@@ -155,7 +155,8 @@ console.log("PASS composer layout: box with + / mic / send, quiet line under it,
   assert.match(h, /id="btn-thinking"/, "the old effort menu stays (it is reused)")
   const x = fs.readFileSync(path.join(__dirname, "..", "renderer", "composer-extras.js"), "utf8").replace(/\r\n/g, "\n")
   assert.match(x, /m\.classList\.add\("mm-flyout"\); modelWrap\.appendChild\(m\)/, "Effort/Style menus open beside the model menu")
-  assert.match(x, /voice\.parentNode\.insertBefore\(accWrap, voice\.nextSibling\)/, "the permission mode sits in the box")
+  assert.match(x, /attach\.parentNode\.insertBefore\(accWrap, attach\.nextSibling\)/, "the permission mode sits in the box, after +")
+  assert.match(x, /sendBtn\.parentNode\.insertBefore\(voice, bar \|\| sendBtn\)/, "the mic sits just left of Send")
   assert.match(x, /ta\.rows = 1/, "the box starts one line high")
   assert.match(x, /Math\.min\(320, Math\.round\(window\.innerHeight \* 0\.4\)\)/, "and grows only up to a limit")
   assert.match(x, /btn\.title = Number\.isFinite\(n\) \? `Context window: \$\{n\}% used`/, "the context ring is always there, its % on hover")
@@ -224,4 +225,43 @@ console.log("PASS composer layout: box with + / mic / send, quiet line under it,
   assert.match(x, /const nav = settings && !settings\.hidden \? settings\.querySelector\("\.settings-nav"\) : null\n    const col = visible\(nav\) \? nav : side/)
   assert.match(x, /observe\(settingsPage, \{ attributes: true, attributeFilter: \["hidden", "class"\] \}\)/)
   console.log("PASS title bar line matches the Settings menu")
+}
+
+// Voice: sending while the mic is on (or still finishing) puts the last words in first, then nothing more lands in the box.
+{
+  const x = fs.readFileSync(path.join(__dirname, "..", "renderer", "composer-extras.js"), "utf8").replace(/\r\n/g, "\n")
+  assert.match(x, /if \(voiceRun\) \{ paintMic\("busy"\); try \{ await voiceRun\.finish\(\) \} catch \{\} \}\n      return plainSend\.apply\(this, args\)/, "send waits for the last words")
+  assert.match(x, /const timer = setTimeout\(\(\) => \{ if \(self\) self\.cancel\(\); resolve\(\) \}, 8000\)/, "never waits more than 8 s")
+  assert.match(x, /\.then\(\(t\) => \{ if \(cancelled \|\| stopping\) return; if \(t\) \{ heard = true; if \(region\.partial/, "a late live guess cannot replace the final words")
+  assert.match(x, /\.then\(\(t\) => \{\n            if \(cancelled\) return/, "after Send no more text is written")
+  console.log("PASS voice: Send keeps the spoken words and nothing is added afterwards")
+}
+
+// Voice like Claude: while listening a moving sound wave and a ■ Stop sit next to Send; Stop keeps the words.
+{
+  const x = fs.readFileSync(path.join(__dirname, "..", "renderer", "composer-extras.js"), "utf8").replace(/\r\n/g, "\n")
+  assert.match(x, /send\.parentNode\.insertBefore\(voiceBar, send\)/, "wave + Stop sit right before Send")
+  assert.match(x, /stop\.onclick = \(e\) => \{ e\.preventDefault\(\); e\.stopPropagation\(\); if \(voiceRun\) voiceRun\.stop\(\) \}/, "Stop ends listening (the words stay)")
+  assert.match(x, /paintMic\("rec"\)\n    startWave\(stream\)/, "the wave follows the real microphone level")
+  const c = fs.readFileSync(path.join(__dirname, "..", "renderer", "polish.css"), "utf8")
+  assert.match(c, /#composer\.voice-on #voice-wrap \{ display: none !important; \}/)
+  console.log("PASS voice: sound wave and Stop beside Send while listening")
+}
+
+// The mic's API key shows masked like in Model settings; the eye reveals and hides it.
+{
+  const voice = require("../core/voice")
+  assert.equal(typeof voice.voiceEndpointKey, "function")
+  const os = require("node:os")
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "bdc-vkey-"))
+  assert.deepEqual(voice.voiceEndpointKey(home), { key: "" }, "no saved endpoint: no key")
+  assert.equal(voice.voiceEndpoint(home).maskedKey, "")
+  const h = fs.readFileSync(path.join(__dirname, "..", "renderer", "index.html"), "utf8")
+  assert.match(h, /<input id="vp-key" type="password"[^>]*\/><button class="vp-eye" id="vp-key-toggle"/)
+  const x = fs.readFileSync(path.join(__dirname, "..", "renderer", "composer-extras.js"), "utf8")
+  assert.match(x, /\(saved - click the eye to reveal\)/)
+  assert.match(x, /const r = await call\("voiceEndpointKey", \{\}\)/)
+  const b = fs.readFileSync(path.join(__dirname, "..", "electron", "backend.cjs"), "utf8")
+  assert.match(b, /"voiceEndpointClear","voiceEndpointKey",/)
+  console.log("PASS voice API key: masked, the eye shows and hides it")
 }

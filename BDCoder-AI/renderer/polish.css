@@ -1368,3 +1368,20 @@ html[data-theme] .msg .bubble, html[data-theme] .msg .bubble p, html[data-theme]
 /* settings gear: bigger and clearer */
 html[data-theme] #btn-settings { font-size: 17px !important; width: 30px !important; height: 30px !important; color: var(--text) !important; opacity: .85; }
 html[data-theme] #btn-settings:hover { opacity: 1; background: var(--hover); }
+/* voice: sound wave + Stop beside Send while listening (the mic itself hides) */
+html[data-theme] .voice-bar { display: inline-flex; align-items: center; gap: 10px; margin-right: 8px; }
+html[data-theme] .voice-bar[hidden] { display: none; }
+html[data-theme] .vb-wave { display: inline-flex; align-items: center; gap: 3px; height: 20px; }
+html[data-theme] .vb-dot { display: block; width: 3px; height: 3px; border-radius: 3px; background: var(--muted); transition: height .09s linear; }
+html[data-theme] .voice-bar.finishing .vb-dot { animation: vbPulse 1s ease-in-out infinite; }
+html[data-theme] .voice-bar.finishing .vb-dot:nth-child(2n) { animation-delay: .25s; }
+@keyframes vbPulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+html[data-theme] .vb-stop { width: 34px; height: 34px; border-radius: 10px; border: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--text) 16%, transparent); color: var(--text-strong); cursor: pointer; }
+html[data-theme] .vb-stop:hover { background: color-mix(in srgb, var(--text) 24%, transparent); }
+html[data-theme] .vb-stop:disabled { opacity: .5; cursor: default; }
+html[data-theme] #composer.voice-on #voice-wrap { display: none !important; }
+/* while listening the box has text coming in: Send is ready (orange) even before the first words */
+html[data-theme] #composer.vc-split.voice-on:has(#input:placeholder-shown) #btn-send:not(.stop) { background: var(--accent) !important; color: var(--accent-contrast, #111) !important; cursor: pointer; }
+/* the mic on the right, next to Send: its API box opens leftwards, inside the window */
+html[data-theme] .voice-wrap.at-right { margin-right: 6px; }
+html[data-theme] .voice-wrap.at-right .voice-pop { left: auto; right: 0; }

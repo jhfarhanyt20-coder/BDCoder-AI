@@ -153,6 +153,75 @@
     mic.setAttribute("aria-pressed", mode === "rec" ? "true" : "false")
     mic.title = mode === "rec" ? "Listening… click to stop" : mode === "busy" ? "Turning speech into text…" : "Voice input: speak, then check the text before sending"
     mic.disabled = mode === "busy"
+    paintVoiceBar(mode)
+  }
+  /* While listening (like Claude): a moving sound wave and a ■ Stop button sit
+     next to Send; the words keep coming into the box. Stop leaves them there. */
+  let voiceBar = null, waveTimer = null, waveCtx = null, waveAnalyser = null
+  function ensureVoiceBar() {
+    if (voiceBar) return voiceBar
+    const send = $("btn-send")
+    if (!send || !send.parentNode) return null
+    voiceBar = document.createElement("span")
+    voiceBar.className = "voice-bar"
+    voiceBar.hidden = true
+    const wave = document.createElement("span")
+    wave.className = "vb-wave"
+    wave.setAttribute("aria-hidden", "true")
+    for (let i = 0; i < 9; i++) { const b = document.createElement("i"); b.className = "vb-dot"; wave.appendChild(b) }
+    const stop = document.createElement("button")
+    stop.type = "button"
+    stop.className = "vb-stop"
+    stop.title = "Stop listening (the words stay in the box)"
+    stop.setAttribute("aria-label", "Stop listening")
+    stop.innerHTML = '<svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="2" fill="currentColor"/></svg>'
+    stop.onclick = (e) => { e.preventDefault(); e.stopPropagation(); if (voiceRun) voiceRun.stop() }
+    voiceBar.append(wave, stop)
+    send.parentNode.insertBefore(voiceBar, send)
+    return voiceBar
+  }
+  function paintVoiceBar(mode) {
+    const bar = ensureVoiceBar()
+    if (!bar) return
+    const on = mode === "rec" || mode === "busy"
+    bar.hidden = !on
+    bar.classList.toggle("finishing", mode === "busy")
+    document.getElementById("composer")?.classList.toggle("voice-on", on)
+    const stop = bar.querySelector(".vb-stop")
+    if (stop) stop.disabled = mode === "busy"
+    if (mode !== "rec") stopWave()
+  }
+  function startWave(stream) {
+    stopWave()
+    const dots = voiceBar ? [...voiceBar.querySelectorAll(".vb-dot")] : []
+    if (!dots.length) return
+    try {
+      waveCtx = new (window.AudioContext || window.webkitAudioContext)()
+      const src = waveCtx.createMediaStreamSource(stream)
+      waveAnalyser = waveCtx.createAnalyser()
+      waveAnalyser.fftSize = 256
+      src.connect(waveAnalyser)
+    } catch { waveAnalyser = null }
+    const data = waveAnalyser ? new Uint8Array(waveAnalyser.fftSize) : null
+    const level = []
+    waveTimer = setInterval(() => {
+      let v = 0
+      if (waveAnalyser) {
+        waveAnalyser.getByteTimeDomainData(data)
+        let sum = 0
+        for (let i = 0; i < data.length; i++) { const d = (data[i] - 128) / 128; sum += d * d }
+        v = Math.min(1, Math.sqrt(sum / data.length) * 4)
+      }
+      level.push(v); if (level.length > dots.length) level.shift()
+      // newest on the right, like a moving wave
+      dots.forEach((d, i) => { const x = level[i - (dots.length - level.length)] || 0; d.style.height = Math.max(3, Math.round(3 + x * 15)) + "px" })
+    }, 90)
+  }
+  function stopWave() {
+    clearInterval(waveTimer); waveTimer = null
+    if (waveCtx) { try { waveCtx.close() } catch {} waveCtx = null }
+    waveAnalyser = null
+    if (voiceBar) voiceBar.querySelectorAll(".vb-dot").forEach((d) => { d.style.height = "" })
   }
   /* Live text while speaking (default on): the audio so far is sent again
      every ~1.5 s and the box shows the words as they come (voice-live.js).
@@ -185,6 +254,10 @@
     const pending = new Set()
     const plain = []                       // no region (voice-live.js missing): finals in order
     let seg = null, stopping = false, finished = false, heard = false, firstError = null, ticker = null
+    // cancelled: the message was sent; nothing may write into the box any more
+    let cancelled = false
+    const waiters = []
+    const release = () => { while (waiters.length) { try { waiters.shift()() } catch {} } }
 
     function startSegment() {
       const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined)
@@ -196,6 +269,7 @@
         if (!blob.size) { maybeDone(); return }
         const p = transcribe(blob)
           .then((t) => {
+            if (cancelled) return
             if (t) heard = true
             if (region) { if (region.final(s.index, t)) changed() }
             else plain[s.index] = t
@@ -215,11 +289,13 @@
       s.inflight = true
       const blob = new Blob(s.chunks, { type: s.rec.mimeType || type || "audio/webm" })
       transcribe(blob)
-        .then((t) => { if (t) { heard = true; if (region.partial(s.index, t)) changed() } })
+        // a live guess that comes back after Stop must not replace the final words
+        .then((t) => { if (cancelled || stopping) return; if (t) { heard = true; if (region.partial(s.index, t)) changed() } })
         .catch(() => {})                               // a live miss is fine: the final one counts
         .finally(() => { s.inflight = false })
     }
     function maybeDone() {
+      if (cancelled) return
       if (!stopping || finished || pending.size || (seg && seg.rec.state !== "inactive")) return
       finished = true
       stream.getTracks().forEach((t) => t.stop())
@@ -232,6 +308,7 @@
         const rest = region.leftover()                 // you typed in the box meanwhile: add at the end
         if (rest) { input.setSelectionRange(input.value.length, input.value.length); insertText(rest) }
       }
+      release()
       if (!heard) return err("Voice input", firstError || "No speech was heard. Try again a little closer to the microphone.", "voice")
       if (firstError) return err("Voice input", firstError, "voice")
       okay("voice")
@@ -246,24 +323,75 @@
         try { if (seg && seg.rec.state !== "inactive") seg.rec.stop() } catch {}
         maybeDone()
       },
+      /** Send pressed while the mic is on or still finishing: stop, wait for the
+       *  last words (at most 8 s), then let nothing more into the box. */
+      finish() {
+        const self = voiceRun
+        return new Promise((resolve) => {
+          const timer = setTimeout(() => { if (self) self.cancel(); resolve() }, 8000)
+          waiters.push(() => { clearTimeout(timer); resolve() })
+          this.stop()
+          if (finished) { clearTimeout(timer); resolve() }
+        }).then(() => this.cancel())
+      },
+      cancel() {
+        if (cancelled) return
+        cancelled = true
+        stopping = true
+        clearInterval(ticker)
+        clearTimeout(recordTimer)
+        try { if (seg && seg.rec.state !== "inactive") seg.rec.stop() } catch {}
+        stream.getTracks().forEach((t) => t.stop())
+        if (voiceRun === this) voiceRun = null
+        paintMic("idle")
+        release()
+      },
     }
     startSegment()
     paintMic("rec")
+    startWave(stream)
     if (live) ticker = setInterval(tick, VL.LIVE_MS)
     recordTimer = setTimeout(() => voiceRun && voiceRun.stop(), 5 * 60 * 1000)
   }
   mic?.addEventListener("click", (e) => { e.preventDefault(); void toggleVoice() })
+  // Sending while the mic is on or still turning speech into text: the last
+  // words go in first, then the message is sent, and nothing more is added
+  // to the box afterwards (it used to keep filling after Send).
+  if (typeof window.send === "function" && !window.send.__voiceSafe) {
+    const plainSend = window.send
+    const voiceSafeSend = async function (...args) {
+      if (voiceRun) { paintMic("busy"); try { await voiceRun.finish() } catch {} }
+      return plainSend.apply(this, args)
+    }
+    voiceSafeSend.__voiceSafe = true
+    window.send = voiceSafeSend
+  }
 
   /* the mic's own settings: right-click it (or the small arrow) to give a
      speech-to-text API (base URL, key, model) right here, no Settings trip */
   const pop = $("voice-pop"), more = $("btn-voice-more")
   const vpErr = (text) => { const el = $("vp-err"); if (!el) return; el.textContent = text || ""; el.hidden = !text }
+  let vpKeyShown = null // the saved key, once the eye fetched it
   function closeVoicePop() {
     if (!pop || pop.hidden) return
     pop.hidden = true
     more?.setAttribute("aria-expanded", "false")
-    $("vp-key") && ($("vp-key").value = "")
+    if ($("vp-key")) { $("vp-key").value = ""; $("vp-key").type = "password" }
+    $("vp-key-toggle")?.classList.remove("revealed")
+    vpKeyShown = null
   }
+  $("vp-key-toggle")?.addEventListener("click", async (e) => {
+    e.preventDefault(); e.stopPropagation()
+    const input = $("vp-key"), eye = $("vp-key-toggle")
+    if (!input) return
+    if (input.type === "text") { input.type = "password"; eye.classList.remove("revealed"); if (vpKeyShown !== null && input.value === vpKeyShown) input.value = ""; return }
+    if (!input.value) {
+      try { const r = await call("voiceEndpointKey", {}); vpKeyShown = String(r && r.key || "") } catch { vpKeyShown = "" }
+      if (vpKeyShown) input.value = vpKeyShown
+      else if (/saved/.test(input.placeholder)) return vpErr("No saved key was found. Paste the key and Save.")
+    }
+    input.type = "text"; eye.classList.add("revealed"); input.focus()
+  })
   async function openVoicePop() {
     if (!pop) return
     if (typeof closeAllMenus === "function") closeAllMenus()
@@ -275,7 +403,11 @@
     $("vp-base").value = ep && ep.baseURL || ""
     $("vp-model").value = ep && ep.model || ""
     $("vp-key").value = ""
-    $("vp-key").placeholder = ep && ep.hasKey ? "saved (leave empty to keep it)" : "paste the key"
+    $("vp-key").type = "password"
+    $("vp-key-toggle")?.classList.remove("revealed")
+    vpKeyShown = null
+    // like Model settings: the saved key shows masked; the eye reveals it
+    $("vp-key").placeholder = ep && ep.hasKey ? `${ep.maskedKey || "••••••••"} (saved - click the eye to reveal)` : "paste the key"
     $("vp-status").textContent = ep && ep.active
       ? "In use for voice. The key stays encrypted on this computer."
       : "Not set: voice uses the chat's provider, an Audio provider or a local whisper. Any OpenAI-style whisper API works here."
@@ -491,9 +623,14 @@
   const modelWrap = modelBtn.closest(".menu-wrap")
   const thinkMenu = $("thinking-menu"), styleMenu = $("style-menu")
   document.getElementById("composer")?.classList.add("vc-simple")
-  // permission mode (Auto) into the box, next to the mic
-  const accWrap = $("btn-access")?.closest(".menu-wrap"), voice = $("voice-wrap")
-  if (accWrap && voice && voice.parentNode) { accWrap.classList.add("in-box"); voice.parentNode.insertBefore(accWrap, voice.nextSibling) }
+  // permission mode (Auto) into the box, after +; the mic sits on the right, just left of Send (like Claude)
+  const accWrap = $("btn-access")?.closest(".menu-wrap"), voice = $("voice-wrap"), attach = $("btn-attach"), sendBtn = $("btn-send")
+  if (accWrap && attach && attach.parentNode) { accWrap.classList.add("in-box"); attach.parentNode.insertBefore(accWrap, attach.nextSibling) }
+  if (voice && sendBtn && sendBtn.parentNode) {
+    voice.classList.add("at-right")
+    const bar = sendBtn.parentNode.querySelector(".voice-bar")
+    sendBtn.parentNode.insertBefore(voice, bar || sendBtn)
+  }
   // Effort / Style open beside the model menu
   for (const m of [thinkMenu, styleMenu]) if (m && modelWrap) { m.classList.add("mm-flyout"); modelWrap.appendChild(m) }
   const flyouts = () => [thinkMenu, styleMenu].filter(Boolean)

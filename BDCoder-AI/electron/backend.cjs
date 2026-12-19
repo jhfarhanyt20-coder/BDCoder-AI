@@ -1098,6 +1098,7 @@ const handlers = {
   voiceEndpointGet: async () => require("../core/voice").voiceEndpoint(engine.home),
   voiceEndpointSet: async (a = {}) => require("../core/voice").setVoiceEndpoint(engine.home, { baseURL: a.baseURL, apiKey: a.apiKey, model: a.model }),
   voiceEndpointClear: async () => require("../core/voice").clearVoiceEndpoint(engine.home),
+  voiceEndpointKey: async () => require("../core/voice").voiceEndpointKey(engine.home),
   // Settings > Computer Use > Admin helper (Windows: one UAC prompt to turn on or off)
   // Adding a folder: "Do you trust the files in this folder?" (asked once per folder)
   folderTrustStatus: async (a = {}) => {
@@ -1773,7 +1774,7 @@ const handlers = {
 }
 
 const preloadNames = [
-  "info","setMode","windowTheme","windowMinimize","windowMaximize","windowClose","trustList","trustRevoke","getAllUsage","clearSessionRules","planMode","composerGet","composerSet","voiceStatus","voiceTranscribe","voiceEndpointGet","voiceEndpointSet","voiceEndpointClear","adminHelperStatus","adminHelperSet","folderTrustStatus","folderTrustSet","folderTrustSeed","workspaceBackupGet","workspaceBackupSet","stylesList","sessionStyle","tetherStatus","tetherAttach","browserCreateTab","browserCloseTab","browserListTabs","browserCurrent","browserNavigate","browserScreenshot","browserEvaluate","browserSnapshot","browserClick","browserFill","browserPress","browserScroll","browserClickAt","browserType",
+  "info","setMode","windowTheme","windowMinimize","windowMaximize","windowClose","trustList","trustRevoke","getAllUsage","clearSessionRules","planMode","composerGet","composerSet","voiceStatus","voiceTranscribe","voiceEndpointGet","voiceEndpointSet","voiceEndpointClear","voiceEndpointKey","adminHelperStatus","adminHelperSet","folderTrustStatus","folderTrustSet","folderTrustSeed","workspaceBackupGet","workspaceBackupSet","stylesList","sessionStyle","tetherStatus","tetherAttach","browserCreateTab","browserCloseTab","browserListTabs","browserCurrent","browserNavigate","browserScreenshot","browserEvaluate","browserSnapshot","browserClick","browserFill","browserPress","browserScroll","browserClickAt","browserType",
   "listSessions","sideNotes","createSession","getMessages","renameSession","deleteSession","revertSession","undoSession","listSnapshots","listStepSnapshots","previewSnapshot","undoStepSession","redoSession","listRedo","getTrail","prompt","queuePrompt","resumeRun","interrupt","compactSession","getCompactionSettings","setCompactionSettings","configCheck",
   "listShells","shellOutput","shellInput","backgroundSession","backgroundShell","cancelShell","setPermissions","listPermissionRequests","replyPermission","listForms","replyForm","cancelForm",
   "listModels","listAllModels","listModelLimits","setModel","providerCatalog","providerList","providerSave","providerRemove","providerDraftSave","providerDraftLoad","providerDraftRemove","providerDisabled","providerKey","providerModels","providerModel","providerMeta","fallbackGet","fallbackSave","fallbackReset",

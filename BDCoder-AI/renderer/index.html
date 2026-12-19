@@ -249,7 +249,7 @@
                 <div class="vp-head">Speech-to-text API</div>
                 <div class="vp-sub" id="vp-status">Any OpenAI-style whisper API (OpenAI, Groq, a local whisper server).</div>
                 <label class="vp-field"><span>Base URL</span><input id="vp-base" type="text" spellcheck="false" placeholder="https://api.groq.com/openai/v1" /></label>
-                <label class="vp-field"><span>API key</span><input id="vp-key" type="password" spellcheck="false" placeholder="paste the key" /></label>
+                <label class="vp-field"><span>API key</span><span class="vp-key-row"><input id="vp-key" type="password" spellcheck="false" placeholder="paste the key" /><button class="vp-eye" id="vp-key-toggle" type="button" title="Show / hide the key" aria-label="Show or hide the API key">👁</button></span></label>
                 <label class="vp-field"><span>Model</span><input id="vp-model" type="text" spellcheck="false" placeholder="whisper-large-v3-turbo" /></label>
                 <label class="vp-check"><input id="vp-live" type="checkbox" /> <span>Show words while speaking <small>(sends the audio a few times, so a paid API costs a little more)</small></span></label>
                 <div class="vp-err" id="vp-err" hidden></div>

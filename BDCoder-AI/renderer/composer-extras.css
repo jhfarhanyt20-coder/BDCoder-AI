@@ -38,3 +38,9 @@
 .vp-check { display: flex; gap: 8px; align-items: flex-start; font-size: calc(12.5px * var(--fs-scale, 1)); color: var(--text); cursor: pointer; }
 .vp-check input { margin-top: 2px; accent-color: var(--accent); }
 .vp-check small { display: block; color: var(--muted); font-size: calc(11.5px * var(--fs-scale, 1)); }
+/* the mic's API key: hidden like in Model settings, the eye shows / hides it */
+.vp-key-row { display: flex; align-items: center; gap: 6px; }
+.vp-key-row input { flex: 1 1 auto; min-width: 0; }
+.vp-eye { flex: 0 0 auto; width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: var(--muted); cursor: pointer; font-size: 14px; }
+.vp-eye:hover { background: var(--hover); color: var(--text); }
+.vp-eye.revealed { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); }
