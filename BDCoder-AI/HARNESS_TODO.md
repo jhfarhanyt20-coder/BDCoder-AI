@@ -1304,3 +1304,4 @@ P2: bigger settings gear / open settings from the avatar row; message actions on
 ## 40. Voice like Claude (2026-12-19)
 
 - The mic sits just left of Send; while listening a sound wave (real mic level) and a Stop button take its place; Stop keeps the words in the box. Send while listening or finishing waits for the last words (max 8 s), then nothing more is written into the box (late live guesses are ignored after Stop). The mic API key shows masked like Model settings, the eye reveals and hides it (voiceEndpointKey). test: composer-layout-test, voice-endpoint-test.
+- Shipped in 0.3.43.
