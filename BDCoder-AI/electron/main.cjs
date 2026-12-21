@@ -188,10 +188,10 @@ function createWindow() {
     minWidth: 980,
     minHeight: 640,
     title: "BDCoder AI",
-    // Keep the packaged/taskbar application identity, but do not paint the
-    // tiny icon in the Windows native title bar. Other platforms keep the
-    // normal app icon.
-    icon: process.platform === "win32" ? transparentTitleBarIcon() : appIcon(),
+    // The window is frameless (no native title bar to keep clean), so it gets
+    // the real app icon: Windows shows this icon in the taskbar and Alt+Tab.
+    // (A transparent icon here made the taskbar show a blank white page.)
+    icon: appIcon() || undefined,
     backgroundColor: "#0b0d12",
     // Frameless window: the renderer paints the title strip and its
     // minimize/maximize/close buttons in the app's current theme colour.
