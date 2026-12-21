@@ -1305,3 +1305,7 @@ P2: bigger settings gear / open settings from the avatar row; message actions on
 
 - The mic sits just left of Send; while listening a sound wave (real mic level) and a Stop button take its place; Stop keeps the words in the box. Send while listening or finishing waits for the last words (max 8 s), then nothing more is written into the box (late live guesses are ignored after Stop). The mic API key shows masked like Model settings, the eye reveals and hides it (voiceEndpointKey). test: composer-layout-test, voice-endpoint-test.
 - Shipped in 0.3.43.
+
+## 41. Release 0.3.44 — taskbar icon
+
+- The frameless window now uses the real app icon; the transparent title-bar icon (from the framed days, 0.3.6) left a blank white icon in the taskbar and Alt+Tab. Owner's PC: the Start menu shortcut had an empty icon path and the Desktop one pointed at the removed vibe-core folder; both repointed to bdcoder-ai\BDCoder AI.exe (AppUserModelID electron.app.BDCoder AI kept). Shipped in 0.3.44.
