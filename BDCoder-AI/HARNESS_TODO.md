@@ -1309,3 +1309,10 @@ P2: bigger settings gear / open settings from the avatar row; message actions on
 ## 41. Release 0.3.44 — taskbar icon
 
 - The frameless window now uses the real app icon; the transparent title-bar icon (from the framed days, 0.3.6) left a blank white icon in the taskbar and Alt+Tab. Owner's PC: the Start menu shortcut had an empty icon path and the Desktop one pointed at the removed vibe-core folder; both repointed to bdcoder-ai\BDCoder AI.exe (AppUserModelID electron.app.BDCoder AI kept). Shipped in 0.3.44.
+
+## 42. Icon identity, chats as files, messages in the middle of work (2026-12-23, not released)
+
+- Blank taskbar / Start menu icon, the real cause: no AppUserModelID was set, so Electron made up "electron.app.BDCoder AI" with a random toast id per run and wrote both into the Start menu shortcut at the first notification, without an icon; Windows then cached the blank page for that id. electron/shortcut-identity.cjs: fixed ids (ai.bdcoder.app + toast CLSID) before any window, own shortcuts repaired at start only when something differs, icon copied to <userData>/icon. Installed app only (never dev or BDCODER_USER_DATA copies). 0.3.44 had fixed only the window icon.
+- Chats as files: right-click a chat = Export / Import, a free spot of the sidebar = Import, several picked chats go into one file. core/session-file.js is shared with `bdcoder session export / import`. No secrets, permission rules or full access in the file; an import always adds a new chat.
+- A message during work (core/agent/midrun.js): every one carries an agent-only note with the run's earlier requests (do both, say you saw it); a shell command still in front after 3 s moves to the background so the message is read.
+- Open: a real terminal panel (run any AI CLI such as Claude Code, Codex, Gemini in it) needs node-pty + @xterm/xterm = new dependencies, waits for the owner's yes. The "Terminal font" / "Integrated terminal shell" rows in Settings do nothing today.

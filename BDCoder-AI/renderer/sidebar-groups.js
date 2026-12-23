@@ -530,6 +530,39 @@
     if (failed.length && typeof showError === "function") showError("Some chats were not deleted", failed.join(" · "), { key: "sessions" })
   }
 
+  /* ---- export / import (right-click) ---- */
+  const tell = (title, text) => { if (typeof showConfirm === "function") return showConfirm(text, title, "OK"); alert(text) }
+  const fail = (title, text) => { if (typeof showError === "function") showError(title, text, { key: "sessions" }); else alert(title + "\n" + text) }
+  async function exportChats(ids) {
+    closeMenu()
+    if (!ids.length) return
+    const r = await vibe.exportSessions({ ids })
+    if (!r || r.ok === false) return fail("The chat was not exported", (r && r.error) || "Unknown error")
+    clearPicked()
+    if (r.data && r.data.canceled) return
+    if (typeof hideError === "function") hideError("sessions")
+    void tell(ids.length > 1 ? "Chats exported" : "Chat exported", `Saved to:\n${r.data.file}\n\nKeep this file on another drive. Later, right-click the chat list and choose Import chat.`)
+  }
+  async function importChats() {
+    closeMenu()
+    const r = await vibe.importSessions({ directory: curDir() || undefined })
+    if (!r || r.ok === false) return fail("The chat was not imported", (r && r.error) || "Unknown error")
+    const { imported = [], failed = [] } = r.data || {}
+    if (failed.length) fail(imported.length ? "Some files were not imported" : "The chat was not imported", failed.join(" · "))
+    else if (typeof hideError === "function") hideError("sessions")
+    if (!imported.length) return
+    // the folder may be new in this app: put it in the list (asks for trust once), then open the chat
+    const first = imported[0]
+    for (const dir of [...new Set(imported.map((x) => x.directory))].reverse()) {
+      if (!wsList().some((w) => sameDir(w.dir, dir)) && typeof addWorkspace === "function") await addWorkspace({ directory: dir, name: dir.split(/[\\/]/).filter(Boolean).pop() || dir })
+    }
+    if (typeof refreshSessions === "function") await refreshSessions()
+    await loadAll()
+    setOpen(first.directory, true)
+    afterWorkspaces()
+    if (wsList().some((w) => sameDir(w.dir, first.directory))) await openChatIn(first.directory, first.id)
+  }
+
   let menu = null
   function closeMenu() { if (menu) { menu.remove(); menu = null } }
   function openMenu(x, y, id) {
@@ -545,11 +578,28 @@
     } else {
       item("Clear selection", clearPicked)
     }
+    item(n > 1 ? `Export ${n} chats…` : "Export chat…", () => exportChats([...picked]))
+    item("Import chat…", importChats)
     item(n > 1 ? `Delete ${n} chats` : "Delete", deletePicked, "danger")
+    placeMenu(x, y)
+  }
+  function placeMenu(x, y) {
     document.body.appendChild(menu)
     const r = menu.getBoundingClientRect()
     menu.style.left = Math.min(x, window.innerWidth - r.width - 8) + "px"
     menu.style.top = Math.min(y, window.innerHeight - r.height - 8) + "px"
+  }
+  /** Right-click on a free spot of the sidebar: only Import. */
+  function openFreeMenu(x, y) {
+    clearPicked()
+    menu = document.createElement("div")
+    menu.className = "sg-menu"
+    const b = document.createElement("button")
+    b.type = "button"
+    b.textContent = "Import chat…"
+    b.onclick = (e) => { e.stopPropagation(); importChats() }
+    menu.appendChild(b)
+    placeMenu(x, y)
   }
 
   const rowOf = (target) => {
@@ -581,7 +631,13 @@
   }, true)
   document.addEventListener("contextmenu", (e) => {
     const li = rowOf(e.target)
-    if (!li) return
+    if (!li) {
+      const side = e.target.closest && e.target.closest("#app-sidebar")
+      if (!side || e.target.closest("input, textarea")) return
+      e.preventDefault()
+      openFreeMenu(e.clientX, e.clientY)
+      return
+    }
     e.preventDefault()
     openMenu(e.clientX, e.clientY, li.dataset.id)
   })

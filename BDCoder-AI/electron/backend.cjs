@@ -17,6 +17,7 @@ const { createServer } = require("../cli/server")
 const { convertMessages, tailMessages } = require("./messages.cjs")
 const updater = require("./updater.cjs")
 const { setWindowTheme } = require("./window-theme.cjs")
+const sessionFile = require("../core/session-file")
 const { homeDir } = require("../core/util")
 const profileStore = require("../core/llm/profiles")
 const groupStore = require("../core/llm/groups")
@@ -1149,6 +1150,44 @@ const handlers = {
   getMessages: async (a = {}) => { const id = idOf(a); if (activeSessionId !== id) pickedAttachmentPaths.clear(); activeSessionId = id; const all = internalMessagesToUI(requireSession(id)); return a.tail ? tailMessages(all, a.tail) : all },
   renameSession: async (a = {}) => { const s = engine.renameSession(idOf(a), a.title || a.name || "New session"); emitUI("session.renamed", s.id, { session: { id: s.id, title: s.title } }); return s },
   deleteSession: async (a = {}) => { const id = idOf(a); engine.removeSession(id); if (activeSessionId === id) activeSessionId = null; pickedAttachmentPaths.clear(); emitUI("session.deleted", id, { sessionID: id }); return { deleted: true } },
+  // Right-click a chat → Export / Import (core/session-file.js; same files as the CLI).
+  exportSessions: async (a = {}) => {
+    const ids = (Array.isArray(a.ids) ? a.ids : [a.sessionID]).filter((x) => typeof x === "string" && x).slice(0, 500)
+    if (!ids.length) throw new Error("No chat was chosen.")
+    const titles = ids.map((id) => engine.getSession(id).title)
+    const pick = await dialog.showSaveDialog(win, { title: ids.length > 1 ? `Export ${ids.length} chats` : "Export chat", defaultPath: path.join(app.getPath("documents"), sessionFile.exportName(titles)), filters: [{ name: "BDCoder chat", extensions: ["json"] }] })
+    if (pick.canceled || !pick.filePath) return { canceled: true }
+    return { count: ids.length, ...sessionFile.writeExport(pick.filePath, sessionFile.exportSessions(engine, ids)) }
+  },
+  importSessions: async (a = {}) => {
+    const pick = await dialog.showOpenDialog(win, { title: "Import chats", properties: ["openFile", "multiSelections"], filters: [{ name: "BDCoder chat", extensions: ["json"] }] })
+    if (pick.canceled || !pick.filePaths?.length) return { canceled: true }
+    const isDir = (d) => { try { return !!d && fs.statSync(d).isDirectory() } catch { return false } }
+    const known = new Set(engine.listProfiles().map((p) => p.id))
+    const imported = [], failed = []
+    let instead = isDir(a.directory) ? path.resolve(a.directory) : null
+    for (const file of pick.filePaths) {
+      try {
+        for (const entry of sessionFile.readExport(file)) {
+          const source = entry.session
+          let dir = isDir(source.dir) ? path.resolve(source.dir) : instead
+          if (!dir) {
+            // Fresh PC: the chat's old folder is not here and no folder is open yet.
+            const folder = await dialog.showOpenDialog(win, { title: `Choose a folder for "${String(source.title || "chat").slice(0, 60)}" (its old folder is not on this computer)`, properties: ["openDirectory", "createDirectory"] })
+            if (folder.canceled || !folder.filePaths?.[0]) return { canceled: true, imported, failed }
+            dir = instead = safeResolveDirectory(folder.filePaths[0])
+          }
+          // the same provider when it exists here, else the one in use; none yet: chosen when the chat goes on
+          const wanted = String(source.profile || "")
+          const profile = known.has(wanted) || known.has(wanted.split("/")[0]) ? wanted : (selectedProfileId() || wanted)
+          const s = sessionFile.importEntry(engine, entry, { dir, profile })
+          imported.push({ id: s.id, title: s.title, directory: s.dir, moved: !isDir(source.dir) })
+        }
+      } catch (error) { failed.push(`${path.basename(file)}: ${error.message}`) }
+    }
+    for (const s of imported) emitUI("session.created", s.id, { session: { id: s.id, title: s.title, directory: s.directory } })
+    return { imported, failed }
+  },
   revertSession: async (a = {}) => engine.revertSession(idOf(a), a.messageID || a.messageId),
   undoSession: async (a = {}) => engine.undoSession(idOf(a), a.messageID || a.messageId),
   listSnapshots: async (a = {}) => engine.listSnapshots(idOf(a)),
@@ -1775,7 +1814,7 @@ const handlers = {
 
 const preloadNames = [
   "info","setMode","windowTheme","windowMinimize","windowMaximize","windowClose","trustList","trustRevoke","getAllUsage","clearSessionRules","planMode","composerGet","composerSet","voiceStatus","voiceTranscribe","voiceEndpointGet","voiceEndpointSet","voiceEndpointClear","voiceEndpointKey","adminHelperStatus","adminHelperSet","folderTrustStatus","folderTrustSet","folderTrustSeed","workspaceBackupGet","workspaceBackupSet","stylesList","sessionStyle","tetherStatus","tetherAttach","browserCreateTab","browserCloseTab","browserListTabs","browserCurrent","browserNavigate","browserScreenshot","browserEvaluate","browserSnapshot","browserClick","browserFill","browserPress","browserScroll","browserClickAt","browserType",
-  "listSessions","sideNotes","createSession","getMessages","renameSession","deleteSession","revertSession","undoSession","listSnapshots","listStepSnapshots","previewSnapshot","undoStepSession","redoSession","listRedo","getTrail","prompt","queuePrompt","resumeRun","interrupt","compactSession","getCompactionSettings","setCompactionSettings","configCheck",
+  "listSessions","sideNotes","createSession","getMessages","renameSession","deleteSession","exportSessions","importSessions","revertSession","undoSession","listSnapshots","listStepSnapshots","previewSnapshot","undoStepSession","redoSession","listRedo","getTrail","prompt","queuePrompt","resumeRun","interrupt","compactSession","getCompactionSettings","setCompactionSettings","configCheck",
   "listShells","shellOutput","shellInput","backgroundSession","backgroundShell","cancelShell","setPermissions","listPermissionRequests","replyPermission","listForms","replyForm","cancelForm",
   "listModels","listAllModels","listModelLimits","setModel","providerCatalog","providerList","providerSave","providerRemove","providerDraftSave","providerDraftLoad","providerDraftRemove","providerDisabled","providerKey","providerModels","providerModel","providerMeta","fallbackGet","fallbackSave","fallbackReset",
   "cwd","setDirectory","getDirectory","gitBranch","pickProject","pickAttachments","readAttachment","dropAttachments","ensureAgent","switchAgent","listAgents","setAgentDisabled","mcpList","mcpAdd","mcpRemove","subagentCreate","subagentList","subagentStatus","subagentResult","subagentDetails","subagentResume","subagentStop","crewChanges","crewMerge","crewDiscard","subagentToggle","computerUseGet","computerUseSet","toolIndexGet","toolIndexSet","webSearchStatus","webSearchSet","commandsList","hooksList","openSettingsFolder","connectorsList","connectorConnect","connectorCancel","connectorDisconnect","schedulesList","scheduleSave","scheduleDelete","scheduleToggle","scheduleRun","scheduleHistory","schedulePick",

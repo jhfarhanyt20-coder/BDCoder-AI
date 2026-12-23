@@ -440,7 +440,7 @@ async function runCommand(ctx, argv) {
         const data = await call("session.export", { sessionId: id })
         if (flags.output || rest[1]) log(writeNewFile(flags.output || rest[1], dir, JSON.stringify(data, null, 2)))
         else print(data)
-      } else if (sub === "import") print(await call("session.import", { data: JSON.parse(fileText(flags.file || rest[0], dir, 16 * 1024 * 1024)), profile: flags.model }))
+      } else if (sub === "import") print(await call("session.import", { data: JSON.parse(fileText(flags.file || rest[0], dir, require("../core/session-file").MAX_BYTES)), profile: flags.model }))
       else throw new Error("Usage: bdcoder session show|rename|remove|export <id>, or import --file <export>")
       break
     }

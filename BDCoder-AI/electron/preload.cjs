@@ -79,6 +79,8 @@ const api = {
   getMessages: call("getMessages"),
   renameSession: call("renameSession"),
   deleteSession: call("deleteSession"),
+  exportSessions: call("exportSessions"),
+  importSessions: call("importSessions"),
   revertSession: call("revertSession"),
   undoSession: call("undoSession"),
   listSnapshots: call("listSnapshots"),

@@ -20,6 +20,7 @@ const config = require("./config")
 const { DEFAULT_RULES, normalizeRules } = require("./perm/rules")
 const { loadLocks } = require("./harness/locks")
 const { redactText } = require("./harness/guard")
+const sessionFile = require("./session-file")
 const tools = require("./tools")
 
 const SECRET_KEY = /^(?:api[-_]?key|access[-_]?token|refresh[-_]?token|token|secret|password|authorization|cookie|headers|env)$/i
@@ -528,17 +529,11 @@ function createControl(engine) {
       const sessions = engine.listSessions({ dir: a.all ? undefined : workspace(a.directory) }).map((s) => usageOf(engine.getSession(s.id)))
       return { sessions, input: sessions.reduce((n, s) => n + s.input, 0), output: sessions.reduce((n, s) => n + s.output, 0), cost: sessions.reduce((n, s) => n + (s.cost || 0), 0), unknownCost: sessions.some((s) => s.cost === null || s.unknownCost) }
     },
-    "session.export": (a) => ({ format: "vibecoder-session", version: 1, session: publicData(engine.getSession(a.sessionId)) }),
+    // one chat (sessionId) or several (sessionIds) in one file; core/session-file.js
+    "session.export": (a) => sessionFile.exportSessions(engine, Array.isArray(a.sessionIds) && a.sessionIds.length ? a.sessionIds : [a.sessionId]),
     "session.import": (a) => {
-      if (a.data?.format !== "vibecoder-session" || a.data?.version !== 1 || !Array.isArray(a.data.session?.messages)) throw new Error("Not a BDCoder session export.")
-      const source = a.data.session
-      const session = engine.createSession({ dir: workspace(a.directory), profile: resolveProfile(String(a.profile || source.profile)), title: source.title })
-      session.messages = source.messages
-      session.todos = Array.isArray(source.todos) ? source.todos : []
-      session.usage = source.usage && typeof source.usage === "object" ? source.usage : session.usage
-      session.importedFrom = source.id
-      engine.store.save(session)
-      return session
+      const made = sessionFile.entriesOf(a.data).map((entry) => sessionFile.importEntry(engine, entry, { dir: workspace(a.directory), profile: resolveProfile(String(a.profile || entry.session.profile)) }))
+      return made.length === 1 ? made[0] : { imported: made.map((s) => ({ id: s.id, title: s.title, dir: s.dir })) }
     },
     "session.state": (a) => {
       const session = engine.getSession(a.sessionId)

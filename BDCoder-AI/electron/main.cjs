@@ -21,6 +21,22 @@ if (typeof app.setPath === "function" && typeof app.getPath === "function") {
 const { initBackend, shutdownBackend } = require("./backend.cjs")
 const updater = require("./updater.cjs")
 const { setWindowTheme } = require("./window-theme.cjs")
+const identity = require("./shortcut-identity.cjs")
+// Installed Windows app only: one fixed identity, set before any window or
+// notification, so the taskbar and Start menu icon never turns blank.
+const ownIdentity = process.platform === "win32" && app.isPackaged === true && !envGet("USER_DATA")
+if (ownIdentity) identity.applyIdentity(app)
+let shellIcon = null
+function prepareShellIcon() {
+  if (!ownIdentity || shellIcon) return shellIcon
+  const source = appIcon()
+  if (!source) return null
+  shellIcon = identity.stableIcon(source, app.getPath("userData"))
+  try {
+    identity.repairShortcuts({ shell, exe: process.execPath, icon: shellIcon, places: identity.shortcutPlaces({ appData: app.getPath("appData"), desktop: app.getPath("desktop") }) })
+  } catch {}
+  return shellIcon
+}
 
 const APP_ENTRY = pathToFileURL(path.join(__dirname, "..", "renderer", "index.html")).href
 const WEBVIEW_URL = /^(https?|about|file|data):/i
@@ -208,6 +224,7 @@ function createWindow() {
   })
   mainWindow = win
   win.on("closed", () => { if (mainWindow === win) mainWindow = null })
+  if (prepareShellIcon()) identity.identifyWindow(win, { exe: process.execPath, icon: shellIcon })
   win.setMenuBarVisibility(false)
   // The renderer sends the active app theme after its CSS loads; this first
   // pass avoids a bright Windows-accent title bar while the window starts.

@@ -16,6 +16,7 @@ const { sleep } = require("../util")
 const repeatGuard = require("./repeat-guard")
 const verifyGuard = require("./verify-guard")
 const todoGuard = require("./todo-guard")
+const midrun = require("./midrun")
 const { killHint } = require("./kill-help")
 
 /**
@@ -722,6 +723,9 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
       }
       const listNote = todoWatch.onNewPrompt(session)
       const lastPrompt = session.messages[session.messages.length - 1]
+      const added = session.messages.length - previousLength
+      // every mid-run message: read it, do it, and keep the earlier work (midrun.js)
+      if (added && lastPrompt?.pendingID) lastPrompt.parts.push({ type: "text", text: midrun.note(session.messages, added), agentOnly: true })
       if (listNote && lastPrompt?.role === "user" && lastPrompt.pendingID) lastPrompt.parts.push({ type: "text", text: listNote, agentOnly: true })
       session.pendingPrompts = (session.pendingPrompts || []).filter((prompt) => !ids.has(prompt.id))
       try { store.save(session) } catch (error) {

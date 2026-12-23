@@ -826,7 +826,25 @@ class Engine {
       session.pendingPrompts = [...pending, { id: item.id, text: String(item.text || ""), files }]
       try { this.store.save(session) } catch (error) { session.pendingPrompts = pending; throw error }
     }
+    if (typeof this._readSoon === "function") this._readSoon(id, item.id)
     return { queued: true }
+  }
+  /**
+   * A message waits for the running tool. A long shell command would keep it
+   * waiting for minutes: after a short grace the command moves to the background
+   * (it keeps running and reports back by itself) and the agent reads the message.
+   */
+  _readSoon(id, promptID, ms = 3000) {
+    const run = this.runs.get(id)
+    const timer = setTimeout(() => {
+      try {
+        if (!run || this.runs.get(id) !== run || run.signal.aborted) return
+        const waiting = this.store.get(id).pendingPrompts || []
+        if (!waiting.some((entry) => entry.id === promptID)) return
+        for (const shell of this.listShells(id)) if (shell.status === "running" && !shell.backgrounded) this.backgroundShell(id, shell.id)
+      } catch {}
+    }, ms)
+    timer.unref?.()
   }
 
   interrupt(id) {
