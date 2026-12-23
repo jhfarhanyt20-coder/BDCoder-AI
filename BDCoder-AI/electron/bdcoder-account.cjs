@@ -12,11 +12,9 @@ const { envGet } = require("../core/env")
  * Everything external is injected so this file can be tested without Electron.
  */
 
-const DEFAULT_ACCOUNT_URL = "https://bdcoderai.onrender.com"
-// AI requests (model list, chat) go to the gateway: the website itself. Up to
-// 0.3.44 it was a separate Railway host. That service is gone, so its address
-// must never get the user's token again (anyone could claim the name).
-const DEFAULT_GATEWAY_URL = DEFAULT_ACCOUNT_URL
+const { WEBSITE: DEFAULT_ACCOUNT_URL, RELAY: DEFAULT_GATEWAY_URL } = require("../core/llm/free-gateway")
+// Sign-in and usage use the website; AI requests (model list, chat) go to the relay,
+// and to the website while the relay cannot be reached.
 const PROFILE_ID = "vibecoder"
 const PROVIDER_NAME = "BDCoder AI"
 const SYNC_EVERY = 30 * 60 * 1000

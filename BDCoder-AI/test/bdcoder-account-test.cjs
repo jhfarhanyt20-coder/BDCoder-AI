@@ -111,7 +111,8 @@ test("a gateway named by the website is used; the website naming itself keeps th
 
 test("a gateway that is gone: the website answers instead; the old Railway host never gets a token", async () => {
   const { DEFAULT_GATEWAY_URL, DEFAULT_ACCOUNT_URL } = require("../electron/bdcoder-account.cjs")
-  assert.equal(DEFAULT_GATEWAY_URL, DEFAULT_ACCOUNT_URL)
+  assert.notEqual(DEFAULT_GATEWAY_URL, DEFAULT_ACCOUNT_URL)
+  assert.match(DEFAULT_GATEWAY_URL, /^https:/)
   assert.doesNotMatch(require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "electron", "bdcoder-account.cjs"), "utf8"), /railway\.app/)
   for (const down of ["404", "offline"]) {
     let saved = null
@@ -132,7 +133,7 @@ test("a gateway that is gone: the website answers instead; the old Railway host 
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "bdc-gw-"))
   fs.writeFileSync(path.join(home, "profiles.json"), JSON.stringify([{ id: "vibecoder", format: "openai-chat", model: "m", baseURL: "https://vibecoder-website-production.up.railway.app/v1" }, { id: "mine", format: "openai-chat", model: "m", baseURL: "https://my.up.railway.app/v1" }]))
   const list = require("../core/llm/profiles").listProfiles(home)
-  assert.equal(list.find((p) => p.id === "vibecoder").baseURL, "https://bdcoderai.onrender.com/v1")
+  assert.equal(list.find((p) => p.id === "vibecoder").baseURL, DEFAULT_GATEWAY_URL + "/v1")
   assert.equal(list.find((p) => p.id === "mine").baseURL, "https://my.up.railway.app/v1", "other providers are left alone")
   fs.rmSync(home, { recursive: true, force: true })
 })

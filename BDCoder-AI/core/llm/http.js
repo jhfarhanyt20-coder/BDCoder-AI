@@ -174,10 +174,13 @@ function redirectTarget(res, from) {
   return next.toString()
 }
 
+const freeGateway = require("./free-gateway")
+
 async function postStream(url, { headers = {}, body, signal, retries = 2, connectMs = CONNECT_TIMEOUT_MS } = {}) {
   let attempt = 0
   let target = String(url)
   let hops = 0
+  let resting = false // the free models' relay could not be reached; the website is asked instead
   for (;;) {
     const ctl = new AbortController()
     let stalled = false
@@ -213,7 +216,13 @@ async function postStream(url, { headers = {}, body, signal, retries = 2, connec
       if (!res.ok) {
         if (signal) signal.removeEventListener("abort", onAbort)
         const text = await res.text().catch(() => "")
-        const err = new ApiError(res.status, text)
+        const other = freeGateway.fallbackFor(target, text)
+        if (other && !(signal && signal.aborted)) {
+          target = other
+          resting = true
+          continue
+        }
+        const err = new ApiError(res.status, resting && res.status === 403 ? freeGateway.RESTING : text)
         if ((res.status === 429 || res.status >= 500) && attempt < retries && !(signal && signal.aborted)) {
           const ra = Number(res.headers.get("retry-after"))
           attempt++
@@ -229,6 +238,12 @@ async function postStream(url, { headers = {}, body, signal, retries = 2, connec
       if (signal) signal.removeEventListener("abort", onAbort)
       if (signal && signal.aborted) throw e // the user stopped the run
       if (e instanceof ApiError) throw e
+      const other = freeGateway.fallbackFor(target)
+      if (other) {
+        target = other
+        resting = true
+        continue
+      }
       if (stalled) {
         throw new Error(`The provider did not respond within ${Math.round(connectMs / 1000)}s (connection stalled) - retrying.`)
       }
