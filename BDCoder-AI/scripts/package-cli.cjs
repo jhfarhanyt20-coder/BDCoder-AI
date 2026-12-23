@@ -40,7 +40,7 @@ function buildArchive({ root = path.resolve(__dirname, ".."), output } = {}) {
       const name = path.posix.join(relative, entry.name)
       if (entry.isDirectory()) collect(name)
       // Code and data, plus the Computer Use helper script and the agent's product guide.
-      else if (entry.isFile() && (/\.(?:js|cjs|mjs|json)$/.test(entry.name) || /^core\/(?:computer\/[^/]+\.ps1|knowledge\/[^/]+\.md)$/.test(name)) && !/^(?:auth|profiles|config|registries|memories)\.json$/.test(entry.name)) files.set(name, fs.readFileSync(path.join(root, name)))
+      else if (entry.isFile() && (/\.(?:js|cjs|mjs|json)$/.test(entry.name) || /^core\/(?:computer\/[^/]+\.ps1|knowledge\/(?:[^/]+\/)*[^/]+\.md)$/.test(name)) && !/^(?:auth|profiles|config|registries|memories)\.json$/.test(entry.name)) files.set(name, fs.readFileSync(path.join(root, name)))
     }
   }
   for (const dir of ["core", "sdk", "cli"]) collect(dir)

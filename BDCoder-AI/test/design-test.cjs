@@ -57,3 +57,13 @@ const { findBrowser, serveFolder, openTarget } = require("../core/design/page")
   fs.rmSync(dir, { recursive: true, force: true })
   console.log("PASS design: guide, look-before-done guard, design_check on real pages, only own files")
 })().catch((e) => { console.error(e); process.exit(1) })
+
+// The CLI package must carry every guide file (0.3.45 first shipped without core/knowledge/design).
+{
+  const zlib = require("node:zlib")
+  const out = path.join(os.tmpdir(), `bdc-cli-${process.pid}.tgz`)
+  require("../scripts/package-cli.cjs").buildArchive({ output: out })
+  const tar = zlib.gunzipSync(fs.readFileSync(out)).toString("latin1"); fs.rmSync(out)
+  for (const f of ["bdcoder.md", ...["core", ...Object.keys(TOPICS)].map((t) => `design/${t}.md`)]) assert.ok(tar.includes("package/core/knowledge/" + f), "CLI package lacks " + f)
+  console.log("PASS design: the CLI package carries the guide files")
+}
