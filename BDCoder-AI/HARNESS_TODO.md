@@ -1339,3 +1339,8 @@ P2: bigger settings gear / open settings from the avatar row; message actions on
 - core/llm/free-gateway.js holds both addresses. Requests go to the relay (website repo, website/relay.mjs; no keys, no database there); when its host cannot deliver (machine asleep, offline) http.js asks the website once, and says "resting" if the website's firewall refuses the prompt. Saved profiles with an older address move on read (app and CLI).
 - Checked with real `bdcoder run` jobs (read, edit, run a test): Auto and Solar Mini finish. Auto leaves a model that is silent for 15 s.
 - Open: Agnes needs its key, which lives only on the website, so it still fails for real agent prompts (clear message). The VPS is an instabox machine that pauses; it was awake 3 h 39 min in its first 14 days.
+
+## 47. Notes from split-off chats scroll up with the chat (2026-12-24, not released)
+
+- A redraw (end of every run) used to append the "New session finished" cards at the end, so they stayed at the bottom for good. Messages now carry `sentAt` / `dataset.when`; a card is put where its note came (sidebar-groups.js placeFor).
+- Engine._watchSide: any later run in a split-off chat reports to the chat it came from (side.working, side.finished with again: true); the card returns to the bottom then. One note per chat is kept, the latest. CLI prints the same.

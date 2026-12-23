@@ -821,7 +821,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
       }
     } catch (e) {
       if (signal.aborted) {
-        if (text) session.messages.push({ role: "assistant", parts: [{ type: "text", text }] })
+        if (text) session.messages.push({ role: "assistant", parts: [{ type: "text", text }], at: Date.now() })
         store.save(session)
         return emit({ type: "done", reason: "interrupted" })
       }
@@ -882,7 +882,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
     // providerID/model form matches the UI picker key (derived profiles are
     // "<provider>/<model>", the base profile is just "<provider>").
     const modelTag = { providerID: String(profile.id).split("/")[0], id: profile.model }
-    session.messages.push({ role: "assistant", parts, step: step + 1, ...(stepUsage ? { usage: stepUsage, model: modelTag } : {}) })
+    session.messages.push({ role: "assistant", parts, step: step + 1, at: Date.now(), ...(stepUsage ? { usage: stepUsage, model: modelTag } : {}) })
     store.save(session)
     emit({
       type: "step.end",

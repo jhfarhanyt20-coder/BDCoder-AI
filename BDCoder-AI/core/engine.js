@@ -262,6 +262,7 @@ class Engine {
     // failure must never affect the run, so Trail.append() swallows errors.
     if (shouldTrail(full)) this.trail.append(sessionId, full)
     try { this.extensions.event(full) } catch {}
+    try { this._watchSide(sessionId, full) } catch {}
     // Computer Use ends with the task: let go of keys/buttons, forget where the
     // mouse was left, and tell the host (badge off, app window back).
     if (full.type === "done" && this.computer) {
@@ -271,6 +272,52 @@ class Engine {
       try { if (this.computerHooks && typeof this.computerHooks.end === "function") this.computerHooks.end({ sessionId, reason: full.reason }) } catch {}
     }
     return full
+  }
+
+  /**
+   * A chat that was split off keeps reporting: whenever work happens in it again
+   * (a new message there, a background command that ended), the chat it came from
+   * hears that it is working and how it ended. The first run reports by itself.
+   */
+  _watchSide(sessionId, ev) {
+    if (!["text.delta", "tool.start", "error", "done"].includes(ev.type)) return
+    this._sides = this._sides || new Map()
+    if (!this._sides.has(sessionId)) {
+      const s = this.store.get(sessionId)
+      this._sides.set(sessionId, s && s.sideOf && s.sideOf.id ? { parentId: s.sideOf.id, run: null } : null)
+    }
+    const side = this._sides.get(sessionId)
+    if (!side || side.first) return
+    if (!side.run) {
+      if (ev.type === "done") return
+      side.run = { text: "", failed: "" }
+      const s = this.store.get(sessionId)
+      if (this.store.get(side.parentId)) this._emit(side.parentId, { type: "side.working", childId: sessionId, title: (s && s.title) || "" })
+    }
+    const run = side.run
+    if (ev.type === "text.delta") run.text = (run.text + String(ev.delta || "")).slice(-4000)
+    else if (ev.type === "tool.start") run.text = ""
+    else if (ev.type === "error") run.failed = String(ev.message || "The run failed.")
+    else {
+      side.run = null
+      const failed = run.failed || (ev.reason === "interrupted" ? "Stopped before it finished." : ev.reason === "error" ? "The run failed." : "")
+      const s = this.store.get(sessionId)
+      this._reportSide(side.parentId, sessionId, (s && s.title) || "", failed, run.text, true)
+    }
+  }
+  /** Saves the latest note of a split-off chat in the chat it came from, and announces it. */
+  _reportSide(parentId, childId, title, failed, text, again) {
+    const summary = (failed || String(text || "").replace(/\s+/g, " ").trim() || "Done.").slice(0, 400)
+    const status = failed ? "failed" : "ok"
+    const at = Date.now()
+    try {
+      const p = this.store.get(parentId)
+      if (!p) return { status, summary }
+      p.sideNotes = [...(Array.isArray(p.sideNotes) ? p.sideNotes.filter((n) => n && n.id !== childId) : []), { id: childId, title, status, summary, at }].slice(-20)
+      this.store.save(p)
+    } catch {}
+    this._emit(parentId, { type: "side.finished", childId, title, status, summary, at, ...(again ? { again: true } : {}) })
+    return { status, summary }
   }
 
   /** Read the persisted audit trail for a session (oldest first). */
@@ -1029,6 +1076,9 @@ class Engine {
     if (parent.autoAccess === true) session.autoAccess = true
     if (parent.agent) session.agent = parent.agent
     this.store.save(session)
+    this._sides = this._sides || new Map()
+    const side = { parentId: parent.id, run: null, first: true }
+    this._sides.set(session.id, side)
     this._emit(session.id, { type: "side.started", parentId: parent.id, title: name, directory: session.dir })
     this._emit(parent.id, { type: "side.created", childId: session.id, title: name, directory: session.dir })
     const run = (async () => {
@@ -1048,17 +1098,8 @@ class Engine {
       }
       if (!failed && reason === "interrupted") failed = "Stopped before it finished."
       if (!failed && reason === "error") failed = "The run failed."
-      const summary = (failed || text.replace(/\s+/g, " ").trim() || "Done.").slice(0, 400)
-      const status = failed ? "failed" : "ok"
-      try {
-        const p = this.store.get(parent.id)
-        if (p) {
-          p.sideNotes = [...(Array.isArray(p.sideNotes) ? p.sideNotes : []), { id: session.id, title: name, status, summary, at: Date.now() }].slice(-20)
-          this.store.save(p)
-        }
-      } catch {}
-      this._emit(parent.id, { type: "side.finished", childId: session.id, title: name, status, summary })
-      return { status, summary }
+      side.first = false
+      return this._reportSide(parent.id, session.id, name, failed, text)
     })()
     run.catch(() => {})
     return { id: session.id, title: name, directory: session.dir }

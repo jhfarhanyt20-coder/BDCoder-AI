@@ -115,6 +115,7 @@ function convertMessages(session) {
       id: `msg-${i}`,
       type: "assistant",
       content: parts,
+      ...(Number(m.at) > 0 ? { sentAt: Number(m.at) } : {}),
       ...(m.usage ? { tokens: {
         input: m.usage.input || 0,
         output: m.usage.output || 0,

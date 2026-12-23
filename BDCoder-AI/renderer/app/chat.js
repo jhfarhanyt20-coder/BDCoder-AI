@@ -974,7 +974,12 @@ function renderHistoryMessages(msgs, { editable = true, usageRing = true, retryR
   liveCompactEl = null
   clearActs()
   permEls.clear()
+  let drawn = 0
+  let lastSent = 0
   for (const m of msgs) {
+    // when it happened: notes from other chats are put between the right messages
+    for (const list = $("messages").children; drawn < list.length; drawn++) if (lastSent) list[drawn].dataset.when = String(lastSent)
+    lastSent = Number(m.sentAt) || 0
     if (m.type === "user") {
       const text = m.metadata?.displayText ?? m.content?.text ?? m.text ?? ""
       const images = userMessageImages(m)
@@ -1000,6 +1005,7 @@ function renderHistoryMessages(msgs, { editable = true, usageRing = true, retryR
       appendTimeline(el, "shell")
     }
   }
+  for (const list = $("messages").children; drawn < list.length; drawn++) if (lastSent) list[drawn].dataset.when = String(lastSent)
   if (assistantName !== "BDCoder") {
     $("messages").querySelectorAll(".msg.assistant .who").forEach((node) => { node.textContent = assistantName })
   }
@@ -1016,15 +1022,20 @@ const historyTurns = new Map() // sessionID -> turns shown now
 
 async function renderSessionHistory(sessionID, { keepScroll = false } = {}) {
   const turns = historyTurns.get(sessionID) || HISTORY_FIRST_TURNS
-  const res = await vibe.getMessages({ sessionID, limit: 200, tail: turns })
+  const [res] = await Promise.all([
+    vibe.getMessages({ sessionID, limit: 200, tail: turns }),
+    window.vcSidebar?.readNotes?.(sessionID),
+  ])
   if (!res.ok) return
   if (sessionID !== state.activeSessionID || state.subagentView) return // user switched while loading
   const page = Array.isArray(res.data) ? { data: res.data, hasMore: false } : (res.data || {})
   const msgs = Array.isArray(page.data) ? page.data : []
   const scroller = $("messages").closest(".chat-scroll") || $("messages").parentElement
   const fromBottom = keepScroll && scroller ? scroller.scrollHeight - scroller.scrollTop : 0
-  renderHistoryMessages(msgs, { scrollToEnd: !keepScroll })
+  renderHistoryMessages(msgs, { scrollToEnd: false })
   if (page.hasMore) $("messages").prepend(earlierHistoryButton(sessionID, turns))
+  window.vcSidebar?.drawNotes?.()
+  if (!keepScroll) scrollChat(true)
   if (keepScroll && scroller) scroller.scrollTop = scroller.scrollHeight - fromBottom
   renderQueueStrip()
 }

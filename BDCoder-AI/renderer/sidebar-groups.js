@@ -369,30 +369,43 @@
   }
 
   /* ---- chats moved into their own new session (the agent's offer card) ---- */
-  // parent chat id -> Map(child id -> { title, text, done }): drawn again after
-  // the chat is redrawn (history load, end of a run), so the note never vanishes
+  // parent chat id -> Map(child id -> { title, text, done, at }): drawn again after
+  // the chat is redrawn (history load, end of a run), so the note never vanishes.
+  // A note belongs to the moment it came (at): it scrolls up with the chat, and
+  // only new work in that other chat brings it back to the bottom.
   const notes = new Map()
-  function remember(parentId, childId, title, text, done) {
+  function remember(parentId, childId, title, text, done, at) {
     if (!parentId || !childId) return
     if (!notes.has(parentId)) notes.set(parentId, new Map())
     const prev = notes.get(parentId).get(childId)
-    if (prev && prev.done && !done) return
-    notes.get(parentId).set(childId, { title, text, done })
+    if (prev && (prev.at || 0) > at) return
+    notes.get(parentId).set(childId, { title, text, done, at })
   }
-  async function loadNotes(parentId) {
+  async function readNotes(parentId) {
     if (!parentId || !window.vibe || typeof vibe.sideNotes !== "function") return
     try {
       const res = await vibe.sideNotes({ sessionID: parentId })
       const list = res && res.ok !== false ? (Array.isArray(res) ? res : Array.isArray(res.data) ? res.data : []) : []
-      for (const n of list) remember(parentId, n.id, n.title || "", n.summary || "", n.status === "failed" ? "failed" : "ok")
+      for (const n of list) remember(parentId, n.id, n.title || "", n.summary || "", n.status === "failed" ? "failed" : "ok", Number(n.at) || 0)
     } catch {}
+  }
+  async function loadNotes(parentId) {
+    await readNotes(parentId)
     drawNotes()
+  }
+  // The first message that came after the note; null = the note is the newest.
+  // undefined = it belongs to earlier messages that are not shown yet.
+  function placeFor(host, at) {
+    const dated = [...host.children].filter((el) => Number(el.dataset.when) > 0 && !el.classList.contains("side-note"))
+    const next = dated.find((el) => Number(el.dataset.when) > at) || null
+    if (next && next === dated[0] && host.querySelector(":scope > .history-more")) return undefined
+    return next
   }
   function drawNotes() {
     const sid = typeof state !== "undefined" ? state.activeSessionID : null
     const m = sid && notes.get(sid)
     if (!m) return
-    for (const [childId, n] of m) sideCard(sid, childId, n.title, n.text, n.done, true)
+    for (const [childId, n] of [...m].sort((a, b) => a[1].at - b[1].at)) sideCard(sid, childId, n.title, n.text, n.done, true, n.at)
   }
   let noteTimer = null
   function watchMessages() {
@@ -404,12 +417,12 @@
         noteTimer = null
         const sid = typeof state !== "undefined" ? state.activeSessionID : null
         const m = sid && notes.get(sid)
-        if (m && [...m.keys()].some((id) => !host.querySelector(`.side-note[data-child="${CSS.escape(id)}"]`))) drawNotes()
+        if (m && [...m].some(([id, n]) => !host.querySelector(`.side-note[data-child="${CSS.escape(id)}"]`) && placeFor(host, n.at) !== undefined)) drawNotes()
       }, 300)
     }).observe(host, { childList: true })
   }
-  function sideCard(parentId, childId, title, text, done, redraw) {
-    if (!redraw) remember(parentId, childId, title, text, done)
+  function sideCard(parentId, childId, title, text, done, redraw, at = Date.now()) {
+    if (!redraw) remember(parentId, childId, title, text, done, at)
     if (typeof state === "undefined" || state.activeSessionID !== parentId) return
     const host = $("messages")
     if (!host) return
@@ -419,18 +432,21 @@
       card = document.createElement("div")
       card.className = "side-note"
       card.dataset.child = childId
-      host.appendChild(card)
-    }
-    card.classList.toggle("is-done", !!done)
+      const next = redraw ? placeFor(host, at) : null
+      if (next === undefined) return
+      host.insertBefore(card, next)
+    } else if (!redraw && card !== host.lastElementChild) host.appendChild(card) // news: back to the bottom
+    const finished = done === "ok" || done === "failed"
+    card.classList.toggle("is-done", finished)
     card.dataset.state = String(done || "")
     card.innerHTML = ""
     const ic = document.createElement("span")
     ic.className = "side-note-ic"
-    ic.textContent = done === "failed" ? "⚠" : done ? "✓" : "↗"
+    ic.textContent = done === "failed" ? "⚠" : finished ? "✓" : "↗"
     const body = document.createElement("div")
     body.className = "side-note-body"
     const head = document.createElement("strong")
-    head.textContent = done ? `${done === "failed" ? "New session stopped" : "New session finished"}: ${title}` : `Moved to a new session: ${title}`
+    head.textContent = done === "working" ? `Working again: ${title}` : done ? `${done === "failed" ? "New session stopped" : "New session finished"}: ${title}` : `Moved to a new session: ${title}`
     const sub = document.createElement("span")
     sub.textContent = String(text || "").replace(/```[a-z]*|[*`#>]+/gi, " ").replace(/\s+/g, " ").trim()
     body.append(head, sub)
@@ -449,10 +465,13 @@
     const sid = ev.sessionID || d.sessionID || null
     if (type === "side.created") {
       sideCard(sid, d.childId, d.title || "", "It works on its own. You get a note here when it is done.", false)
+    } else if (type === "side.working") {
+      sideCard(sid, d.childId, d.title || "", "New work is running in that chat.", "working")
     } else if (type === "side.finished") {
       const failed = d.status === "failed"
-      sideCard(sid, d.childId, d.title || "", d.summary || "", failed ? "failed" : "ok")
-      try {
+      sideCard(sid, d.childId, d.title || "", d.summary || "", failed ? "failed" : "ok", false, Number(d.at) || Date.now())
+      // later runs already announce themselves as that chat's own finished work
+      if (!d.again) try {
         const away = typeof appIsInBackground === "function" ? appIsInBackground() : true
         const on = typeof notificationsEnabled !== "function" || notificationsEnabled()
         if (on && away && window.vibe && typeof window.vibe.notify === "function") Promise.resolve(window.vibe.notify({ title: (failed ? "⚠ New session stopped: " : "✅ New session finished: ") + (d.title || ""), body: d.summary || "", sessionID: d.childId || null, silent: true, keep: true })).catch(() => {})
@@ -649,7 +668,7 @@
   const reMark = new MutationObserver(() => { if (picked.size) for (const li of document.querySelectorAll("li[data-id]")) li.classList.toggle("sg-picked", picked.has(li.dataset.id)) })
   for (const id of ["workspace-list"]) { const n = $(id); if (n) reMark.observe(n, { childList: true, subtree: true }) }
 
-  window.vcSidebar = { picked: () => [...picked], deletePicked, clearPicked, beforeWorkspaces, afterWorkspaces, afterSessions, markActive, paintBusy, openChatIn, togglePin, refreshAll, pins: () => pins.slice() }
+  window.vcSidebar = { picked: () => [...picked], deletePicked, clearPicked, beforeWorkspaces, afterWorkspaces, afterSessions, markActive, readNotes, drawNotes, onSideEvent, paintBusy, openChatIn, togglePin, refreshAll, pins: () => pins.slice() }
   window.addEventListener("focus", refreshAll)
   watchMessages()
   // the lists were drawn before this file loaded
