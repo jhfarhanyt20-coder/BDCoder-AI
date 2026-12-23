@@ -21,6 +21,8 @@ if (!app) {
   const notes = engine.getSession(parent.id).sideNotes
   assert.equal(notes.length, 1, "one note per chat, the latest"); assert.equal(notes[0].summary, "Tests pass"); assert.ok(notes[0].at > 0)
   fs.rmSync(home, { recursive: true, force: true })
+  // the window half needs a screen; build servers for Linux have none
+  if (process.platform === "linux" && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) { console.log("PASS side notes: every later run reported (window part skipped: no display)"); process.exit(0) }
   const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE
   const r = require("node:child_process").spawnSync(require("electron"), [__filename], { env, encoding: "utf8", timeout: 60000 })
   process.stdout.write(r.stdout.split("\n").filter((l) => /PASS|FAIL/.test(l)).join("\n") + "\n")
