@@ -13,9 +13,10 @@ const { envGet } = require("../core/env")
  */
 
 const DEFAULT_ACCOUNT_URL = "https://bdcoderai.onrender.com"
-// AI requests (model list, chat) go to the gateway host. Sign-in and the account
-// stay on the website. The website can name another gateway with `gateway_url`.
-const DEFAULT_GATEWAY_URL = "https://vibecoder-website-production.up.railway.app"
+// AI requests (model list, chat) go to the gateway: the website itself. Up to
+// 0.3.44 it was a separate Railway host. That service is gone, so its address
+// must never get the user's token again (anyone could claim the name).
+const DEFAULT_GATEWAY_URL = DEFAULT_ACCOUNT_URL
 const PROFILE_ID = "vibecoder"
 const PROVIDER_NAME = "BDCoder AI"
 const SYNC_EVERY = 30 * 60 * 1000
@@ -125,7 +126,14 @@ function createVibecoderAccount(deps) {
         gateway = named && named !== baseUrl && allowedGateways.has(named) ? named : defaultGateway
       }
     } catch {}
-    const res = await request("/v1/models", { token: t, base: gateway })
+    let res = null
+    try { res = await request("/v1/models", { token: t, base: gateway }) } catch (error) { if (gateway === baseUrl) throw error }
+    // A separate gateway that is down or gone: the website answers the same requests.
+    if (gateway !== baseUrl && (!res || res.status === 404 || res.status >= 500)) {
+      const own = await request("/v1/models", { token: t }).catch(() => null)
+      if (own && own.ok) { gateway = baseUrl; res = own }
+    }
+    if (!res) throw new Error("Could not reach the BDCoder models.")
     if (res.status === 401) { forget("Your BDCoder sign-in was disconnected. Sign in again."); return { synced: false, signedOut: true } }
     if (!res.ok) throw new Error(res.data?.error?.message || `Could not load BDCoder models (HTTP ${res.status}).`)
     const profile = profileFromModels(gateway, res.data.data)

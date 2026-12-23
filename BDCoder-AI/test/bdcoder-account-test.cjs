@@ -109,6 +109,33 @@ test("a gateway named by the website is used; the website naming itself keeps th
   }
 })
 
+test("a gateway that is gone: the website answers instead; the old Railway host never gets a token", async () => {
+  const { DEFAULT_GATEWAY_URL, DEFAULT_ACCOUNT_URL } = require("../electron/bdcoder-account.cjs")
+  assert.equal(DEFAULT_GATEWAY_URL, DEFAULT_ACCOUNT_URL)
+  assert.doesNotMatch(require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "electron", "bdcoder-account.cjs"), "utf8"), /railway\.app/)
+  for (const down of ["404", "offline"]) {
+    let saved = null
+    const account = createVibecoderAccount({
+      fetch: async (url) => {
+        const { origin, pathname } = new URL(url)
+        if (origin === GW) { if (down === "offline") throw new Error("fetch failed"); return { ok: false, status: 404, json: async () => ({ message: "Application not found" }) } }
+        return { ok: true, status: 200, json: async () => (pathname === "/v1/models" ? { data: MODELS } : { gateway_url: GW }) }
+      },
+      baseUrl: BASE, gatewayUrl: GW, openExternal: async () => {}, emit: () => {},
+      keys: { get: () => "vc_x", set() {}, clear() {} }, profiles: { exists: () => !!saved, upsert: (p) => { saved = p }, remove() {} },
+    })
+    assert.equal((await account.syncModels()).synced, true)
+    assert.equal(saved.baseURL, `${BASE}/v1`, down)
+  }
+  // a profile saved by 0.3.44 or older is moved when it is read (app and CLI)
+  const os = require("node:os"), fs = require("node:fs"), path = require("node:path")
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "bdc-gw-"))
+  fs.writeFileSync(path.join(home, "profiles.json"), JSON.stringify([{ id: "vibecoder", format: "openai-chat", model: "m", baseURL: "https://vibecoder-website-production.up.railway.app/v1" }, { id: "mine", format: "openai-chat", model: "m", baseURL: "https://my.up.railway.app/v1" }]))
+  const list = require("../core/llm/profiles").listProfiles(home)
+  assert.equal(list.find((p) => p.id === "vibecoder").baseURL, "https://bdcoderai.onrender.com/v1")
+  assert.equal(list.find((p) => p.id === "mine").baseURL, "https://my.up.railway.app/v1", "other providers are left alone")
+  fs.rmSync(home, { recursive: true, force: true })
+})
 test("clicking again while waiting reopens the same page instead of a new code", async () => {
   const h = harness()
   await h.account.connect()

@@ -1323,3 +1323,8 @@ P2: bigger settings gear / open settings from the avatar row; message actions on
 - design-guard.js: changed the look and did not look = one note before finishing; must-fix faults left = one more. Off: BDCODER_DESIGN_GUARD=off. verify-guard now also reads run_tests results.
 - Compared with the same prompt and model before/after: agnes-2.5-flash 13 must-fix faults -> 0 (it checked 4 times by itself); deepseek-v4.1-flash 9 kinds -> 2 (cut short by a provider stall).
 - Several chats ran in parallel already (engine runs are per session). New: another chat that waits for a permission or an answer shows "Needs you" on its row and notifies once; a chat that finished shows a green dot until opened (renderer/chat-marks.js).
+
+## 44. Free models: the Railway host is gone (2026-12-23, not released)
+
+- https://vibecoder-website-production.up.railway.app answers "Application not found", so "BDCoder AI" free models failed for every user up to 0.3.44 (old versions ignore a website that names itself as gateway: only an update fixes them). The default gateway is now the website; a separate gateway that is down falls back to the website; saved profiles are moved on read (app and CLI). The old host is removed from the allow-list, because anyone could claim the name and receive tokens.
+- Through the website (Render) only Auto and Agnes 3.0 Flash answer; every Kilo model gives 503 there while the same models answer directly from a home connection without a key. Likely the shared server address is limited. Next: a free Kilo account key as KILO_API_KEY on Render (owner enters it), then test the list again.

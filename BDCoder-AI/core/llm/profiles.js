@@ -147,6 +147,7 @@ const read = (f, fallback) => {
 const profilesFile = (home) => path.join(home || homeDir(), "profiles.json")
 const authFile = (home) => path.join(home || homeDir(), "auth.json")
 
+const OLD_FREE_HOST = /^https:\/\/vibecoder-website-production\.up\.railway\.app(\/|$)/i
 function listProfiles(home) {
   const user = read(profilesFile(home), [])
   const map = new Map(BUILTIN.map((p) => [p.id, p]))
@@ -156,6 +157,8 @@ function listProfiles(home) {
   // console forever until the user manually edited it. Keep the user's chosen
   // format; this migration changes only a known-bad base URL.
   return [...map.values()].map((p) => {
+    // The free models' old Railway host is gone (0.3.45): use the website's.
+    if (p.id === "vibecoder" && OLD_FREE_HOST.test(String(p.baseURL || ""))) return { ...p, baseURL: "https://bdcoderai.onrender.com/v1" }
     const fixed = repairProfile(p)
     return fixed.baseURL && fixed.baseURL !== p.baseURL ? { ...p, baseURL: fixed.baseURL } : p
   })
