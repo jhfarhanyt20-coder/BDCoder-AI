@@ -180,7 +180,14 @@ async function postStream(url, { headers = {}, body, signal, retries = 2, connec
   let attempt = 0
   let target = String(url)
   let hops = 0
-  let resting = false // the free models' relay could not be reached; the website is asked instead
+  let refused = "" // free models: what to say when the website, asked last, refuses the prompt
+  if (freeGateway.isFree(target)) {
+    const answer = await freeGateway.direct({ headers, body, signal })
+    if (answer && answer.response) return answer.response
+    if (answer) throw new ApiError(answer.status, answer.body)
+    if (answer === undefined) refused = freeGateway.NOT_FOR_CODING // its key is on the website
+    else target = freeGateway.RELAY + freeGateway.CHAT
+  }
   for (;;) {
     const ctl = new AbortController()
     let stalled = false
@@ -219,10 +226,10 @@ async function postStream(url, { headers = {}, body, signal, retries = 2, connec
         const other = freeGateway.fallbackFor(target, text)
         if (other && !(signal && signal.aborted)) {
           target = other
-          resting = true
+          refused = freeGateway.RESTING
           continue
         }
-        const err = new ApiError(res.status, resting && res.status === 403 ? freeGateway.RESTING : text)
+        const err = new ApiError(res.status, refused && res.status === 403 ? refused : text)
         if ((res.status === 429 || res.status >= 500) && attempt < retries && !(signal && signal.aborted)) {
           const ra = Number(res.headers.get("retry-after"))
           attempt++
@@ -241,7 +248,7 @@ async function postStream(url, { headers = {}, body, signal, retries = 2, connec
       const other = freeGateway.fallbackFor(target)
       if (other) {
         target = other
-        resting = true
+        refused = freeGateway.RESTING
         continue
       }
       if (stalled) {

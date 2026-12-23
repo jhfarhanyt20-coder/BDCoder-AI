@@ -111,7 +111,7 @@ test("a gateway named by the website is used; the website naming itself keeps th
 
 test("a gateway that is gone: the website answers instead; the old Railway host never gets a token", async () => {
   const { DEFAULT_GATEWAY_URL, DEFAULT_ACCOUNT_URL } = require("../electron/bdcoder-account.cjs")
-  assert.notEqual(DEFAULT_GATEWAY_URL, DEFAULT_ACCOUNT_URL)
+  assert.equal(DEFAULT_GATEWAY_URL, DEFAULT_ACCOUNT_URL)
   assert.match(DEFAULT_GATEWAY_URL, /^https:/)
   assert.doesNotMatch(require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "electron", "bdcoder-account.cjs"), "utf8"), /railway\.app/)
   for (const down of ["404", "offline"]) {

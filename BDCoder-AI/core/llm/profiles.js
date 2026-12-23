@@ -157,7 +157,7 @@ function listProfiles(home) {
   // console forever until the user manually edited it. Keep the user's chosen
   // format; this migration changes only a known-bad base URL.
   return [...map.values()].map((p) => {
-    // The free models moved (0.3.46): older saved addresses go to the current one.
+    // The free models' old Railway host is gone (0.3.45): use the website's.
     if (p.id === "vibecoder" && freeGateway.currentBase(p.baseURL) !== p.baseURL) return { ...p, baseURL: freeGateway.currentBase(p.baseURL) }
     const fixed = repairProfile(p)
     return fixed.baseURL && fixed.baseURL !== p.baseURL ? { ...p, baseURL: fixed.baseURL } : p

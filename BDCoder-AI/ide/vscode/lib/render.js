@@ -279,6 +279,12 @@
       }
     } else if (t === "notice" && ev.text) state.items.push({ kind: "notice", text: String(ev.text) })
     else if (t === "side.created") state.items.push({ kind: "notice", text: `New chat started: ${ev.title || ""}`.trim(), sessionId: ev.childId })
+    else if (t === "side.working") state.items.push({ kind: "notice", text: `Working again: ${ev.title || ""}`.trim(), sessionId: ev.childId })
+    else if (t === "side.finished") {
+      // the latest news of that chat replaces its "working" line, at the bottom
+      state.items = state.items.filter((i) => !(i.kind === "notice" && i.sessionId === ev.childId && /^Working again: /.test(i.text)))
+      state.items.push({ kind: "notice", text: `${ev.status === "failed" ? "New session stopped" : "New session finished"}: ${ev.title || ""}${ev.summary ? ` - ${String(ev.summary).slice(0, 200)}` : ""}`, sessionId: ev.childId })
+    }
     else if (t === "plan.mode") state.planMode = ev.on === true || ev.planMode === true
     else if (t === "style.changed") state.style = ev.style
     else if (t === "compaction.start") state.items.push({ kind: "notice", text: "Summarizing older messages…" })

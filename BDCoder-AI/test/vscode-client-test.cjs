@@ -218,6 +218,10 @@ async function main() {
     // thinking: live box while the model thinks, then "Thought for Ns"
     const th = R.emptyState({ id: "s2" })
     R.applyEvent(th, { type: "run.start" })
+    // news of a split-off chat: one line, the latest, at the bottom
+    const sn = R.emptyState({})
+    for (const ev of [{ type: "side.created", childId: "c", title: "Build" }, { type: "side.working", childId: "c", title: "Build" }, { type: "side.finished", childId: "c", title: "Build", status: "ok", summary: "Done" }]) R.applyEvent(sn, ev)
+    assert.deepEqual(sn.items.map((i) => i.text), ["New chat started: Build", "New session finished: Build - Done"])
     R.applyEvent(th, { type: "reasoning.delta", delta: "line 1\n", time: 1000 })
     assert.strictEqual(th.items[0].live, true)
     assert.strictEqual(R.thoughtLabel(th.items[0]), "Thinking")

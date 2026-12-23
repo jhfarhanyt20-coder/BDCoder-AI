@@ -1334,13 +1334,14 @@ P2: bigger settings gear / open settings from the avatar row; message actions on
 
 - renderer/frame.css, loaded last: title bar and sidebar are one frame, the chat / Settings / side panels lie on it as rounded bordered panels (12px), so the sidebar line no longer runs up through the title bar. Medium type weight with bundled fonts (renderer/fonts: Inter and Noto Sans Bengali, SIL OFL, licences included; "Inter" was named in skin.css all along but never shipped). Checked in all 12 themes, Settings and the side panel.
 
-## 46. Free models work again: relay on the owner's VPS (2026-12-23, not released)
+## 46. Free models work again, straight from the user's computer (shipped in 0.3.46)
 
-- core/llm/free-gateway.js holds both addresses. Requests go to the relay (website repo, website/relay.mjs; no keys, no database there); when its host cannot deliver (machine asleep, offline) http.js asks the website once, and says "resting" if the website's firewall refuses the prompt. Saved profiles with an older address move on read (app and CLI).
-- Checked with real `bdcoder run` jobs (read, edit, run a test): Auto and Solar Mini finish. Auto leaves a model that is silent for 15 s.
-- Open: Agnes needs its key, which lives only on the website, so it still fails for real agent prompts (clear message). The VPS is an instabox machine that pauses; it was awake 3 h 39 min in its first 14 days.
+- core/llm/free-gateway.js. Order: DIRECT (this computer -> the free upstream, no key), RELAY (owner's VPS, website repo website/relay.mjs), WEBSITE. The website only checks the sign-in and counts (/v1/relay/start, /v1/relay/finish); it never sees the conversation and the app token never goes to the upstream.
+- Auto leaves a model that is silent for 9 s (tried last for 10 minutes) or busy (1 minute).
+- Checked with real `bdcoder run` jobs (read, edit, run a test), several at once: 13-19 s with a chosen model, about 40 s with Auto; no VPS use. The VPS is an instabox free machine that sleeps, so it is only a backup.
+- Open: Agnes needs its key, which lives on the website, whose host refuses real agent prompts. The user gets a clear message.
 
-## 47. Notes from split-off chats scroll up with the chat (2026-12-24, not released)
+## 47. Notes from split-off chats scroll up with the chat (shipped in 0.3.46)
 
 - A redraw (end of every run) used to append the "New session finished" cards at the end, so they stayed at the bottom for good. Messages now carry `sentAt` / `dataset.when`; a card is put where its note came (sidebar-groups.js placeFor).
 - Engine._watchSide: any later run in a split-off chat reports to the chat it came from (side.working, side.finished with again: true); the card returns to the bottom then. One note per chat is kept, the latest. CLI prints the same.

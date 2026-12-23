@@ -12,9 +12,10 @@ const { envGet } = require("../core/env")
  * Everything external is injected so this file can be tested without Electron.
  */
 
-const { WEBSITE: DEFAULT_ACCOUNT_URL, RELAY: DEFAULT_GATEWAY_URL } = require("../core/llm/free-gateway")
-// Sign-in and usage use the website; AI requests (model list, chat) go to the relay,
-// and to the website while the relay cannot be reached.
+const { WEBSITE: DEFAULT_ACCOUNT_URL } = require("../core/llm/free-gateway")
+// Sign-in, usage and the model list use the website. Chats that start with this
+// address go to the free models from this computer (core/llm/free-gateway.js).
+const DEFAULT_GATEWAY_URL = DEFAULT_ACCOUNT_URL
 const PROFILE_ID = "vibecoder"
 const PROVIDER_NAME = "BDCoder AI"
 const SYNC_EVERY = 30 * 60 * 1000
