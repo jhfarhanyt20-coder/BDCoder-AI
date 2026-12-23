@@ -265,3 +265,15 @@ console.log("PASS composer layout: box with + / mic / send, quiet line under it,
   assert.match(b, /"voiceEndpointClear","voiceEndpointKey",/)
   console.log("PASS voice API key: masked, the eye shows and hides it")
 }
+
+// One dark frame, the work on a raised rounded panel; the design's own fonts ship with the app.
+{
+  const f = fs.readFileSync(path.join(__dirname, "..", "renderer", "frame.css"), "utf8").replace(/\r\n/g, "\n")
+  const h = fs.readFileSync(path.join(__dirname, "..", "renderer", "index.html"), "utf8")
+  assert.ok(h.indexOf('href="frame.css"') > h.indexOf('href="themes-pro.css"'), "the frame has the last word")
+  assert.match(f, /\.shell > \.main,[\s\S]*?border-radius: var\(--frame-r\)/)
+  assert.match(f, /side-split::before, [^{]*side-split::after \{ display: none; \}/, "no line runs up through the title bar")
+  for (const m of f.matchAll(/url\("(fonts\/[^"]+)"\)/g)) assert.ok(fs.statSync(path.join(__dirname, "..", "renderer", m[1])).size > 10000, m[1])
+  for (const l of ["Inter", "NotoSansBengali"]) assert.match(fs.readFileSync(path.join(__dirname, "..", "renderer", "fonts", `LICENSE-${l}.txt`), "utf8"), /SIL Open Font License/)
+  console.log("PASS frame: rounded panel on a dark frame, bundled Inter and Noto Sans Bengali with licences")
+}

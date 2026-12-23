@@ -1,0 +1,66 @@
+/* ---------- the window: one dark frame, the work on a raised rounded panel ----------
+   Owner's wish (2026-12-23): a solid, heavier look. The title bar and the sidebar are
+   one quiet frame; the chat (and Settings, the browser, the code editor) lies on it as
+   a panel with round corners, so no line runs straight up to the window's edge.
+   Loaded last: it decides the frame, the type weight and the depth, nothing else. */
+
+@font-face { font-family: "BDCoder Sans"; src: url("fonts/inter-latin-ext.woff2") format("woff2"); font-weight: 100 900; font-display: block; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "BDCoder Sans"; src: url("fonts/inter-latin.woff2") format("woff2"); font-weight: 100 900; font-display: block; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "BDCoder Bangla"; src: url("fonts/noto-sans-bengali.woff2") format("woff2"); font-weight: 100 900; font-display: block; unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+1CD0, U+1CD2, U+1CD5-1CD6, U+1CD8, U+1CE1, U+1CEA, U+1CED, U+1CF2, U+1CF5-1CF7, U+200C-200D, U+20B9, U+25CC, U+A8F1; }
+
+html[data-theme] {
+  --font-ui: "BDCoder Sans", "BDCoder Bangla", "Segoe UI", "Nirmala UI", system-ui, sans-serif;
+  --frame-gap: 8px;
+  --frame-r: 12px;
+  /* the frame lies behind: darker than the work in every dark theme */
+  --frame: color-mix(in srgb, var(--bg-main) 42%, #000);
+  --stage: var(--bg-main);
+  --stage-line: color-mix(in srgb, var(--text) 13%, var(--stage));
+}
+/* black stays black: there the panel itself lifts a little */
+html[data-theme="amoled"] { --frame: #000; --stage: #0a0a0a; }
+html[data-theme="light"], html[data-theme="paper"], html[data-theme="mist"] { --frame: color-mix(in srgb, var(--bg-main) 91%, #1b1b1b); --stage-line: color-mix(in srgb, var(--text) 14%, var(--stage)); }
+
+/* ---- frame ---- */
+html[data-theme] body, html[data-theme] .shell, html[data-theme] .window-drag { background: var(--frame); }
+html[data-theme] .window-drag { border-bottom: 0; }
+html[data-theme] .window-drag.vc-split-bar.side-split::before, html[data-theme] .window-drag.vc-split-bar.side-split::after { display: none; }
+html[data-theme] .sidebar, html[data-theme="jet"] .sidebar { background: var(--frame) !important; border-right: 0; }
+
+/* ---- the panel ---- */
+html[data-theme] .shell > .main,
+html[data-theme] .shell > .browser-panel,
+html[data-theme] .shell > .side-launch,
+html[data-theme] .shell > .code-panel {
+  margin: 0 var(--frame-gap) var(--frame-gap) 0;
+  border: 1px solid var(--stage-line);
+  border-radius: var(--frame-r);
+  background-color: var(--stage);
+}
+html[data-theme] .shell > .main { background-image: linear-gradient(to bottom, color-mix(in srgb, var(--text) 2.2%, transparent), transparent 140px); }
+html[data-theme] .shell.sidebar-hidden > .main { margin-left: var(--frame-gap); }
+
+/* ---- Settings: the same frame and panel ---- */
+html[data-theme] .settings-page { background: var(--frame); }
+html[data-theme] .settings-nav { background: transparent; border-right: 0; }
+html[data-theme] .settings-content { margin: 0 var(--frame-gap) var(--frame-gap) 0; border: 1px solid var(--stage-line); border-radius: var(--frame-r); background: var(--stage); }
+
+/* ---- weight: medium text, clear steps ---- */
+html[data-theme] body { font-weight: 450; letter-spacing: -0.003em; -webkit-font-smoothing: antialiased; }
+html[data-theme] .msg .bubble, html[data-theme] .msg .bubble p, html[data-theme] .msg .bubble li { font-weight: 450; color: color-mix(in srgb, var(--text-strong) 90%, var(--text)); }
+html[data-theme] .msg .bubble :is(strong, b, h1, h2, h3, h4) { font-weight: 680; color: var(--text-strong); }
+html[data-theme] .msg.user .bubble { font-weight: 500; }
+html[data-theme] .sidebar :is(.side-item, .session-list li, .sg-chat) { font-weight: 500; }
+html[data-theme] .sidebar .session-list li:not(.active):not(:hover) .left { color: color-mix(in srgb, var(--text) 74%, var(--frame)); }
+html[data-theme] .sidebar .workspace-list > li.sg-head { font-weight: 600; }
+html[data-theme] .hero :is(h1, h2, .hero-title), html[data-theme] #hero-title { font-weight: 680; letter-spacing: -0.02em; }
+html[data-theme] :is(.composer, .chip, .mode-pill, button, select) { font-weight: 500; }
+html[data-theme] #input { font-weight: 450; }
+
+/* ---- depth: solid surfaces ---- */
+html[data-theme] #composer.vc-split > .composer-box { background: color-mix(in srgb, var(--text) 5.5%, var(--stage)); border-color: color-mix(in srgb, var(--text) 13%, var(--stage)); box-shadow: 0 1px 0 color-mix(in srgb, var(--text) 5%, transparent) inset, 0 14px 34px -18px var(--shadow-strong, rgba(0, 0, 0, .7)); }
+html[data-theme] .session-list li.active, html[data-theme] .sg-chat.active { background: color-mix(in srgb, var(--text) 13%, var(--frame)) !important; }
+
+/* buttons and fields use the app's font too (browsers give them Arial unless told) */
+:where(button, input, select, textarea) { font-family: inherit; }
+html[data-theme] :is(.side-item, .nav-item, .back-row) { font-family: var(--font-ui); }
