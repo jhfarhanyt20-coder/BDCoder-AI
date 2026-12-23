@@ -39,8 +39,9 @@ const { lsp } = require("./lsp")
 const { tool_search } = require("./toolindex")
 const { stop_program } = require("./process")
 const { http_request, run_tests } = require("./devtools")
+const { design_guide, design_check } = require("./design")
 
-const ALL = [read, write, edit, multiedit, apply_patch, list, bash, shellList, shellOutput, shellInput, diagnostics, grep, glob, todowrite, question, webfetch, websearch, playbook, skill, memory, subagentResult, subagentStatus, subagentStop, newSession, planEnter, planExit, notebook_read, notebook_edit, notebook_run, lsp, tool_search, stop_program, run_tests, http_request]
+const ALL = [read, write, edit, multiedit, apply_patch, list, bash, shellList, shellOutput, shellInput, diagnostics, grep, glob, todowrite, question, webfetch, websearch, playbook, skill, memory, subagentResult, subagentStatus, subagentStop, newSession, planEnter, planExit, notebook_read, notebook_edit, notebook_run, lsp, tool_search, stop_program, run_tests, http_request, design_guide, design_check]
 
 // Browser tools (optional - require electron backend)
 try {

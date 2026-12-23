@@ -1385,3 +1385,6 @@ html[data-theme] #composer.vc-split.voice-on:has(#input:placeholder-shown) #btn-
 /* the mic on the right, next to Send: its API box opens leftwards, inside the window */
 html[data-theme] .voice-wrap.at-right { margin-right: 6px; }
 html[data-theme] .voice-wrap.at-right .voice-pop { left: auto; right: 0; }
+/* other chats: waiting for the user / finished since last opened (chat-marks.js) */
+html[data-theme] li.needs-you .when { color: var(--warn) !important; opacity: 1 !important; font-weight: 600; }
+html[data-theme] li.just-done .left::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%; background: var(--ok); vertical-align: 2px; }

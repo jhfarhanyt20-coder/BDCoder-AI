@@ -26,7 +26,7 @@ const MAX_NOTES = 2
 
 const EDIT_TOOLS = new Set(["write", "edit", "multiedit", "apply_patch", "notebook_edit"])
 // Tools whose call is itself a look at the result.
-const CHECK_TOOLS = new Set(["notebook_run", "lsp"])
+const CHECK_TOOLS = new Set(["notebook_run", "lsp", "design_check", "http_request"])
 const LOOK_TOOL = /^(browser_(snapshot|screenshot|navigate|open_?tab|click|type)|computer_(screenshot|zoom))/i
 
 // A shell command that runs, builds or tests something counts as a check.
@@ -114,6 +114,12 @@ function createWatch({ enabled = guardOn() } = {}) {
         const code = exitCode(output)
         if (isError || (code != null && code !== 0)) failed = { command: String(command).slice(0, 200), code }
         else failed = null
+        changed = []
+        return
+      }
+      if (n === "run_tests") { // "Result: PASSED | FAILED | STOPPED ..."
+        const passed = !isError && /^Result: PASSED/.test(String(output || ""))
+        failed = passed ? null : { command: "run_tests", code: null }
         changed = []
         return
       }

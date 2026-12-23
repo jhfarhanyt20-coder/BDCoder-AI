@@ -1,0 +1,11 @@
+# Apps, tools and dashboards
+- The work is the hero, not the chrome. Quiet navigation, thin lines, no welcome banner.
+- Dense but calm: 13-14px text, 28-36px rows, 32-36px controls. Same control height in one row.
+- Layout: a fixed sidebar (220-260px) or a top bar, not both competing. One scroll area; toolbars and table headers stay visible.
+- Three clear levels in lists: group label (small, muted), item (regular), selected item (light surface plus weight or a thin accent mark). Extra actions appear on hover and are also reachable by keyboard or menu.
+- Tables: left align text, right align numbers, no vertical lines, a light line or space between rows, long text cut with an ellipsis and a tooltip.
+- A number on its own means little: give it a unit, a period and a comparison. Pick a chart by the question: change over time = line, compare = bars, share = one bar. Label directly; a legend only for three or more series.
+- Forms: one column, label above the field, help text below, the error next to its field in words. Group with space, not boxes. The primary button at the end; a dangerous action is apart from it and asks once.
+- Dialogs only for a decision. Esc closes, focus moves in and back. Menus open where the click was and stay inside the window.
+- Settings: name on the left, control on the right, one line of explanation. Remove settings that do nothing.
+- Saving is quiet ("Saved"); long work shows real progress and can be cancelled.

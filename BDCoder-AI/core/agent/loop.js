@@ -17,6 +17,7 @@ const repeatGuard = require("./repeat-guard")
 const verifyGuard = require("./verify-guard")
 const todoGuard = require("./todo-guard")
 const midrun = require("./midrun")
+const designGuard = require("./design-guard")
 const { killHint } = require("./kill-help")
 
 /**
@@ -681,6 +682,8 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
   let finalized = false // V-06: true when the final step produced a closing summary
   // Check before done: changed files must be run/tested before the model may finish (see verify-guard.js).
   const verifyWatch = verifyGuard.createWatch()
+  // Changed an interface: it must be looked at before the run ends (see design-guard.js).
+  const designWatch = designGuard.createDesignWatch()
   // Keep the task list alive: start it, add mid-run requests, tick it off (see todo-guard.js).
   const todoWatch = todoGuard.createTodoWatch()
   for (let step = 0; step < maxSteps; step++) {
@@ -898,6 +901,13 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
       if (engine?.runs.get(session.id)?.userPrompts?.length) continue
       // The model wants to finish: if it changed files and checked nothing since,
       // send it back once to check (agent-only note, hidden in the chat).
+      const lookNote = !finalStep && !signal.aborted && finish !== "loop" ? designWatch.beforeDone() : null
+      if (lookNote) {
+        session.messages.push({ role: "user", parts: [{ type: "text", text: lookNote, agentOnly: true }] })
+        store.save(session)
+        emit({ type: "notice", text: /^# Faults/.test(lookNote) ? "The design check still found faults, so the agent is fixing them before finishing." : "The agent changed how something looks, so it is looking at the result before finishing." })
+        continue
+      }
       const checkNote = !finalStep && !signal.aborted && finish !== "loop" ? verifyWatch.beforeDone() : null
       if (checkNote) {
         session.messages.push({ role: "user", parts: [{ type: "text", text: checkNote, agentOnly: true }] })
@@ -1033,6 +1043,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
       // a program running as administrator: show the admin-prompt way to stop it
       out += killHint(shown, c.args, out)
       verifyWatch.note(shown, c.args, isError, out)
+      designWatch.note(shown, c.args, isError, out)
       todoWatch.note(shown, isError)
       const durationMs = elapsed()
       emit({ type: "tool.end", id: c.id, name: shown, output: out, isError, durationMs, ...(stats ? { stats } : {}), ...(artifacts ? { artifacts } : {}), ...(screenshot ? { screenshot } : {}), ...(autoApproved ? { autoApproved: true } : {}) })
