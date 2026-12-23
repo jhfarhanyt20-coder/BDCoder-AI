@@ -1310,26 +1310,26 @@ P2: bigger settings gear / open settings from the avatar row; message actions on
 
 - The frameless window now uses the real app icon; the transparent title-bar icon (from the framed days, 0.3.6) left a blank white icon in the taskbar and Alt+Tab. Owner's PC: the Start menu shortcut had an empty icon path and the Desktop one pointed at the removed vibe-core folder; both repointed to bdcoder-ai\BDCoder AI.exe (AppUserModelID electron.app.BDCoder AI kept). Shipped in 0.3.44.
 
-## 42. Icon identity, chats as files, messages in the middle of work (2026-12-23, not released)
+## 42. Icon identity, chats as files, messages in the middle of work (2026-12-23, shipped in 0.3.45)
 
 - Blank taskbar / Start menu icon, the real cause: no AppUserModelID was set, so Electron made up "electron.app.BDCoder AI" with a random toast id per run and wrote both into the Start menu shortcut at the first notification, without an icon; Windows then cached the blank page for that id. electron/shortcut-identity.cjs: fixed ids (ai.bdcoder.app + toast CLSID) before any window, own shortcuts repaired at start only when something differs, icon copied to <userData>/icon. Installed app only (never dev or BDCODER_USER_DATA copies). 0.3.44 had fixed only the window icon.
 - Chats as files: right-click a chat = Export / Import, a free spot of the sidebar = Import, several picked chats go into one file. core/session-file.js is shared with `bdcoder session export / import`. No secrets, permission rules or full access in the file; an import always adds a new chat.
 - A message during work (core/agent/midrun.js): every one carries an agent-only note with the run's earlier requests (do both, say you saw it); a shell command still in front after 3 s moves to the background so the message is read.
 - Open: a real terminal panel (run any AI CLI such as Claude Code, Codex, Gemini in it) needs node-pty + @xterm/xterm = new dependencies, waits for the owner's yes. The "Terminal font" / "Integrated terminal shell" rows in Settings do nothing today.
 
-## 43. Interface design like a designer, several chats at once (2026-12-23, not released)
+## 43. Interface design like a designer, several chats at once (2026-12-23, shipped in 0.3.45)
 
 - design_guide (core/knowledge/design/*.md, own words: core + app / site / desktop / bangla) loads only for interface work. design_check (core/design/page.js + audit.js) opens a local .html or a localhost app in a hidden Edge/Chrome/Brave/Chromium with a throw-away profile (DevTools connection, no dependency), returns desktop + phone in one picture and a measured list (contrast, cut text, targets, script errors, Bangla line height, blank boxes, generic look). It works for models that cannot see pictures too. Only the project's own web files are served; internet addresses are refused. CLI outside the app needs Node 22+.
 - design-guard.js: changed the look and did not look = one note before finishing; must-fix faults left = one more. Off: BDCODER_DESIGN_GUARD=off. verify-guard now also reads run_tests results.
 - Compared with the same prompt and model before/after: agnes-2.5-flash 13 must-fix faults -> 0 (it checked 4 times by itself); deepseek-v4.1-flash 9 kinds -> 2 (cut short by a provider stall).
 - Several chats ran in parallel already (engine runs are per session). New: another chat that waits for a permission or an answer shows "Needs you" on its row and notifies once; a chat that finished shows a green dot until opened (renderer/chat-marks.js).
 
-## 44. Free models: the Railway host is gone (2026-12-23, not released)
+## 44. Free models: the Railway host is gone (2026-12-23, shipped in 0.3.45)
 
 - https://vibecoder-website-production.up.railway.app answers "Application not found", so "BDCoder AI" free models failed for every user up to 0.3.44 (old versions ignore a website that names itself as gateway: only an update fixes them). The default gateway is now the website; a separate gateway that is down falls back to the website; saved profiles are moved on read (app and CLI). The old host is removed from the allow-list, because anyone could claim the name and receive tokens.
 - Through the website (Render) only Auto and Agnes 3.0 Flash answer; every Kilo model gives 503 there while the same models answer directly from a home connection without a key. Likely the shared server address is limited. Next: a free Kilo account key as KILO_API_KEY on Render (owner enters it), then test the list again.
 - NOT FIXED YET for real work: Render puts a web firewall in front of the website that answers 403 "Blocked" (HTML page) to any request body with shell or script text (curl ..., /etc/passwd, <script>, rm -rf). Every real agent prompt has such text, so only small test messages get through. Tested 2026-12-23: plain, stream, tools and 40 KB prompts pass, a prompt with shell examples is blocked. The gateway needs its own host without that filter (as Railway was): run website/server.mjs there with the same database, set PROVIDER_GATEWAY_URL on the website and DEFAULT_GATEWAY_URL in electron/bdcoder-account.cjs, then test with a real `bdcoder run -m vibecoder/vibecoder/free`, never only with "ok".
 
-## 45. Heavier look: rounded panel on a dark frame (2026-12-23, not released)
+## 45. Heavier look: rounded panel on a dark frame (2026-12-23, shipped in 0.3.45)
 
 - renderer/frame.css, loaded last: title bar and sidebar are one frame, the chat / Settings / side panels lie on it as rounded bordered panels (12px), so the sidebar line no longer runs up through the title bar. Medium type weight with bundled fonts (renderer/fonts: Inter and Noto Sans Bengali, SIL OFL, licences included; "Inter" was named in skin.css all along but never shipped). Checked in all 12 themes, Settings and the side panel.
