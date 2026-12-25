@@ -1346,12 +1346,12 @@ P2: bigger settings gear / open settings from the avatar row; message actions on
 - A redraw (end of every run) used to append the "New session finished" cards at the end, so they stayed at the bottom for good. Messages now carry `sentAt` / `dataset.when`; a card is put where its note came (sidebar-groups.js placeFor).
 - Engine._watchSide: any later run in a split-off chat reports to the chat it came from (side.working, side.finished with again: true); the card returns to the bottom then. One note per chat is kept, the latest. CLI prints the same.
 
-## 48. BDCoder finds the real cause of a slow, heavy or unsmooth program (after 0.3.46)
+## 48. BDCoder finds the real cause of a slow, heavy or unsmooth program (shipped in 0.3.47)
 
 - core/knowledge/diagnose (core, pc, smooth, weight): measure first, find each part's share, compare fixes with numbers, prove it, tell the user in plain words. Written from the work on BD All-in-One Tools 2.5.12.
 - core/tools/diagnose.js: diagnose_guide (the pages) and usage_watch (which program uses the CPU over 4-90 seconds, reads only; Windows, Linux, macOS). App and CLI. Prompt section "Slow, heavy or not smooth".
 
-## 49. Split view: two chats side by side in one window (after 0.3.46)
+## 49. Split view: two chats side by side in one window (shipped in 0.3.47)
 
 - The right half is the app's own page again in a <webview> (electron/pane.cjs: one-time ticket, only that page gets the preload). renderer/pane-mode.js gives it its own open folder and model; renderer/split-view.js owns the split; backend.cjs keeps folder, chat, model and picked files per half (AsyncLocalStorage, `view`).
 - Open: title bar button, Ctrl+\, right-click "Open side by side", or drag a chat from the list. The half used last gets the next chat or New task; a chat is never open in both. Settings, browser and side panels always open in the left page.
