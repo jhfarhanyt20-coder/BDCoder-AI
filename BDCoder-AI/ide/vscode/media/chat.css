@@ -435,3 +435,9 @@ body[data-mode=settings] .top, body[data-mode=settings] #banner { display: none;
 .ctx-sep { height: 1px; background: var(--border); margin: 6px 0; }
 .ctx-note { color: var(--muted); font-size: 11px; margin-top: 8px; line-height: 1.4; }
 @media (prefers-reduced-motion: reduce) { .ctx-arc { transition: none; } }
+
+/* the chat view while VS Code has the window in Restricted Mode */
+.locked { margin: auto; padding: 24px 20px; max-width: 320px; text-align: center; line-height: 1.5; }
+.locked b { font-size: 1.1em; }
+.locked p { margin: 8px 0 16px; opacity: .8; }
+.locked .locked-note { margin: 14px 0 0; font-size: .9em; opacity: .65; }

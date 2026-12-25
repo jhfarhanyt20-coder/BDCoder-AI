@@ -13,6 +13,7 @@ const { BDCoderClient } = require("./lib/client")
 const { ChatPanel, VIEW_ID } = require("./lib/panel")
 const { SettingsSync } = require("./lib/sync")
 const { FileFollower } = require("./lib/follow")
+const trust = require("./lib/trust")
 
 const SCHEME = "bdcoder-tether"
 let client = null
@@ -281,8 +282,43 @@ function openApp() {
   } catch (e) { vscode.window.showWarningMessage("BDCoder: could not open the app: " + e.message) }
 }
 
+/**
+ * VS Code turns an extension off in Restricted Mode unless it says it can wait
+ * (package.json capabilities). BDCoder waits: its icon and a page that says why
+ * are there, and everything else starts once the folder is trusted.
+ */
 function activate(context) {
   disposed = false
+  let locked = null // { view, release } while the waiting page is shown
+  context.subscriptions.push(vscode.window.registerWebviewViewProvider(VIEW_ID, {
+    resolveWebviewView(view) {
+      if (panel) return panel.resolveWebviewView(view)
+      locked = { view, release: trust.showLocked(vscode, view, context.extensionUri) }
+      view.onDidDispose && view.onDidDispose(() => { if (locked && locked.view === view) locked = null })
+    },
+  }, { webviewOptions: { retainContextWhenHidden: true } }))
+  if (vscode.workspace.isTrusted !== false) return start(context)
+
+  const ask = () => vscode.window.showInformationMessage(trust.TEXT, "Trust…").then((pick) => { if (pick) return trust.manageTrust(vscode) })
+  const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100)
+  item.text = "$(shield) BDCoder"
+  item.tooltip = trust.TEXT
+  item.command = "bdcoder.openChat"
+  item.show()
+  const pkg = JSON.parse(fs.readFileSync(path.join(context.extensionUri.fsPath, "package.json"), "utf8"))
+  const waiting = [item, ...pkg.contributes.commands.map(({ command }) => vscode.commands.registerCommand(command,
+    command === "bdcoder.openChat" ? () => vscode.commands.executeCommand("workbench.view.extension.bdcoder") : ask))]
+  const end = () => { for (const d of waiting.splice(0)) d.dispose() }
+  context.subscriptions.push({ dispose: end }, vscode.workspace.onDidGrantWorkspaceTrust(() => {
+    if (panel || disposed) return
+    end()
+    start(context)
+    if (locked) { const { view, release } = locked; locked = null; release(); panel.resolveWebviewView(view) }
+  }))
+  return { get client() { return client }, get panel() { return panel }, get sync() { return sync } }
+}
+
+function start(context) {
   output = vscode.window.createOutputChannel("BDCoder")
   client = new BDCoderClient({
     connectClient, findBridges, findEngine: () => findEngine({ setting: config().get("engine.path") || "", env: config().get("home") ? { ...process.env, BDCODER_HOME: home(), VIBE_HOME: home() } : process.env }),
@@ -311,7 +347,6 @@ function activate(context) {
   setStatus()
   context.subscriptions.push(
     status, output,
-    vscode.window.registerWebviewViewProvider(VIEW_ID, panel, { webviewOptions: { retainContextWhenHidden: true } }),
     vscode.workspace.registerTextDocumentContentProvider(SCHEME, { onDidChange: emitter.event, provideTextDocumentContent: (uri) => docs.get(uri.path) || "" }),
     vscode.commands.registerCommand("bdcoder.openInBDCoder", openInBDCoder),
     vscode.commands.registerCommand("bdcoder.sendSelection", async () => {
@@ -363,6 +398,7 @@ function deactivate() {
   try { watcher && watcher.close() } catch {}
   for (const [, d] of diffs) d.resolve({ accepted: false, reason: "editor closed" })
   if (client) { try { client.dispose() } catch {} }
+  client = panel = sync = null
 }
 
 module.exports = { activate, deactivate }

@@ -74,6 +74,12 @@ while BDCoder is not connected is written when it connects.
 API keys are **never** stored in VS Code settings. *BDCoder: Manage keys* saves a key
 in BDCoder's own encrypted key store.
 
+## Restricted Mode
+
+VS Code opens folders it does not know in Restricted Mode. The BDCoder icon is still there; the
+panel asks you to trust the folder first and has a button for it. Until then BDCoder reads no
+files and runs nothing. After you trust the folder the chat opens by itself.
+
 ## Build a .vsix (dev step)
 
 The extension has no npm dependencies. Packaging uses `@vscode/vsce` through `npx`
@@ -82,7 +88,7 @@ only at build time; it is not a dependency of this extension or of the BDCoder a
 ```text
 cd BDCoder-AI/ide/vscode
 node scripts/build-vsix.cjs        # sync lib/ and the Settings pages, then: npx @vscode/vsce package
-code --install-extension bdcoder-tether-0.2.0.vsix
+code --install-extension bdcoder-tether-0.3.1.vsix
 ```
 
 `node scripts/build-vsix.cjs --sync-only` only refreshes `lib/frames.js`, `lib/peer.js`

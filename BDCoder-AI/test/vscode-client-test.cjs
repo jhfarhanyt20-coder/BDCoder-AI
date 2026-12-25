@@ -702,6 +702,14 @@ async function main() {
     await wv.send({ type: "voice", action: "start" })
     assert.ok(wv.posted.some((m) => m.type === "voice"), "the mic answers with a state or a clear message")
     for (const id of ["plus", "modelMenu", "modeMenu", "plusMenu", "rwMenu", "viewer", "voiceBar", "wave", "micStop", "importBtn"]) assert.ok(html.includes(`id="${id}"`), "panel part " + id)
+    {
+      const real = fc.call
+      fc.call = async (m, ...a) => { if (m === "voice.status") return { available: true }; if (m === "voice.start") throw new Error("/voice needs sox or ffmpeg to record from the microphone."); return real.call(fc, m, ...a) }
+      await wv.send({ type: "voice", action: "start" })
+      fc.call = real
+      const said = wv.posted.filter((m) => m.type === "voice").pop().error
+      assert.ok(process.platform === "win32" ? /0\.3\.48 or newer/.test(said) : /sox or ffmpeg/.test(said), "an older engine without its own Windows recorder: " + said)
+    }
     fc.emit("voice", [0.5])
     assert.deepStrictEqual(wv.posted.filter((m) => m.type === "voiceLevels").pop().levels, [0.5], "sound levels reach the wave")
     const setSrc = fs.readFileSync(path.join(ext, "media", "settings.js"), "utf8")
@@ -824,7 +832,37 @@ async function main() {
       assert.ok(fs.existsSync(path.join(ext, "media", "bdcoder.svg")) && fs.existsSync(path.join(ext, "media", "chat.js")) && fs.existsSync(path.join(ext, "media", "chat.css")))
       extMain.deactivate()
       for (const d of subs) { try { d.dispose() } catch {} }
+
+      // Restricted Mode: the icon and a page that says why, nothing else, until the folder is trusted
+      assert.strictEqual(pkg.capabilities.untrustedWorkspaces.supported, "limited")
+      assert.deepStrictEqual(pkg.capabilities.untrustedWorkspaces.restrictedConfigurations, ["bdcoder.engine.path", "bdcoder.home"], "an unknown folder cannot choose the program that runs")
+      const freshHome = path.join(process.env.BDCODER_HOME, "not-yet")
+      fakeVs._values["bdcoder.home"] = freshHome
+      fakeVs._commands.clear(); delete fakeVs._views["bdcoder.chat"]
+      let grant = null, settingsRead = 0
+      fakeVs.workspace.isTrusted = false
+      fakeVs.workspace.onDidGrantWorkspaceTrust = (fn) => { grant = fn; return new fakeVs.Disposable() }
+      const realCfg = fakeVs.workspace.getConfiguration
+      fakeVs.workspace.getConfiguration = (...a) => { settingsRead++; return realCfg(...a) }
+      const subs2 = [], api = extMain.activate({ subscriptions: subs2, extensionUri: fakeVs.Uri.file(ext), globalState: memento })
+      const wv = fakeWebview(fakeVs)
+      fakeVs._views["bdcoder.chat"].resolveWebviewView(wv.view)
+      assert.ok(/Trust this folder first/.test(wv.view.webview.html) && /script-src 'nonce-/.test(wv.view.webview.html) && !/style="/.test(wv.view.webview.html))
+      assert.deepStrictEqual([...fakeVs._commands.keys()].sort(), contributed, "every command answers while waiting")
+      fakeVs._shown.length = 0
+      await fakeVs._commands.get("bdcoder.newChat")()
+      assert.ok(/trust this folder/i.test(fakeVs._shown[0]))
+      wv.send({ type: "trust" })
+      assert.deepStrictEqual(fakeVs._executed.pop(), ["workbench.trust.manage"], "the button opens VS Code's own trust page")
+      assert.ok(!api.client && !api.panel && settingsRead === 0 && !fs.existsSync(freshHome), "no engine, no settings read, no folder made")
+      fakeVs.workspace.isTrusted = true
+      grant()
+      assert.ok(api.client && api.panel && wv.view.webview.html.includes('id="input"'), "the same view turns into the chat")
+      assert.ok(fs.existsSync(freshHome))
+      extMain.deactivate()
+      for (const d of subs2) { try { d.dispose() } catch {} }
     } finally { Module._load = origLoad; process.env.BDCODER_HOME = home }
+    ok("Restricted Mode: icon and a clear note, nothing runs or is read until the folder is trusted, then the chat opens in place")
     ok("activation: Activity Bar view, every contributed command registered (New chat, Ask about selection, Explain file, Fix diagnostics, Switch model / mode, Manage keys)")
   }
 

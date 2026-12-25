@@ -411,7 +411,9 @@ class ChatPanel {
       const r = await c.call("voice.stop", who(), { timeoutMs: 180000 })
       return say({ state: "idle", text: r.text || "", error: r.text ? "" : "No speech was heard. Try again a little closer to the microphone." })
     } catch (e) {
-      return say({ state: "idle", error: e.message })
+      // before 0.3.48 the engine could not record on Windows by itself
+      const old = process.platform === "win32" && /needs sox or ffmpeg/i.test(e.message)
+      return say({ state: "idle", error: old ? "The microphone needs BDCoder 0.3.48 or newer. In the BDCoder app open Settings, App Updates and update, then restart VS Code." : e.message })
     }
   }
 

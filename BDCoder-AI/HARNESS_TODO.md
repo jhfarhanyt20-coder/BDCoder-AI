@@ -1363,4 +1363,8 @@ P2: bigger settings gear / open settings from the avatar row; message actions on
 - One message box (＋, mic, round Send / Stop), quiet line under it, own menus; Rewind to here and file undo / redo; pictures in the chat and a viewer; export / import; sound wave while listening. Colours still come only from the VS Code theme.
 - core/bridge/agent.js: agent.rewind, changes, undo, export, import, voice levels; user items carry id and images. An older engine answers "Unknown method": the panel says to update the app.
 - core/voice-windows.js: Windows records with its own waveIn through PowerShell, so /voice in the CLI and the VS Code mic need no sox or ffmpeg. The microphone is found and the code compiles; a real recording is still to be tried by the owner.
-- Next release: attach the .vsix (owner decides).
+- The .vsix is attached to every release since 0.3.48.
+
+## 51. VS Code panel in Restricted Mode (extension 0.3.1, next release)
+
+- VS Code switched the extension off in folders that are not trusted, so it looked like it was not installed. It now declares "limited" support: the icon, a note and a trust button show; no engine, connection, file or setting is used until the folder is trusted, then the chat opens in the same view (lib/trust.js).

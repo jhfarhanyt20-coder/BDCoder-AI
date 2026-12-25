@@ -256,7 +256,10 @@
   }
   function renderPickers() {
     const chosen = modelRows().find((r) => r.key === (composer.model || ""))
-    const name = String((chosen && chosen.label) || composer.model || "Default model").split("/").pop()
+    const full = String((chosen && chosen.label) || composer.model || "Default model")
+    // the last part is the model's name, but "free" or "auto" alone says nothing
+    const parts = full.split("/"), name = parts.slice(/^(free|auto|latest|default|fast|pro|mini|base)$/i.test(parts[parts.length - 1]) ? -2 : -1).join("/")
+    $("model").title = `Model: ${chosen && chosen.group ? chosen.group + " · " : ""}${full}${composer.thinking ? `\nThinking: ${cap(composer.thinking)}` : ""}`
     $("model").innerHTML = `<span class="pick-text">${esc(name)}</span>${composer.thinking ? `<span class="pick-dim">${esc(cap(composer.thinking))}</span>` : ""}${icon("chevron")}`
     const mode = MODES.find((x) => x[0] === composer.mode) || MODES[0]
     $("mode").innerHTML = `<span class="pick-text">${mode[1]}</span>${icon("chevron")}`
