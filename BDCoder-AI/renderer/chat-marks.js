@@ -9,6 +9,7 @@
  */
 ;(() => {
   if (typeof vibe === "undefined" || typeof vibe.onEvent !== "function") return
+  if (window.vcPane) return // the list belongs to the left half
   const waiting = new Map() // chat id -> what it asks
   const finished = new Set()
   const told = new Set()
@@ -19,9 +20,12 @@
 
   function paint() {
     const open = active()
+    const right = window.vcSplit?.paneId() || null // the split view's second chat is open too
     finished.delete(open)
+    finished.delete(right)
     for (const li of rows()) {
-      const id = li.dataset.id, asks = waiting.has(id) && id !== open
+      const id = li.dataset.id, asks = waiting.has(id) && id !== open && id !== right
+      set(li, "in-split", !!right && id === right)
       set(li, "needs-you", asks)
       set(li, "just-done", !asks && finished.has(id))
       const when = li.querySelector(".when")
@@ -31,7 +35,7 @@
     }
   }
   function tell(key, id, title, text) {
-    if (told.has(key) || id === active()) return
+    if (told.has(key) || id === active() || id === window.vcSplit?.paneId()) return
     told.add(key)
     if (typeof notifyAgent === "function") notifyAgent(title, text, "question", id)
   }
@@ -55,7 +59,7 @@
     const type = (event && event.type) || "", id = event && event.data && event.data.sessionID
     if (type === "session.permissions" || /^form\./.test(type)) refresh()
     else if (type === "session.execution.started") { finished.delete(id); refresh() }
-    else if (/^session\.execution\.(succeeded|failed|interrupted)$/.test(type)) { if (id && id !== active()) finished.add(id); refresh() }
+    else if (/^session\.execution\.(succeeded|failed|interrupted)$/.test(type)) { if (id && id !== active() && id !== window.vcSplit?.paneId()) finished.add(id); refresh() }
   })
   // the lists are redrawn often, and another chat may be opened
   const again = new MutationObserver(() => requestAnimationFrame(paint))

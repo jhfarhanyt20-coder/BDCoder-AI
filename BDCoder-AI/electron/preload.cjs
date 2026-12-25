@@ -72,6 +72,18 @@ const api = {
     return () => ipcRenderer.removeListener("vibe:browser-command", h)
   },
 
+  // split view: open the second chat, and talk between the two chats of the window
+  paneOpen: call("paneOpen"),
+  panePost: call("panePost"),
+  onPane(cb) {
+    if (typeof cb !== "function") return () => {}
+    const h = (_event, payload) => {
+      try { cb(payload) } catch {}
+    }
+    ipcRenderer.on("vibe:pane", h)
+    return () => ipcRenderer.removeListener("vibe:pane", h)
+  },
+
   // sessions
   listSessions: call("listSessions"),
   sideNotes: call("sideNotes"),

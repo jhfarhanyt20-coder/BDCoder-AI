@@ -84,7 +84,7 @@ async function main() {
     assert.deepEqual(context.attachments, [submitted], "clearing a submitted snapshot leaves later composer attachments")
     const backendSource = require("node:fs").readFileSync(path.join(__dirname, "../electron/backend.cjs"), "utf8")
     const helper = backendSource.slice(backendSource.indexOf("function promptAttachments("), backendSource.indexOf("\nconst handlers ="))
-    const attachmentContext = { path, require, Buffer, pickedAttachmentPaths: new Set([path.resolve("notes.txt")]), readAttachmentData: () => ({ kind: "file", name: "notes.txt", size: 5, text: "notes" }) }
+    const attachmentContext = { path, require, Buffer, view: { picked: new Set([path.resolve("notes.txt")]) }, readAttachmentData: () => ({ kind: "file", name: "notes.txt", size: 5, text: "notes" }) }
     require("node:vm").createContext(attachmentContext)
     require("node:vm").runInContext(helper + "\nthis.convert = promptAttachments", attachmentContext)
     assert.equal(attachmentContext.convert([{ path: "notes.txt" }]).text, "\n\n[Attached file: notes.txt]\nnotes")

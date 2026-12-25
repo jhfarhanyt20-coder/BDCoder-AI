@@ -63,6 +63,7 @@
 
   /** Switch to the chat's folder if needed, then open the chat. */
   async function openChatIn(dir, id) {
+    if (window.vcSplit?.route(id, dir)) return // the right half of the split view shows it
     if (dir && !sameDir(dir, curDir())) {
       const ws = wsList().find((w) => sameDir(w.dir, dir))
       if (ws && typeof selectWorkspace === "function") await selectWorkspace(ws)
@@ -471,7 +472,7 @@
       const failed = d.status === "failed"
       sideCard(sid, d.childId, d.title || "", d.summary || "", failed ? "failed" : "ok", false, Number(d.at) || Date.now())
       // later runs already announce themselves as that chat's own finished work
-      if (!d.again) try {
+      if (!d.again && !window.vcPane) try {
         const away = typeof appIsInBackground === "function" ? appIsInBackground() : true
         const on = typeof notificationsEnabled !== "function" || notificationsEnabled()
         if (on && away && window.vibe && typeof window.vibe.notify === "function") Promise.resolve(window.vibe.notify({ title: (failed ? "⚠ New session stopped: " : "✅ New session finished: ") + (d.title || ""), body: d.summary || "", sessionID: d.childId || null, silent: true, keep: true })).catch(() => {})
@@ -593,6 +594,7 @@
     const n = picked.size
     if (n === 1) {
       item("Open", () => { const info = chatInfo(id); clearPicked(); openChatIn(info.dir, id) })
+      if (window.vcSplit) item("Open side by side", () => { const info = chatInfo(id); clearPicked(); window.vcSplit.open(info) })
       item(isPinned(id) ? "Unpin" : "Pin", () => { const s = all.find((x) => x.id === id) || { id, title: chatInfo(id).title }; clearPicked(); togglePin(s) })
     } else {
       item("Clear selection", clearPicked)
@@ -668,7 +670,7 @@
   const reMark = new MutationObserver(() => { if (picked.size) for (const li of document.querySelectorAll("li[data-id]")) li.classList.toggle("sg-picked", picked.has(li.dataset.id)) })
   for (const id of ["workspace-list"]) { const n = $(id); if (n) reMark.observe(n, { childList: true, subtree: true }) }
 
-  window.vcSidebar = { picked: () => [...picked], deletePicked, clearPicked, beforeWorkspaces, afterWorkspaces, afterSessions, markActive, readNotes, drawNotes, onSideEvent, paintBusy, openChatIn, togglePin, refreshAll, pins: () => pins.slice() }
+  window.vcSidebar = { picked: () => [...picked], deletePicked, clearPicked, beforeWorkspaces, afterWorkspaces, afterSessions, markActive, readNotes, drawNotes, onSideEvent, paintBusy, openChatIn, chatInfo, togglePin, refreshAll, pins: () => pins.slice() }
   window.addEventListener("focus", refreshAll)
   watchMessages()
   // the lists were drawn before this file loaded

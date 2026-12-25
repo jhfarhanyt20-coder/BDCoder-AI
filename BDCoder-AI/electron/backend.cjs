@@ -7,6 +7,7 @@ const { envGet } = require("../core/env")
  * consumed by preload.cjs, and keep filesystem/provider secrets out of events.
  */
 const fs = require("node:fs")
+const { AsyncLocalStorage } = require("node:async_hooks")
 const path = require("node:path")
 const os = require("node:os")
 const { execFile } = require("node:child_process")
@@ -17,6 +18,7 @@ const { createServer } = require("../cli/server")
 const { convertMessages, tailMessages } = require("./messages.cjs")
 const updater = require("./updater.cjs")
 const { setWindowTheme } = require("./window-theme.cjs")
+const pane = require("./pane.cjs")
 const sessionFile = require("../core/session-file")
 const { homeDir } = require("../core/util")
 const profileStore = require("../core/llm/profiles")
@@ -58,12 +60,16 @@ let computerUseEnabled = process.platform === "win32"
 let lastToolIndex = null // Index status of the latest run ("N tools, M deferred")
 let computerKillRegistered = false
 let providerWatcherStarted = false
-let currentDirectory = process.cwd()
-let activeSessionId = null
-let selectedModel = null
+// What each half of the window has open. The split view shows a second chat with
+// its own folder, chat, model and picked files; without it only mainView is used.
+const newView = (from = {}) => ({ directory: from.directory || process.cwd(), sessionId: null, model: from.model || null, picked: new Set() })
+const mainView = newView()
+let paneView = null
+const viewScope = new AsyncLocalStorage()
+const view = {}
+for (const key of ["directory", "sessionId", "model", "picked"]) Object.defineProperty(view, key, { get: () => (viewScope.getStore() || mainView)[key], set: (value) => { (viewScope.getStore() || mainView)[key] = value } })
 let activeAgent = "BDCoder AI"
 let subagentsEnabled = true
-const pickedAttachmentPaths = new Set()
 const runState = new Map()
 const subagentContinuations = new Map()
 const disabledAgents = new Set()
@@ -207,15 +213,22 @@ function publicProviderBody(value) {
     .filter(([key]) => !/api[_-]?key|token|secret|password|authorization|auth|cookie|credential/i.test(key) && !["__proto__", "prototype", "constructor"].includes(key))
     .map(([key, item]) => [key, publicProviderBody(item)]))
 }
-function idOf(a = {}) { return a.sessionID || a.sessionId || a.id || activeSessionId || null }
+function idOf(a = {}) { return a.sessionID || a.sessionId || a.id || view.sessionId || null }
 function requireSession(id) {
   if (!id) throw new Error("No active session. Create or open a session first.")
   return engine.getSession(id)
 }
-function persistUIState() { writeJson(uiStateFile, { directory: currentDirectory, selectedModel, activeAgent, computerUse: { enabled: computerUseEnabled }, [updater.PREF_KEY]: updater.serializePrefs() }) }
-function send(channel, payload) {
+function persistUIState() { writeJson(uiStateFile, { directory: mainView.directory, selectedModel: mainView.model, activeAgent, computerUse: { enabled: computerUseEnabled }, [updater.PREF_KEY]: updater.serializePrefs() }) }
+// Things the window does once, however many chats it shows: only the first page gets them.
+const WINDOW_EVENTS = new Set(["notification.chime", "notification.clicked", "computer.stopped", "app.openUrl"])
+function sendMain(channel, payload) {
   try { if (win && !win.isDestroyed() && win.webContents && !win.webContents.isDestroyed()) win.webContents.send(channel, payload) } catch {}
 }
+function send(channel, payload) {
+  sendMain(channel, payload)
+  if (channel === "vibe:event" && !WINDOW_EVENTS.has(payload && payload.type)) { try { pane.current()?.send(channel, payload) } catch {} }
+}
+pane.onChange((guest) => { if (!guest) { paneView = null; sendMain("vibe:pane", { type: "gone" }) } })
 function emitUI(type, sessionID, data = {}) {
   const payloadData = { ...data }
   if (sessionID && !payloadData.sessionID) payloadData.sessionID = sessionID
@@ -238,11 +251,11 @@ function selectedProfileId() {
   // becoming the default for a new session.
   const rows = modelRows()
   const available = new Set(rows.map((row) => row.providerID))
-  if (selectedModel) {
-    const pid = selectedModel.split("/")[0]
+  if (view.model) {
+    const pid = view.model.split("/")[0]
     // A fallback group is selected as one entry; the session stores its full
     // "group/<id>" identity so every run follows the same chain.
-    if (pid === "group" && available.has("group")) return selectedModel
+    if (pid === "group" && available.has("group")) return view.model
     if (available.has(pid)) return pid
   }
   const preferred = ["openai", "groq-gpt-oss-120b"].find((id) => available.has(id))
@@ -384,7 +397,7 @@ function providerCatalogData() {
       { id: "anthropic", label: "Anthropic Messages" },
     ],
     models: modelRows(profileList),
-    selectedModel,
+    selectedModel: view.model,
     fallback: groupStore.getGroup("fallback", home),
     source: {
       profilesFile: customProfilesFile,
@@ -395,10 +408,10 @@ function providerCatalogData() {
 }
 
 function reconcileSelectedModel(profileList = null) {
-  if (!selectedModel) return false
-  const valid = modelRows(profileList || engine.listProfiles()).some((row) => `${row.providerID}/${row.id}` === selectedModel)
+  if (!view.model) return false
+  const valid = modelRows(profileList || engine.listProfiles()).some((row) => `${row.providerID}/${row.id}` === view.model)
   if (valid) return false
-  selectedModel = null
+  view.model = null
   persistUIState()
   return true
 }
@@ -413,12 +426,13 @@ function scheduleProviderRefresh(reason = "disk-change") {
       if (reason === "models.dev.json") providerMeta.reloadModelsDevFromDisk?.()
       // Profiles and auth are loaded from disk on every read. Reconcile the
       // persisted model choice before notifying the renderer; never include keys.
-      const selectedReset = reconcileSelectedModel()
+      const selectedReset = viewScope.run(mainView, () => reconcileSelectedModel())
+      if (paneView) viewScope.run(paneView, () => reconcileSelectedModel())
       const profiles = engine.listProfiles()
       emitUI("providers.changed", null, {
         reason,
         count: profiles.length,
-        selectedModel,
+        selectedModel: mainView.model,
         selectedReset,
         changedAt: Date.now(),
       })
@@ -728,7 +742,7 @@ function deleteCustomProfile(id) {
   writeJson(customProfilesFile, next)
   const auth = readJson(authFile, {})
   if (Object.prototype.hasOwnProperty.call(auth, id)) { delete auth[id]; writeJson(authFile, auth) }
-  if (selectedModel?.startsWith(id + "/")) selectedModel = null
+  if (view.model?.startsWith(id + "/")) view.model = null
   persistUIState()
   return { removed: true }
 }
@@ -949,7 +963,7 @@ function applyComputerUse(enabled) {
 
 function readAttachmentData(file) {
   const full = path.resolve(String(file || ""))
-  if (!pickedAttachmentPaths.has(full)) throw new Error("This file was not selected in the attachment picker")
+  if (!view.picked.has(full)) throw new Error("This file was not selected in the attachment picker")
   if (!fs.existsSync(full) || !fs.statSync(full).isFile()) throw new Error("Attachment no longer exists")
   const stat = fs.statSync(full)
   if (stat.size > 10 * 1024 * 1024) throw new Error("Attachments must be 10 MB or smaller")
@@ -979,7 +993,7 @@ function promptAttachments(input = []) {
     else {
       let filePath = file.path
       if (!filePath && String(file.uri || "").startsWith("file:")) filePath = require("node:url").fileURLToPath(file.uri)
-      if (!filePath || !pickedAttachmentPaths.has(path.resolve(filePath))) throw new Error("This file was not selected in the attachment picker")
+      if (!filePath || !view.picked.has(path.resolve(filePath))) throw new Error("This file was not selected in the attachment picker")
       const attachment = readAttachmentData(filePath)
       if (attachment.kind === "image") files.push({ mime: attachment.mime, data: attachment.base64 })
       else {
@@ -1024,13 +1038,13 @@ function drainBusyQueue(id) {
 }
 
 const handlers = {
-  codeTree: async () => { const t = codeFiles.codeTree(currentDirectory); return { ...t, status: await codeFiles.codeGitStatus(t.root) } },
-  codeRead: async (a = {}) => codeFiles.codeRead(currentDirectory, a),
-  codeWrite: async (a = {}) => codeFiles.codeWrite(currentDirectory, a),
+  codeTree: async () => { const t = codeFiles.codeTree(view.directory); return { ...t, status: await codeFiles.codeGitStatus(t.root) } },
+  codeRead: async (a = {}) => codeFiles.codeRead(view.directory, a),
+  codeWrite: async (a = {}) => codeFiles.codeWrite(view.directory, a),
   info: async () => {
     const id = selectedProfileId(); const p = engine.listProfiles().find((x) => x.id === id)
     if (id && id.startsWith("group/")) return { mode: "sdk", model: id, home }
-    return { mode: "sdk", model: `${id || ""}/${selectedModel?.split("/").slice(1).join("/") || p?.model || ""}`, home }
+    return { mode: "sdk", model: `${id || ""}/${view.model?.split("/").slice(1).join("/") || p?.model || ""}`, home }
   },
   windowTheme: async (a = {}) => {
     if (!win || win.isDestroyed()) return { applied: false }
@@ -1039,7 +1053,7 @@ const handlers = {
   },
   trustList: async () => ({ projects: trust.trustedProjects(home) }),
   trustRevoke: async (a = {}) => {
-    const directory = safeResolveDirectory(a.directory || a.dir || currentDirectory)
+    const directory = safeResolveDirectory(a.directory || a.dir || view.directory)
     return trust.revokeProject(directory, home)
   },
   windowMinimize: async () => {
@@ -1119,13 +1133,13 @@ const handlers = {
     const file = path.join(home, "workspaces-backup.json")
     fs.mkdirSync(home, { recursive: true })
     const temp = `${file}.${process.pid}.tmp`
-    fs.writeFileSync(temp, JSON.stringify({ workspaces: list, activeProject: currentDirectory || "", savedAt: new Date().toISOString() }, null, 2))
+    fs.writeFileSync(temp, JSON.stringify({ workspaces: list, activeProject: mainView.directory || "", savedAt: new Date().toISOString() }, null, 2))
     fs.renameSync(temp, file)
     return { saved: list.length }
   },
   adminHelperStatus: async () => require("../core/admin-helper").status(),
   adminHelperSet: async (a = {}) => { const h = require("../core/admin-helper"); return a.on ? h.install() : h.remove() },
-  stylesList: async (a = {}) => require("../core/styles").listStyles({ home: engine.home, dir: a.directory || currentDirectory }).map(({ text, file, ...rest }) => ({ ...rest, preview: String(text || "").slice(0, 200) })),
+  stylesList: async (a = {}) => require("../core/styles").listStyles({ home: engine.home, dir: a.directory || view.directory }).map(({ text, file, ...rest }) => ({ ...rest, preview: String(text || "").slice(0, 200) })),
   sessionStyle: async (a = {}) => {
     const s = requireSession(idOf(a))
     if (a.style === undefined) return { sessionId: s.id, style: engine.outputStyleOf(s) }
@@ -1134,22 +1148,36 @@ const handlers = {
   clearSessionRules: async (a = {}) => { const id = idOf(a); if (id) { const s = requireSession(id); s.rules = []; engine.store.save(s) }; return { cleared: true } },
   // notes left by chats this chat moved into their own session
   sideNotes: async (a = {}) => { try { const s = engine.getSession(a.sessionID || a.sessionId); return Array.isArray(s && s.sideNotes) ? s.sideNotes : [] } catch { return [] } },
-  listSessions: async (a = {}) => engine.listSessions({ dir: a.all ? undefined : (a.directory || a.dir || currentDirectory) }),
+  // split view: the second chat starts with the folder and model of the first one
+  paneOpen: async (a = {}) => {
+    if (viewScope.getStore() === paneView && paneView) throw new Error("The second chat cannot open another one.")
+    const dir = a.dir ? safeResolveDirectory(a.dir) : mainView.directory
+    const page = pane.openTicket({ id: a.id, dir })
+    paneView = newView({ directory: dir, model: mainView.model })
+    return page
+  },
+  // a message from one chat of the window to the other
+  panePost: async (a = {}) => {
+    if (paneView && viewScope.getStore() === paneView) sendMain("vibe:pane", a)
+    else pane.current()?.send("vibe:pane", a)
+    return { sent: true }
+  },
+  listSessions: async (a = {}) => engine.listSessions({ dir: a.all ? undefined : (a.directory || a.dir || view.directory) }),
   createSession: async (a = {}) => {
-    const directory = safeResolveDirectory(a.directory || a.dir || currentDirectory)
+    const directory = safeResolveDirectory(a.directory || a.dir || view.directory)
     await ensureProjectTrust(directory)
     const profile = a.profile || selectedProfileId()
     if (!profile) throw new Error("No provider is configured. Add a provider in Settings → Models first.")
     const s = engine.createSession({ dir: directory, profile, title: a.title })
-    activeSessionId = s.id; currentDirectory = directory; pickedAttachmentPaths.clear(); persistUIState()
+    view.sessionId = s.id; view.directory = directory; view.picked.clear(); persistUIState()
     emitUI("session.created", s.id, { session: { id: s.id, title: s.title, directory } })
     return s
   },
   // a.tail = N: only the last N user turns ({ data, hasMore, ... }), so a long
   // chat opens at once; without it the whole list as before.
-  getMessages: async (a = {}) => { const id = idOf(a); if (activeSessionId !== id) pickedAttachmentPaths.clear(); activeSessionId = id; const all = internalMessagesToUI(requireSession(id)); return a.tail ? tailMessages(all, a.tail) : all },
+  getMessages: async (a = {}) => { const id = idOf(a); if (view.sessionId !== id) view.picked.clear(); view.sessionId = id; const all = internalMessagesToUI(requireSession(id)); return a.tail ? tailMessages(all, a.tail) : all },
   renameSession: async (a = {}) => { const s = engine.renameSession(idOf(a), a.title || a.name || "New session"); emitUI("session.renamed", s.id, { session: { id: s.id, title: s.title } }); return s },
-  deleteSession: async (a = {}) => { const id = idOf(a); engine.removeSession(id); if (activeSessionId === id) activeSessionId = null; pickedAttachmentPaths.clear(); emitUI("session.deleted", id, { sessionID: id }); return { deleted: true } },
+  deleteSession: async (a = {}) => { const id = idOf(a); engine.removeSession(id); if (view.sessionId === id) view.sessionId = null; view.picked.clear(); emitUI("session.deleted", id, { sessionID: id }); return { deleted: true } },
   // Right-click a chat → Export / Import (core/session-file.js; same files as the CLI).
   exportSessions: async (a = {}) => {
     const ids = (Array.isArray(a.ids) ? a.ids : [a.sessionID]).filter((x) => typeof x === "string" && x).slice(0, 500)
@@ -1215,7 +1243,7 @@ const handlers = {
     }
     const pending = a.pendingID ? (session.pendingPrompts || []).find((item) => item.id === a.pendingID) : null
     const { files, text: attachmentText } = pending ? { files: pending.files, text: "" } : promptAttachments(a.files)
-    activeSessionId = id
+    view.sessionId = id
     runState.set(id, { assistantMessageID: `asst_${Date.now().toString(36)}`, ordinal: 0, text: "", reasoningStarted: false, failed: null })
     emitUI("session.execution.started", id, {})
     setImmediate(() => {
@@ -1324,7 +1352,7 @@ const handlers = {
       if (!group.models.length) throw new Error("Fallback model has no models yet. Open Settings → Model settings → Fallback model and add at least one model.")
       const key = `group/${group.id}`
       if (sid) await vibe.session.switchModel(sid, key)
-      selectedModel = key
+      view.model = key
       persistUIState()
       scheduleProviderRefresh("group-selected")
       return { providerID: "group", id: group.id, selectedModel: key, recoveredStaleProvider: false }
@@ -1362,7 +1390,7 @@ const handlers = {
       }
     }
     if (!p) {
-      selectedModel = null
+      view.model = null
       persistUIState()
       throw new Error(`Provider "${requestedProviderID}" no longer exists or is disabled. The provider catalog was refreshed; choose a model from the current list.`)
     }
@@ -1385,11 +1413,11 @@ const handlers = {
         ...(row.output ? { maxOutput: row.output } : {}),
       })
     }
-    if (sid) await vibe.session.switchModel(sid, providerID)
-    selectedModel = `${providerID}/${modelID}`
+    if (sid) await vibe.session.switchModel(sid, providerID, modelID)
+    view.model = `${providerID}/${modelID}`
     persistUIState()
     scheduleProviderRefresh("model-selected")
-    return { providerID, id: modelID, selectedModel, recoveredStaleProvider: providerID !== requestedProviderID }
+    return { providerID, id: modelID, selectedModel: view.model, recoveredStaleProvider: providerID !== requestedProviderID }
   },
   providerList: async () => {
     const catalog = providerCatalogData()
@@ -1442,7 +1470,7 @@ const handlers = {
   providerDraftSave: async (a = {}) => saveProviderDraft(a),
   providerDraftLoad: async (a = {}) => ({ draft: loadProviderDraft(providerDraftKey(a.key)) }),
   providerDraftRemove: async (a = {}) => removeProviderDraft(providerDraftKey(a.key)),
-  providerDisabled: async (a = {}) => { const p = profileDetails(String(a.id || "")); if (profileStore.BUILTIN.some((b) => b.id === p.id)) throw new Error("Built-in providers cannot be disabled from this screen"); const { hasKey, ...clean } = p; engine.upsertProfile({ ...clean, disabled: !!a.disabled }); if (selectedModel?.startsWith(p.id + "/") && a.disabled) selectedModel = null; persistUIState(); scheduleProviderRefresh("provider-toggled"); return { id: p.id, disabled: !!a.disabled } },
+  providerDisabled: async (a = {}) => { const p = profileDetails(String(a.id || "")); if (profileStore.BUILTIN.some((b) => b.id === p.id)) throw new Error("Built-in providers cannot be disabled from this screen"); const { hasKey, ...clean } = p; engine.upsertProfile({ ...clean, disabled: !!a.disabled }); if (view.model?.startsWith(p.id + "/") && a.disabled) view.model = null; persistUIState(); scheduleProviderRefresh("provider-toggled"); return { id: p.id, disabled: !!a.disabled } },
   providerKey: async (a = {}) => { const p = profileDetails(String(a.id || "")); return { key: p.noAuth ? "" : profileStore.getKey(p, home) } },
   providerModels: async (a = {}) => {
     const baseURL = String(a.baseURL || "").trim(); if (!baseURL) throw new Error("Provider API base URL is required")
@@ -1504,11 +1532,11 @@ const handlers = {
     return saved
   },
 
-  cwd: async () => currentDirectory,
-  getDirectory: async () => ({ directory: currentDirectory, name: path.basename(currentDirectory) }),
-  setDirectory: async (a = {}) => { currentDirectory = safeResolveDirectory(typeof a === "string" ? a : a.directory || a.dir); pickedAttachmentPaths.clear(); persistUIState(); try { engine.tether?.addWorkspace(currentDirectory) } catch {}; return { directory: currentDirectory, name: path.basename(currentDirectory) } },
+  cwd: async () => view.directory,
+  getDirectory: async () => ({ directory: view.directory, name: path.basename(view.directory) }),
+  setDirectory: async (a = {}) => { view.directory = safeResolveDirectory(typeof a === "string" ? a : a.directory || a.dir); view.picked.clear(); persistUIState(); try { engine.tether?.addWorkspace(view.directory) } catch {}; return { directory: view.directory, name: path.basename(view.directory) } },
   gitBranch: async (a = {}) => {
-    const directory = safeResolveDirectory((a && typeof a === "object" ? a.directory : a) || currentDirectory)
+    const directory = safeResolveDirectory((a && typeof a === "object" ? a.directory : a) || view.directory)
     try { const { stdout } = await execFileAsync("git", ["branch", "--show-current"], { cwd: directory, windowsHide: true, timeout: 5000 }); if (stdout.trim()) return { branch: stdout.trim() } } catch {}
     // git is not on PATH (or failed): read .git/HEAD of this folder or a parent directly.
     try {
@@ -1532,13 +1560,13 @@ const handlers = {
   pickProject: async () => {
     const result = await dialog.showOpenDialog(win, { title: "Choose project folder", properties: ["openDirectory", "createDirectory"] })
     if (result.canceled || !result.filePaths?.[0]) return { canceled: true }
-    const directory = safeResolveDirectory(result.filePaths[0]); currentDirectory = directory; pickedAttachmentPaths.clear(); persistUIState()
+    const directory = safeResolveDirectory(result.filePaths[0]); view.directory = directory; view.picked.clear(); persistUIState()
     return { directory, name: path.basename(directory), branch: null }
   },
   pickAttachments: async () => {
     const result = await dialog.showOpenDialog(win, { title: "Attach files", properties: ["openFile", "multiSelections"] })
     if (result.canceled) return []
-    for (const p of result.filePaths || []) pickedAttachmentPaths.add(path.resolve(p))
+    for (const p of result.filePaths || []) view.picked.add(path.resolve(p))
     return result.filePaths || []
   },
   readAttachment: async (a = {}) => readAttachmentData(typeof a === "string" ? a : a.path),
@@ -1551,10 +1579,10 @@ const handlers = {
       const full = path.resolve(String(p || ""))
       try {
         if (!fs.existsSync(full) || !fs.statSync(full).isFile()) { out.push({ path: full, name: path.basename(full), error: "Folders cannot be attached; drop files." }); continue }
-        pickedAttachmentPaths.add(full)
+        view.picked.add(full)
         out.push(readAttachmentData(full))
       } catch (e) {
-        pickedAttachmentPaths.delete(full)
+        view.picked.delete(full)
         out.push({ path: full, name: path.basename(full), error: String((e && e.message) || e) })
       }
     }
@@ -1564,11 +1592,11 @@ const handlers = {
   switchAgent: async (a = {}) => { const name = String(a.name || a.id || "BDCoder AI"); if (!name.trim()) throw new Error("Agent name is required"); activeAgent = name; engine.agentName = name; persistUIState(); return { active: name } },
   listAgents: async () => ({ agents: [{ id: "vibecoderai", name: "BDCoder AI", enabled: !disabledAgents.has("vibecoderai") }] }),
   setAgentDisabled: async (a = {}) => { const id = String(a.id || "vibecoderai"); if (a.disabled) disabledAgents.add(id); else disabledAgents.delete(id); return { id, disabled: disabledAgents.has(id) } },
-  mcpList: async (a = {}) => mcp.listServers(a.directory || currentDirectory),
-  mcpAdd: async (a = {}) => mcp.addServer({ ...a, directory: a.directory || currentDirectory }),
-  mcpRemove: async (a = {}) => mcp.removeServer({ ...a, directory: a.directory || currentDirectory }),
+  mcpList: async (a = {}) => mcp.listServers(a.directory || view.directory),
+  mcpAdd: async (a = {}) => mcp.addServer({ ...a, directory: a.directory || view.directory }),
+  mcpRemove: async (a = {}) => mcp.removeServer({ ...a, directory: a.directory || view.directory }),
   subagentCreate: async (a = {}) => { const id = idOf(a); requireSession(id); if (!subagentsEnabled || !engine.subagentsEnabled) throw new Error("Sub-agents are disabled"); return engine.createSubagent({ sessionId: id, type: a.type || "general", agent: a.agent, task: a.task, name: a.name, maxSteps: a.maxSteps, background: a.background !== false }) },
-  subagentList: async (a = {}) => ({ subagents: engine.listSubagents(a.sessionID || a.sessionId || activeSessionId) }),
+  subagentList: async (a = {}) => ({ subagents: engine.listSubagents(a.sessionID || a.sessionId || view.sessionId) }),
   subagentStatus: async (a = {}) => engine.subagentStatus(a.id || a.subagentID),
   subagentResult: async (a = {}) => engine.subagentResult(a.id || a.subagentID),
   subagentDetails: async (a = {}) => {
@@ -1585,14 +1613,14 @@ const handlers = {
   // Settings → Commands: the slash-command recipes this project can use (read only).
   commandsList: async () => {
     const recipes = require("../core/harness/recipes")
-    const list = recipes.listRecipes({ directory: currentDirectory, home })
-    return { folder: path.join(home, "recipes"), projectFolder: path.join(currentDirectory || "", ".vibe", "recipes"), list: list.map((r) => ({ id: r.id, name: r.name, description: r.description, scope: r.scope, file: r.file, agent: r.agent, model: r.model })) }
+    const list = recipes.listRecipes({ directory: view.directory, home })
+    return { folder: path.join(home, "recipes"), projectFolder: path.join(view.directory || "", ".vibe", "recipes"), list: list.map((r) => ({ id: r.id, name: r.name, description: r.description, scope: r.scope, file: r.file, agent: r.agent, model: r.model })) }
   },
   // Settings → Hooks: extensions and the lifecycle hooks each one declares.
   hooksList: async () => {
     const HOOKS = ["onLoad", "onUnload", "onEvent", "beforeAction", "afterAction"]
     let rows = []
-    try { engine.extensions.sync(currentDirectory) } catch {}
+    try { engine.extensions.sync(view.directory) } catch {}
     try {
       rows = [...engine.extensions.loaded.values()].map((r) => ({
         id: r.id, file: r.file, scope: r.scope, ok: !!r.ok, error: r.error || "", tools: (r.rawTools || []).length,
@@ -1641,7 +1669,7 @@ const handlers = {
   schedulesList: async () => ({ schedules: engine.schedulesList(), active: !!(engine.scheduler && engine.scheduler.active) }),
   scheduleSave: async (a = {}) => {
     const input = a.schedule && typeof a.schedule === "object" ? a.schedule : a
-    const directory = safeResolveDirectory(input.dir || input.directory || currentDirectory)
+    const directory = safeResolveDirectory(input.dir || input.directory || view.directory)
     await ensureProjectTrust(directory)
     const schedule = { ...input, dir: directory }
     let approve = false
@@ -1672,7 +1700,7 @@ const handlers = {
   // Folder / image pickers for the schedule form. They never change the open workspace.
   schedulePick: async (a = {}) => {
     if (a.kind === "images") {
-      const base = a.dir && fs.existsSync(String(a.dir)) ? path.resolve(String(a.dir)) : currentDirectory
+      const base = a.dir && fs.existsSync(String(a.dir)) ? path.resolve(String(a.dir)) : view.directory
       const result = await dialog.showOpenDialog(win, { title: "Choose images from the project", defaultPath: base, properties: ["openFile", "multiSelections"], filters: [{ name: "Images", extensions: ["jpg", "jpeg", "png", "gif", "webp"] }] })
       if (result.canceled) return { canceled: true, files: [] }
       const files = []
@@ -1691,14 +1719,14 @@ const handlers = {
   connectorCancel: async (a = {}) => { const c = (engine.connectors || {})[String(a.id || "")]; if (!c) throw new Error("Unknown connector"); return c.cancel() },
   connectorDisconnect: async (a = {}) => { const c = (engine.connectors || {})[String(a.id || "")]; if (!c) throw new Error("Unknown connector"); return c.disconnect() },
   subagentToggle: async (a = {}) => { if (a.enabled !== undefined) subagentsEnabled = !!a.enabled; engine.subagentsEnabled = subagentsEnabled; return { enabled: subagentsEnabled } },
-  pluginList: async (a = {}) => plugins.listPlugins(a.directory || currentDirectory),
-  pluginAdd: async (a = {}) => plugins.installPlugin({ ...a, directory: a.directory || currentDirectory }),
-  pluginRemove: async (a = {}) => plugins.removePlugin({ ...a, name: a.name || a.spec, directory: a.directory || currentDirectory }),
-  builtins: async (a = {}) => ({ mcp: catalog.BUILTIN.mcp || [], plugins: catalog.BUILTIN.plugins || [], pluginDirs: plugins.listPlugins(a.directory || currentDirectory) }),
-  installBuiltinPlugin: async (a = {}) => { const item = (catalog.BUILTIN.plugins || []).find((x) => x.id === a.id || x.name === a.id); if (!item) throw new Error(`No built-in plugin named "${a.id}" is shipped in this build`); return plugins.installPlugin({ spec: item.spec, content: item.content, directory: a.directory || currentDirectory, global: !!a.global }) },
-  removeBuiltinPlugin: async (a = {}) => plugins.removePlugin({ name: a.id || a.name, directory: a.directory || currentDirectory, global: !!a.global }),
+  pluginList: async (a = {}) => plugins.listPlugins(a.directory || view.directory),
+  pluginAdd: async (a = {}) => plugins.installPlugin({ ...a, directory: a.directory || view.directory }),
+  pluginRemove: async (a = {}) => plugins.removePlugin({ ...a, name: a.name || a.spec, directory: a.directory || view.directory }),
+  builtins: async (a = {}) => ({ mcp: catalog.BUILTIN.mcp || [], plugins: catalog.BUILTIN.plugins || [], pluginDirs: plugins.listPlugins(a.directory || view.directory) }),
+  installBuiltinPlugin: async (a = {}) => { const item = (catalog.BUILTIN.plugins || []).find((x) => x.id === a.id || x.name === a.id); if (!item) throw new Error(`No built-in plugin named "${a.id}" is shipped in this build`); return plugins.installPlugin({ spec: item.spec, content: item.content, directory: a.directory || view.directory, global: !!a.global }) },
+  removeBuiltinPlugin: async (a = {}) => plugins.removePlugin({ name: a.id || a.name, directory: a.directory || view.directory, global: !!a.global }),
   marketplace: async (a = {}) => {
-    const directory = a.directory || currentDirectory
+    const directory = a.directory || view.directory
     const builtinItems = [
       ...(catalog.BUILTIN.mcp || []).map((x) => ({ ...x, id: x.id || x.name, title: x.title || x.name, kind: "mcp", custom: false })),
       ...(catalog.BUILTIN.plugins || []).map((x) => ({ ...x, id: x.id || x.name, title: x.title || x.name, kind: "plugin", custom: false })),
@@ -1729,13 +1757,13 @@ const handlers = {
   installSkill: async (a = {}) => {
     const builtin = !a.content && (catalog.BUILTIN.skills || []).find((x) => x.id === a.id)
     const extra = builtin ? { content: builtin.content, title: a.title || builtin.title, description: a.description || builtin.description } : {}
-    return skills.installSkillFile({ ...a, ...extra, directory: a.directory || currentDirectory })
+    return skills.installSkillFile({ ...a, ...extra, directory: a.directory || view.directory })
   },
-  removeSkill: async (a = {}) => skills.removeSkillFile({ ...a, directory: a.directory || currentDirectory }),
-  installCustomSkill: async (a = {}) => skills.installSkillFile({ ...a, directory: a.directory || currentDirectory }),
-  removeCustomSkill: async (a = {}) => skills.removeSkillFile({ ...a, directory: a.directory || currentDirectory }),
+  removeSkill: async (a = {}) => skills.removeSkillFile({ ...a, directory: a.directory || view.directory }),
+  installCustomSkill: async (a = {}) => skills.installSkillFile({ ...a, directory: a.directory || view.directory }),
+  removeCustomSkill: async (a = {}) => skills.removeSkillFile({ ...a, directory: a.directory || view.directory }),
   importGitHubSkills: async (a = {}) => {
-    const directory = a.directory || currentDirectory
+    const directory = a.directory || view.directory
     const result = await skills.importGitHubSkills({ source: a.source, global: !!a.global, directory })
     emitUI("skills.changed", null, { reason: "github-import", count: result.count, scope: a.global ? "global" : "project" })
     return result
@@ -1814,7 +1842,7 @@ const handlers = {
 
 const preloadNames = [
   "info","setMode","windowTheme","windowMinimize","windowMaximize","windowClose","trustList","trustRevoke","getAllUsage","clearSessionRules","planMode","composerGet","composerSet","voiceStatus","voiceTranscribe","voiceEndpointGet","voiceEndpointSet","voiceEndpointClear","voiceEndpointKey","adminHelperStatus","adminHelperSet","folderTrustStatus","folderTrustSet","folderTrustSeed","workspaceBackupGet","workspaceBackupSet","stylesList","sessionStyle","tetherStatus","tetherAttach","browserCreateTab","browserCloseTab","browserListTabs","browserCurrent","browserNavigate","browserScreenshot","browserEvaluate","browserSnapshot","browserClick","browserFill","browserPress","browserScroll","browserClickAt","browserType",
-  "listSessions","sideNotes","createSession","getMessages","renameSession","deleteSession","exportSessions","importSessions","revertSession","undoSession","listSnapshots","listStepSnapshots","previewSnapshot","undoStepSession","redoSession","listRedo","getTrail","prompt","queuePrompt","resumeRun","interrupt","compactSession","getCompactionSettings","setCompactionSettings","configCheck",
+  "paneOpen","panePost","listSessions","sideNotes","createSession","getMessages","renameSession","deleteSession","exportSessions","importSessions","revertSession","undoSession","listSnapshots","listStepSnapshots","previewSnapshot","undoStepSession","redoSession","listRedo","getTrail","prompt","queuePrompt","resumeRun","interrupt","compactSession","getCompactionSettings","setCompactionSettings","configCheck",
   "listShells","shellOutput","shellInput","backgroundSession","backgroundShell","cancelShell","setPermissions","listPermissionRequests","replyPermission","listForms","replyForm","cancelForm",
   "listModels","listAllModels","listModelLimits","setModel","providerCatalog","providerList","providerSave","providerRemove","providerDraftSave","providerDraftLoad","providerDraftRemove","providerDisabled","providerKey","providerModels","providerModel","providerMeta","fallbackGet","fallbackSave","fallbackReset",
   "cwd","setDirectory","getDirectory","gitBranch","pickProject","pickAttachments","readAttachment","dropAttachments","ensureAgent","switchAgent","listAgents","setAgentDisabled","mcpList","mcpAdd","mcpRemove","subagentCreate","subagentList","subagentStatus","subagentResult","subagentDetails","subagentResume","subagentStop","crewChanges","crewMerge","crewDiscard","subagentToggle","computerUseGet","computerUseSet","toolIndexGet","toolIndexSet","webSearchStatus","webSearchSet","commandsList","hooksList","openSettingsFolder","connectorsList","connectorConnect","connectorCancel","connectorDisconnect","schedulesList","scheduleSave","scheduleDelete","scheduleToggle","scheduleRun","scheduleHistory","schedulePick",
@@ -1828,16 +1856,18 @@ function initBackend(targetWin, { port = Number(envGet("SERVE_PORT") || 4096), s
     registered = true
     for (const name of preloadNames) ipcMain.handle(`vibe:${name}`, async (event, arg) => {
       // Every privileged call comes from the app's own top-level document.
-      // Webview guests, subframes and future windows are not trusted.
+      // Webview guests, subframes and future windows are not trusted, except the
+      // second chat of the split view (the app's own page, let in by pane.cjs).
       const frameOk = !event?.senderFrame || event.senderFrame === event.sender?.mainFrame
-      if (!win || event?.sender !== win.webContents || !frameOk) {
+      const fromPane = pane.isPane(event?.sender)
+      if (!win || (event?.sender !== win.webContents && !fromPane) || !frameOk) {
         return { ok: false, error: name.startsWith("providerDraft") ? "Untrusted provider draft request" : "Untrusted request" }
       }
       const fn = handlers[name]
       if (!fn) return { ok: false, error: `The operation "${name}" is not implemented in this build.` }
       try {
-        if (name.startsWith("providerDraft") && (!win || event?.sender !== win.webContents || (event.senderFrame && event.senderFrame !== event.sender.mainFrame))) throw new Error("Untrusted provider draft request")
-        return { ok: true, data: await fn(arg || {}) }
+        if (name.startsWith("providerDraft") && (!win || (event?.sender !== win.webContents && !fromPane) || (event.senderFrame && event.senderFrame !== event.sender.mainFrame))) throw new Error("Untrusted provider draft request")
+        return { ok: true, data: await viewScope.run(fromPane ? (paneView || (paneView = newView(mainView))) : mainView, () => fn(arg || {})) }
       }
       catch (e) { return { ok: false, error: String(e?.message || e) } }
     })
@@ -1886,9 +1916,9 @@ function initBackend(targetWin, { port = Number(envGet("SERVE_PORT") || 4096), s
   if (!vibecoderSyncOff) vibecoderSyncOff = bdcoderAccount.startAutoSync()
   if (!eventOff) eventOff = engine.on(onEngineEvent)
   // Tether: VS Code finds this app through <home>/ide/<port>.json (BDCODER_TETHER=off disables).
-  engine.startTether({ workspaces: [currentDirectory] }).catch((e) => console.error("[bdcoder] Tether failed to start:", e.message))
+  engine.startTether({ workspaces: [view.directory] }).catch((e) => console.error("[bdcoder] Tether failed to start:", e.message))
   // Schedules: check every 30 s; runs missed while the app was closed run once now.
-  if (envGet("SCHEDULES") !== "0") { try { engine.startScheduler({ defaultProfile: () => selectedModel && selectedModel.startsWith("group/") ? selectedModel : selectedProfileId() }) } catch (e) { console.error("[bdcoder] schedules failed to start:", e.message) } }
+  if (envGet("SCHEDULES") !== "0") { try { engine.startScheduler({ defaultProfile: () => view.model && view.model.startsWith("group/") ? view.model : selectedProfileId() }) } catch (e) { console.error("[bdcoder] schedules failed to start:", e.message) } }
   if (serve && !server) {
     try {
       const created = createServer(engine, { token: serverToken || undefined })
@@ -1928,8 +1958,8 @@ function shutdownBackend() {
 }
 
 const persisted = readJson(uiStateFile, {})
-if (persisted.directory && fs.existsSync(persisted.directory)) { try { currentDirectory = safeResolveDirectory(persisted.directory) } catch {} }
-if (typeof persisted.selectedModel === "string") selectedModel = persisted.selectedModel
+if (persisted.directory && fs.existsSync(persisted.directory)) { try { view.directory = safeResolveDirectory(persisted.directory) } catch {} }
+if (typeof persisted.selectedModel === "string") view.model = persisted.selectedModel
 if (typeof persisted.activeAgent === "string") { activeAgent = persisted.activeAgent; engine.agentName = activeAgent }
 // Restore the desktop auto-update preferences (persisted under BDCODER_HOME, never
 // inside the install directory).

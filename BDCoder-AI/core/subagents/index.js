@@ -254,7 +254,7 @@ class SubAgentManager {
       try { known = this.engine._profileTarget(wantedModel) } catch {}
       if (!known) throw new Error(`Unknown model "${wantedModel}". Use a provider/model the user has set up, or leave model out to use the current one.`)
     }
-    const subProfile = profile || wantedModel || definition?.model || parent.profile
+    const subProfile = profile || wantedModel || definition?.model || (typeof this.engine._sessionTarget === "function" ? this.engine._sessionTarget(parent) : parent.profile)
 
     const id = newId("subagent")
     const ctl = new AbortController()

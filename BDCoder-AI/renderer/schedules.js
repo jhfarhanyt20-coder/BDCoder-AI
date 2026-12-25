@@ -108,6 +108,7 @@
   // A scheduled run happens while nobody watches: say when it starts and when
   // it ends, and keep the toast in the notification centre (not closed after 3 s).
   function tell(title, body, sid, chime = true) {
+    if (window.vcPane) return // the left half tells it
     try {
       if (typeof notificationsEnabled === "function" && !notificationsEnabled()) return
       const away = typeof appIsInBackground === "function" ? appIsInBackground() : true

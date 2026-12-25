@@ -205,6 +205,7 @@ vibe.onEvent(async (event) => {
   }
   if (type === "app.focus") {
     // The window lost/gained focus: the agent keeps working in the background.
+    window.vcWindowFocused = data.focused !== false
     if (data.focused === false) markBackgroundJob()
     else renderBgJob()
     return

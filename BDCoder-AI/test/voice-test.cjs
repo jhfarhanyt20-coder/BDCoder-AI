@@ -109,7 +109,7 @@ const read = (f) => fs.readFileSync(path.join(root, f), "utf8").replace(/\r\n/g,
     const onstop = extras.slice(extras.indexOf("rec.onstop"), extras.indexOf("rec.start()"))
     assert.match(onstop, /insertText\(/); assert.ok(!/ACT\.send|send\(\)/.test(onstop), "voice text is never sent by itself")
     assert.ok(extras.indexOf("getUserMedia") > extras.indexOf("async function toggleVoice"), "microphone only after the button is pressed")
-    assert.match(read("electron/main.cjs"), /mic\.requestHandler\(win, APP_ENTRY\)/)
+    assert.match(read("electron/main.cjs"), /mic\.requestHandler\(win, APP_ENTRY, pane\.isPane\)/)
     assert.match(read("cli/chat.js"), /case "voice": \{/)
     console.log("PASS voice: provider transcription (mocked, Bangla + English), local command, clear message when unavailable, CLI recorder, mic permission, wiring")
   } finally { process.env.PATH = savedPath; server.close() }

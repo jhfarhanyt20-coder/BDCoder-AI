@@ -38,6 +38,7 @@ function prepareShellIcon() {
   return shellIcon
 }
 
+const pane = require("./pane.cjs") // split view: the second chat
 const APP_ENTRY = pathToFileURL(path.join(__dirname, "..", "renderer", "index.html")).href
 const WEBVIEW_URL = /^(https?|about|file|data):/i
 /** true for a file: URL that names a host (Windows UNC / SMB) - never load it.
@@ -238,6 +239,7 @@ function createWindow() {
   win.loadFile(path.join(__dirname, "..", "renderer", "index.html"))
   attachContextMenu(win)
   closeToTray(win)
+  pane.setEntry(APP_ENTRY)
 
   // Markdown links open target=_blank: never spawn an Electron window for them -
   // hand them to the real browser. Same for anything that tries to navigate away
@@ -255,7 +257,14 @@ function createWindow() {
   win.webContents.on("will-redirect", guardAppNavigation)
   // The browser dock is the only webview in the app. Never let a guest inherit
   // a preload or Node privileges, and keep its permission requests denied.
+  // One exception: the second chat of the split view, which is this app's own page.
+  win.webContents.on("did-attach-webview", (_e, guest) => pane.attached(guest, {
+    host: win.webContents,
+    openExternal: (url) => shell.openExternal(url).catch(() => {}),
+    onReady: (wc) => attachContextMenu({ webContents: wc }),
+  }))
   win.webContents.on("will-attach-webview", (event, webPreferences, params) => {
+    if (pane.claim(webPreferences, params, path.join(__dirname, "preload.cjs"))) return
     delete webPreferences.preload
     delete params.preload
     webPreferences.nodeIntegration = false
@@ -273,8 +282,8 @@ function createWindow() {
     dock.setPermissionCheckHandler(() => false)
     // Denied as before, except the microphone for voice input on the app's own page.
     const mic = require("./mic-permission.cjs")
-    win.webContents.session.setPermissionRequestHandler(mic.requestHandler(win, APP_ENTRY))
-    win.webContents.session.setPermissionCheckHandler(mic.checkHandler(win, APP_ENTRY))
+    win.webContents.session.setPermissionRequestHandler(mic.requestHandler(win, APP_ENTRY, pane.isPane))
+    win.webContents.session.setPermissionCheckHandler(mic.checkHandler(win, APP_ENTRY, pane.isPane))
   } catch {}
 
   // dev mode: open the devtools (F12 toggles them anytime)

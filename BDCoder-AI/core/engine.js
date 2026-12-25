@@ -474,10 +474,13 @@ class Engine {
     // Its saved command output goes too (a still-running command keeps its folder).
     try { jobs.removeSessionOutput(id, this.home) } catch {}
   }
-  switchModel(id, profile) {
+  /** model: the exact model of that provider this chat uses, whatever another chat picks later. */
+  switchModel(id, profile, model) {
     targetProfile(this, profile)
     const s = this.store.get(id)
     s.profile = profile
+    if (model) s.modelPick = String(model)
+    else delete s.modelPick
     s.usage.lastInput = 0
     this.store.save(s)
     return s
@@ -1425,7 +1428,7 @@ class Engine {
       recipeModel: recipe.model || "",
       recipeScope: recipe.scope || "",
     } : opts
-    const profile = targetProfile(this, session.profile)
+    const profile = targetProfile(this, typeof this._sessionTarget === "function" ? this._sessionTarget(session) : session.profile)
     const apiKey = targetKey(this, profile)
     const ctl = this._begin(id, opts)
     let rollback = null
@@ -1487,7 +1490,7 @@ class Engine {
   async *resume(id, opts = {}) {
     if (this.runs.has(id)) throw new Error("Session is busy")
     const session = this.store.get(id)
-    const profile = targetProfile(this, session.profile)
+    const profile = targetProfile(this, typeof this._sessionTarget === "function" ? this._sessionTarget(session) : session.profile)
     const apiKey = targetKey(this, profile)
     repairHistory(session.messages)
     const pendingParts = [...this._takeShellResultParts(session), ...this._takeSubagentResultParts(session)]
@@ -1508,6 +1511,13 @@ class Engine {
     } : opts
     const ctl = this._begin(id, runOpts)
     yield* this._drive(session, profile, apiKey, ctl, runOpts)
+  }
+
+  /** What this chat runs on: provider/model when it picked one that still exists, else its provider. */
+  _sessionTarget(session) {
+    if (!session.modelPick) return session.profile
+    const exact = `${session.profile}/${session.modelPick}`
+    try { targetProfile(this, exact); return exact } catch { return session.profile }
   }
 
   /** Resolve a provider profile id or an exact provider/model key. */
@@ -1999,7 +2009,7 @@ class Engine {
   async compact(id, opts = {}) {
     if (this.runs.has(id)) throw new Error("Session is busy")
     const session = this.store.get(id)
-    const profile = targetProfile(this, session.profile)
+    const profile = targetProfile(this, typeof this._sessionTarget === "function" ? this._sessionTarget(session) : session.profile)
     const apiKey = profiles.getKey(profile, this.home)
     const ctl = new AbortController()
     this.runs.set(id, ctl)

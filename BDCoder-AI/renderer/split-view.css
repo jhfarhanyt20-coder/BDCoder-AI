@@ -1,0 +1,48 @@
+/* ---------- split view: two chats side by side ---------- */
+.shell.split > .main { flex: var(--split-left, .5) 1 0; min-width: 0; margin-right: 0 !important; }
+.split-pane { flex: var(--split-right, .5) 1 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+html[data-theme] .shell > .split-pane { margin: 0 var(--frame-gap) var(--frame-gap) 0; border: 1px solid var(--stage-line); border-radius: var(--frame-r); background-color: var(--stage); }
+.split-view { display: flex; flex: 1 1 0; width: 100%; height: 100%; min-height: 0; border: 0; }
+.split-bar { flex: 0 0 8px; align-self: stretch; margin-bottom: 8px; cursor: col-resize; position: relative; touch-action: none; }
+.split-bar::after { content: ""; position: absolute; left: 3px; top: 50%; width: 2px; height: 34px; margin-top: -17px; border-radius: 2px; background: color-mix(in srgb, var(--text) 26%, transparent); transition: height .14s, margin-top .14s, background .14s; }
+.split-bar:hover::after, .split-moving .split-bar::after { height: 64px; margin-top: -32px; background: var(--accent); }
+.split-moving { cursor: col-resize; user-select: none; }
+.split-moving .split-view { pointer-events: none; }
+
+.split-head { flex: 0 0 34px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--stage-line); font-size: calc(12.5px * var(--fs-scale, 1)); color: var(--muted); min-width: 0; }
+.split-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.split-dir { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .7; font-size: calc(11.5px * var(--fs-scale, 1)); }
+.split-head.on .split-title { color: var(--text-strong); font-weight: 600; }
+.split-dot { display: none; flex: 0 0 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: split-pulse 1.5s ease-in-out infinite; }
+.split-head.is-running .split-dot { display: block; }
+@keyframes split-pulse { 50% { opacity: .35; } }
+.split-x { display: grid; place-items: center; margin-left: auto; flex: 0 0 26px; height: 24px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--muted); cursor: pointer; }
+.split-x:hover { background: var(--hover); color: var(--text-strong); }
+.split-x:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* the half that gets the next chat you pick */
+html[data-theme] .shell.split > .split-on { border-color: color-mix(in srgb, var(--accent) 55%, var(--stage-line)); }
+.shell.split .main > .bg-job, .shell.split .main > .todo-panel { margin-top: 34px; }
+.shell.split .main > .error-banner { top: 46px; }
+
+/* the chat shown in the right half, in the list */
+.session-list li.in-split:not(.active) { background: color-mix(in srgb, var(--text) 6%, transparent); }
+
+.split-drop { position: fixed; z-index: 9000; display: flex; gap: 8px; padding: 8px; box-sizing: border-box; }
+.split-drop-half { display: flex; align-items: center; justify-content: center; flex: 0 0 auto; border: 1.5px dashed color-mix(in srgb, var(--text) 34%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--bg-main) 82%, transparent); color: var(--text-strong); font-weight: 600; box-sizing: border-box; }
+.split-drop-half:last-child { flex: 1; }
+.split-drop-half.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 20%, var(--bg-main)); }
+
+/* Computer Use: a narrow window shows one chat, the one that works */
+body.computer-side .split-bar, body.computer-side .split-head { display: none; }
+body.computer-side:not(.side-pane) .split-pane, body.computer-side.side-pane .main { flex: 0 0 0 !important; width: 0; margin: 0 !important; border: 0 !important; }
+body.computer-side.side-pane .main { display: none; }
+
+/* ---- the page inside the right half: only the chat ---- */
+.pane-mode .window-drag, .pane-mode .sidebar, .pane-mode .sidebar-restore, .pane-mode .splash, .pane-mode .side-launch, .pane-mode .browser-panel { display: none !important; }
+html.pane-mode[data-theme] body, html.pane-mode[data-theme] .shell { background: var(--stage); }
+html.pane-mode body { padding-top: 0 !important; }
+.pane-mode .shell { height: 100vh; position: relative; }
+html.pane-mode[data-theme] .shell > .main { margin: 0; border: 0; border-radius: 0; background-image: none; }
+html.pane-mode[data-theme] .shell > .code-panel { position: absolute; inset: 0; z-index: 70; width: auto !important; min-width: 0; margin: 0; border: 0; border-radius: 0; }
+
+@media (prefers-reduced-motion: reduce) { .split-dot { animation: none; } .split-bar::after { transition: none; } }

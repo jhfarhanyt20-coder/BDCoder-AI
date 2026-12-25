@@ -13,7 +13,7 @@ const live = read("renderer/app/live-events.js")
 const head = live.slice(live.indexOf("vibe.onEvent(async (event) => {"), live.indexOf('if (type === "session.prompts.attached")'))
 assert.ok(head.includes("busySessions.add(sid)") && head.includes("busySessions.delete(sid)"), "tracked before any per-chat filter")
 const chat = read("renderer/app/chat.js")
-const open = chat.slice(chat.indexOf("function openSession(id) {"), chat.indexOf("function openSession(id) {") + 400)
+const open = chat.slice(chat.indexOf("function openSession(id) {"), chat.indexOf("function openSession(id) {") + 520)
 assert.ok(open.includes("setRunning(busySessions.has(id))"), "Stop follows the open chat")
 assert.ok(read("renderer/polish.css").includes(".session-list li.is-running .left::before"))
 // CLI parity: the terminal sidebar marks running chats too

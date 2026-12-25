@@ -261,6 +261,8 @@ function autoContinueEnabled() {
 /** True when the user is not looking at the app (needs a toast). */
 function appIsInBackground() {
   try {
+    // two chats side by side: only one of the two pages has the focus, so ask the window
+    if (window.vcPane || window.vcSplit?.on()) return document.hidden || window.vcWindowFocused === false
     return document.hidden || !document.hasFocus()
   } catch {
     return false
@@ -1561,6 +1563,7 @@ function resetActiveSessionForWorkspace() {
 }
 
 async function newTask() {
+  if (window.vcSplit?.routeNew()) return // the right half of the split view has the focus
   if (state.subagentView) leaveSubagentView(false)
   const res = await vibe.createSession({ directory: projectDir })
   if (!res.ok) return alert(res.error)
@@ -1593,6 +1596,7 @@ function sidebarIsHidden() {
 }
 
 function applySidebarHidden(hidden, moveFocus = false) {
+  if (window.vcPane) return void window.vcPane.post?.({ type: "sidebar" }) // the sidebar belongs to the left half
   const shell = document.querySelector(".shell")
   if (shell) shell.classList.toggle("sidebar-hidden", !!hidden)
   const sidebar = document.querySelector(".sidebar")

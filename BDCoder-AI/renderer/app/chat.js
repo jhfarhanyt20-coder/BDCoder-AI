@@ -1334,6 +1334,7 @@ async function editAndResend(msg, text) {
 }
 
 function openSession(id) {
+  if (window.vcSplit?.route(id)) return // the right half of the split view shows it
   if (state.subagentView) leaveSubagentView(false)
   switchComposerDraft(id)
   state.activeSessionID = id
@@ -1389,7 +1390,7 @@ function clearSubmittedAttachments(submitted) {
    screen before a chat exists. Kept in localStorage, newest 100 chats. */
 const COMPOSER_DRAFT_KEY = "vibecoder.composerDraft"      // before 0.3.40: one draft for all chats
 const COMPOSER_DRAFTS_KEY = "vibecoder.composerDrafts"
-const draftKey = (sid) => sid || "__new__"
+const draftKey = (sid) => sid || (typeof vcPane === "undefined" ? "__new__" : "__new2__") // __new2__: the split view's right half
 
 function readComposerDrafts() {
   try {

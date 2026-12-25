@@ -586,6 +586,7 @@ if (upgradeBtn) {
 const settings = $("settings")
 
 function openSettings() {
+  if (window.vcPane) return window.vcPane.settings()
   settings.hidden = false
   refreshCliStatus()
   refreshCliUpdates().catch(() => {})

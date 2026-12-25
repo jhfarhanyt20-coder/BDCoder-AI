@@ -74,7 +74,7 @@ const ok = (name) => { passed++; console.log("PASS " + name) }
   vm.runInContext("forgetComposerDraft('B')", ctx)
   open("B")
   assert.equal(box.value, "", "a deleted chat's draft is gone")
-  assert.match(chat, /function openSession\(id\) \{\n  if \(state\.subagentView\) leaveSubagentView\(false\)\n  switchComposerDraft\(id\)\n  state\.activeSessionID = id/)
+  assert.match(chat, /function openSession\(id\) \{\n  if \(window\.vcSplit\?\.route\(id\)\) return[^\n]*\n  if \(state\.subagentView\) leaveSubagentView\(false\)\n  switchComposerDraft\(id\)\n  state\.activeSessionID = id/)
   assert.match(chat, /forgetComposerDraft\(null\) \/\/ the New task text is being sent/)
   const app = read("renderer/app.js")
   assert.match(app, /switchComposerDraft\(s\.id \?\? s\.sessionID\)\n  state\.activeSessionID = s\.id \?\? s\.sessionID/, "a new chat starts with an empty box")

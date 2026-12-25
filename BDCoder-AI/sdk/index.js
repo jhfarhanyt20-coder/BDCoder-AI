@@ -37,7 +37,7 @@ function createVibe(opts = {}) {
       snapshotSteps: async (id) => e.listStepSnapshots(id),
       snapshotPreview: async (id, options) => e.previewSnapshot(id, options),
       redos: async (id) => e.listRedo(id),
-      switchModel: async (id, profile) => e.switchModel(id, profile),
+      switchModel: async (id, profile, model) => e.switchModel(id, profile, model),
       // access: "ask" | "auto" | "full"; planMode(id) reads, planMode(id, on) sets
       setAccess: async (id, mode) => e.setAccessMode(id, mode),
       planMode: async (id, on) => (on === undefined ? { sessionId: id, planMode: e.getSession(id).planMode === true } : e.setPlanMode(id, on === true, { by: "user" })),

@@ -287,6 +287,7 @@ function brGo(text) {
 /** Opens the browser with a page (a new tab unless it is still empty). */
 function openBrowser(url, opts = {}) {
   if (!brPanel) return
+  if (window.vcPane) return void window.vcPane.browser(url)
   const wasHidden = brPanel.hidden
   brPanel.hidden = false
   brRestoreWidth()
@@ -428,7 +429,7 @@ loadModelLabel()
 loadAuthInfo()
 loadWorkspaces()
 void seedFolderTrust()
-restoreActiveProject()
+window.vcProjectReady = restoreActiveProject()
 refreshAuthUI()
 refreshCliStatus()
 // The browser panel is the app's one browser: reopen the tabs of the last run.

@@ -1350,3 +1350,10 @@ P2: bigger settings gear / open settings from the avatar row; message actions on
 
 - core/knowledge/diagnose (core, pc, smooth, weight): measure first, find each part's share, compare fixes with numbers, prove it, tell the user in plain words. Written from the work on BD All-in-One Tools 2.5.12.
 - core/tools/diagnose.js: diagnose_guide (the pages) and usage_watch (which program uses the CPU over 4-90 seconds, reads only; Windows, Linux, macOS). App and CLI. Prompt section "Slow, heavy or not smooth".
+
+## 49. Split view: two chats side by side in one window (after 0.3.46)
+
+- The right half is the app's own page again in a <webview> (electron/pane.cjs: one-time ticket, only that page gets the preload). renderer/pane-mode.js gives it its own open folder and model; renderer/split-view.js owns the split; backend.cjs keeps folder, chat, model and picked files per half (AsyncLocalStorage, `view`).
+- Open: title bar button, Ctrl+\, right-click "Open side by side", or drag a chat from the list. The half used last gets the next chat or New task; a chat is never open in both. Settings, browser and side panels always open in the left page.
+- Each chat now remembers its exact model (session.modelPick, Engine._sessionTarget), so two chats on one provider no longer change each other's model. App and CLI use the same engine; the split itself is app only.
+- Second page: about 70 MB, only while the split is open.
