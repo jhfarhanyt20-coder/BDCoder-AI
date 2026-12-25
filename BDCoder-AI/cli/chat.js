@@ -36,7 +36,7 @@ const HELP = `BDCoder chat
   /plan [on|off]    plan mode: read and plan first, run after you approve
   /vim [on|off]     vim keys in the message box (Esc normal mode, i insert)
   /style [id]       answer style for this chat: default, concise, detailed, review, or your own
-  /voice [seconds]  speak, then check the text in the box (needs sox or ffmpeg)
+  /voice [seconds]  speak, then check the text in the box (Windows: nothing to install; macOS / Linux: sox or ffmpeg)
   /voice api        use your own speech-to-text API (base URL, key, model); /voice auto undoes it
   /yes              toggle saved Full Access (hard Locks still apply)
   /computer [on|off] Computer Use: screen, mouse and keyboard (Ctrl+Alt+Esc stops)

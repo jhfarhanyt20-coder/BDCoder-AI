@@ -146,6 +146,12 @@ its stdin is closed.
 | `agent.open` | `{ sessionId }` | `{ id, title, profile, access, planMode, style, todos, busy, items, permissions, forms, queued }`; also subscribes to its events |
 | `agent.create` | `{ dir, profile?, title?, access?, planMode?, style? }` | same as `agent.open` |
 | `agent.prompt` | `{ sessionId, text, files?: [{ mime, data }], reasoningEffort? }` | `{ started: true }`, or `{ queued: true, pendingID }` while the chat works (it runs when free) |
+| `agent.rewind` | `{ sessionId, messageId, text? }` | same as `agent.open`; takes that user message and all after it out of the chat. `text` must be the message's own words |
+| `agent.changes` | `{ sessionId }` | `{ step, turn, redo }`: which file changes can be undone or redone |
+| `agent.undo` | `{ sessionId, kind: "step"\|"turn"\|"redo" }` | same as `agent.open` |
+| `agent.export` | `{ sessionIds, file }` | `{ count, file, bytes }`; same file as `bdcoder session export` |
+| `agent.import` | `{ file, dir, profile? }` | `{ sessions }`; always new chats |
+| `agent.voice.status` / `agent.voice.start` / `agent.voice.stop` | `{ sessionId?, profile?, cancel? }` | record on this computer, then `{ text }`; `cancel` drops the recording |
 | `agent.stop` | `{ sessionId }` | `{ ok }` |
 | `agent.permission` | `{ permissionId, decision: "once" \| "always" \| "deny" }` | `{ ok }` |
 | `agent.answer` / `agent.dismiss` | `{ formId, answer? }` | `{ ok }` — questions, the plan card ("Approve & run") and the new-session card are forms |
@@ -158,6 +164,9 @@ its stdin is closed.
 | `agent.pageAction` | `{ action, args, directory? }` | a fixed list: `setting`, `providerKey`, `websearchKey` (write-only), `trustRevoke`, `memoryAdd`, `memoryRemove`, `scheduleEnable`, `mcpAdd`, `mcpRemove`, `skillsImport`, `extensionsReload` |
 | `agent.call` | `{ action, args }` | any action of the CLI's control API (`core/control.js`) |
 
+User items in `items` have the message's `id` (`msg-<n>`) and `images: [{ mime, data }]`; pictures
+over 8 MB in total are left out, oldest first (`imagesLeftOut`).
+
 API keys never travel in settings; `agent.call` `profiles.key` stores a key in
 BDCoder's encrypted key store.
 
@@ -169,5 +178,6 @@ BDCoder's encrypted key store.
   `question.ask`, `question.replied`, `todo.update`, `plan.mode`, `side.created`,
   `prompt.queued`, `prompts.attached`, `notice`, `error`, `done`, …). Tool output
   is cut to 24 000 characters; image data is left out.
+- `agent.voice` `{ levels }` — how loud the recording is, 0 to 1 for each 50 ms.
 - `agent.settings` `{ settings }` — the shared settings changed (the app, the CLI
   or a hand edit of `config.json`, `cli.json`, `composer.json`, `websearch.json`).

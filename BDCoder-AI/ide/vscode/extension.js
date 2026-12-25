@@ -323,6 +323,8 @@ function activate(context) {
     vscode.commands.registerCommand("bdcoder.reconnect", async () => { client.disconnect(); await connect({ start: true }).catch((e) => vscode.window.showWarningMessage("BDCoder: " + e.message)); vscode.window.setStatusBarMessage(peerNow() ? "BDCoder: connected" : "BDCoder: not found", 3000) }),
     vscode.commands.registerCommand("bdcoder.newChat", async () => { panel.reveal(); await panel.newChat() }),
     vscode.commands.registerCommand("bdcoder.openChat", () => panel.reveal()),
+    vscode.commands.registerCommand("bdcoder.exportChat", () => panel.exportChat().catch((e) => vscode.window.showWarningMessage("BDCoder: " + e.message))),
+    vscode.commands.registerCommand("bdcoder.importChats", () => panel.importChats().catch((e) => vscode.window.showWarningMessage("BDCoder: " + e.message))),
     vscode.commands.registerCommand("bdcoder.askAboutSelection", askAboutSelection),
     vscode.commands.registerCommand("bdcoder.explainFile", explainFile),
     vscode.commands.registerCommand("bdcoder.fixDiagnostics", fixDiagnostics),

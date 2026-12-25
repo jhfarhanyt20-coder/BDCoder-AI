@@ -88,8 +88,37 @@ const read = (f) => fs.readFileSync(path.join(root, f), "utf8").replace(/\r\n/g,
     assert.deepEqual(voice.recorder("o.wav", { platform: "darwin", find: f(["ffmpeg"]) }).args.slice(3, 7), ["-f", "avfoundation", "-i", ":0"])
     assert.ok(voice.recorder("o.wav", { platform: "linux", find: f(["ffmpeg"]) }).args.includes("pulse"))
     assert.equal(voice.recorder("o.wav", { find: f([]) }), null)
+    // sound levels come from the growing wav file: quiet, loud, then nothing new
+    {
+      const wav = path.join(home, "levels.wav")
+      const loud = Buffer.alloc(1600); for (let i = 0; i < 1600; i += 2) loud.writeInt16LE(i % 4 ? 9000 : -9000, i)
+      fs.writeFileSync(wav, Buffer.concat([Buffer.alloc(100), Buffer.alloc(1600), loud]))
+      const levels = voice.levelReader(wav)
+      const [quiet, high] = levels()
+      assert.equal(quiet, 0); assert.ok(high > 0.8)
+      assert.deepEqual(levels(), [])
+      fs.appendFileSync(wav, loud); assert.equal(levels().length, 1)
+      assert.deepEqual(voice.levelReader(path.join(home, "none.wav"))(), [])
+    }
+    // Windows' own recorder: waits until the microphone is on, stops by a file, says why it failed
+    {
+      const { EventEmitter } = require("node:events")
+      const win = require("../core/voice-windows")
+      const child = () => Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {} })
+      const c1 = child(), target = path.join(home, "it's.wav"); let told = ""
+      const p1 = win.record(target, { launch: (t) => { told = t; return c1 } })
+      c1.stdout.emit("data", "ready\r\n")
+      const r1 = await p1
+      assert.ok(told.includes("it''s.wav"), "a quote in the folder name is safe")
+      setTimeout(() => c1.emit("close", 0), 5)
+      await r1.stop()
+      assert.ok(fs.existsSync(target + ".stop"))
+      const c2 = child(); const p2 = win.record(target, { launch: () => c2 })
+      c2.stderr.emit("data", "No microphone was found.\r\n"); c2.emit("close", 2)
+      await assert.rejects(p2, /No microphone was found/)
+    }
     process.env.PATH = ""
-    await assert.rejects(voice.startRecording(), /needs sox or ffmpeg/)
+    await assert.rejects(voice.startRecording({ platform: "linux" }), /needs sox or ffmpeg/)
     process.env.PATH = savedPath
 
     // microphone permission: only audio, only the app's own page

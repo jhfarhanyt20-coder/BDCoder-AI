@@ -17,7 +17,12 @@
   let files = [] // { name, mime, data }
   let view = "chat"
   let voice = "idle" // idle | recording | working
+  let voiceRun = 0 // the current recording; words from an older one are dropped
+  let voiceFrom = 0
   let historyRows = []
+  let rewound = null // the message a rewind is putting back into the box
+  let changes = null // what the agent changed last: { step, turn, redo }
+  let rwItem = -1
   const saved = vscode.getState() || {}
   if (saved.draft) setTimeout(() => { $("input").value = saved.draft }, 0)
 
@@ -25,8 +30,17 @@
   const remember = () => vscode.setState({ draft: $("input").value })
   // A few panel-only glyphs drawn in the same 24x24, 1.7-stroke style as the app's set.
   const EXTRA = {
-    send: '<path d="M5 12h13M13 6l6 6-6 6"/>',
-    stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>',
+    send: '<path d="M12 19V5.5M6 11.5l6-6 6 6"/>',
+    stop: '<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    mic: '<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>',
+    chevron: '<path d="m7 10 5 5 5-5"/>',
+    check: '<path d="m5.5 12.5 4.2 4.2 8.8-9.2"/>',
+    close: '<path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/>',
+    copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5v-1a2.5 2.5 0 0 0-2.5-2.5H7A2.5 2.5 0 0 0 4.5 7.5v6A2.5 2.5 0 0 0 7 16h1.5"/>',
+    rewind: '<path d="M4.5 5v5h5"/><path d="M5 9.8A7.5 7.5 0 1 1 5.2 15"/>',
+    exportFile: '<path d="M12 14.5V4M8 8l4-4 4 4M5 14.5v3A2.5 2.5 0 0 0 7.5 20h9a2.5 2.5 0 0 0 2.5-2.5v-3"/>',
+    importFile: '<path d="M12 4v10.5M8 10.5l4 4 4-4M5 14.5v3A2.5 2.5 0 0 0 7.5 20h9a2.5 2.5 0 0 0 2.5-2.5v-3"/>',
     paperclip: '<path d="M20 11.5 12.2 19.3a5 5 0 0 1-7-7L13 4.4a3.3 3.3 0 0 1 4.7 4.7L10 16.8a1.7 1.7 0 0 1-2.4-2.4l7-7"/>',
     at: '<circle cx="12" cy="12" r="3.5"/><path d="M15.5 12v1.3a2.7 2.7 0 0 0 5.4 0V12a8.9 8.9 0 1 0-3.5 7.1"/>',
   }
@@ -59,8 +73,12 @@
   const cache = []
   const STATE_MARK = { running: "●", done: "✓", error: "✕", stopped: "■" }
   function itemHtml(it, i) {
-    if (it.kind === "user") return `<div class="msg user"><div class="bubble">${esc(it.text)}</div></div>`
-    if (it.kind === "assistant") return it.text ? `<div class="msg assistant"><div class="bubble md">${md(it.text)}</div></div>` : ""
+    if (it.kind === "user") {
+      const pics = (it.images || []).map((p, n) => `<button class="pic" type="button" data-pic="${i}:${n}" title="Click to enlarge"><img alt="Picture ${n + 1}" src="data:${esc(p.mime)};base64,${esc(p.data)}"></button>`).join("")
+      const more = it.imagesLeftOut ? `<span class="pics-more">${it.imagesLeftOut} older picture${it.imagesLeftOut === 1 ? "" : "s"} not shown</span>` : ""
+      return `<div class="msg user">${pics || more ? `<div class="pics">${pics}${more}</div>` : ""}${it.text ? `<div class="bubble">${esc(it.text)}</div>` : ""}<div class="msg-meta">${it.text ? `<button class="meta-btn" type="button" data-copyitem="${i}" title="Copy">${icon("copy")}</button>` : ""}<button class="meta-btn" type="button" data-rewind="${i}" title="Rewind to here" aria-haspopup="menu">${icon("rewind")}</button></div></div>`
+    }
+    if (it.kind === "assistant") return it.text ? `<div class="msg assistant"><div class="bubble md">${md(it.text)}</div><div class="msg-meta"><button class="meta-btn" type="button" data-copyitem="${i}" title="Copy">${icon("copy")}</button></div></div>` : ""
     if (it.kind === "thinking") {
       // Live: a compact box with the newest 3 lines rising and fading at the top.
       // Done: one line "Thought for Ns" that opens on click (like the app).
@@ -160,16 +178,22 @@
   }
   function renderComposerState() {
     const send = $("send")
-    send.innerHTML = state.busy && !$("input").value.trim() ? `${icon("stop") || "■"}<span>Stop</span>` : `${icon("send") || ""}<span>Send</span>`
-    send.classList.toggle("stop", state.busy && !$("input").value.trim())
+    const empty = !$("input").value.trim() && !files.length
+    const stop = state.busy && empty
+    if (send.dataset.show !== (stop ? "stop" : "send")) { send.dataset.show = stop ? "stop" : "send"; send.innerHTML = icon(send.dataset.show); send.title = stop ? "Stop" : "Send"; send.setAttribute("aria-label", send.title) }
+    send.classList.toggle("stop", stop)
+    send.classList.toggle("empty", empty && !stop)
+    send.setAttribute("aria-disabled", String(empty && !stop))
+    grow()
     $("queued").classList.toggle("hidden", !state.queued.length)
     $("queued").textContent = state.queued.length ? `Waiting to send: ${state.queued.map((q) => q.text.slice(0, 40)).join(" · ")}` : ""
     $("title").textContent = state.title || "New chat"
-    $("chips").innerHTML = files.map((f, i) => `<span class="chip">${esc(f.name)}<button data-unattach="${i}" title="Remove">×</button></span>`).join("")
+    $("chips").innerHTML = files.map((f, i) => `<span class="chip pic-chip"><button class="chip-pic" type="button" data-chippic="${i}" title="${esc(f.name)}: click to enlarge"><img alt="${esc(f.name)}" src="data:${esc(f.mime)};base64,${esc(f.data)}"></button><button class="chip-x" type="button" data-unattach="${i}" title="Remove">×</button></span>`).join("")
     const mic = $("mic")
-    mic.classList.toggle("recording", voice === "recording")
-    mic.classList.toggle("working", voice === "working")
-    mic.title = voice === "recording" ? "Stop and turn speech into text" : voice === "working" ? "Turning speech into text…" : "Voice input: speak, then check the text in the box"
+    mic.classList.toggle("hidden", voice === "recording")
+    $("voiceBar").classList.toggle("hidden", voice !== "recording")
+    mic.classList.toggle("working", voice === "working" || voice === "starting")
+    mic.title = voice === "starting" ? "Turning the microphone on…" : voice === "working" ? "Turning speech into text…" : "Voice input: speak, then check the text in the box"
   }
   function renderStatus() {
     $("dot").classList.toggle("off", !status.connected)
@@ -206,30 +230,152 @@
     $("ctxCost").textContent = c.cost == null ? "–" : "≈ $" + Number(c.cost).toFixed(4)
   }
 
+  /* ---- the line under the box: mode, and one menu for model, thinking and style ---- */
+  const MODES = [["ask", "Ask", "Asks before every change"], ["auto", "Auto", "Small steps run, risky ones ask"], ["full", "Full Access", "Works without asking"], ["plan", "Plan mode", "Reads and plans, changes nothing"]]
+  const cap = (s) => s ? s[0].toUpperCase() + s.slice(1) : ""
+  function modelRows() {
+    const rows = [{ key: "", label: "Default model", group: "" }]
+    const list = info.models.providers || []
+    // providers that are ready to use come first
+    for (const p of [...list.filter((p) => p.hasKey), ...list.filter((p) => !p.hasKey)]) for (const x of p.models) rows.push({ key: x.key, label: x.label, group: p.label + (p.hasKey ? "" : " · no key") })
+    for (const g of info.models.fallbacks || []) rows.push({ key: g.key, label: `${g.label} (${g.models.length})`, group: "Fallback chain" })
+    if (composer.model && !rows.some((r) => r.key === composer.model)) rows.splice(1, 0, { key: composer.model, label: composer.model, group: "" })
+    return rows
+  }
+  function renderModelList() {
+    const rows = modelRows()
+    $("modelFind").classList.toggle("hidden", rows.length < 9)
+    const want = $("modelFind").value.trim().toLowerCase()
+    let group = null
+    $("modelList").innerHTML = rows.filter((r) => !want || (r.label + " " + r.group).toLowerCase().includes(want)).map((r) => {
+      const head = r.group !== group && r.group ? `<div class="menu-head">${esc(r.group)}</div>` : ""
+      group = r.group
+      const on = r.key === (composer.model || "")
+      return `${head}<button class="menu-item${on ? " on" : ""}" type="button" role="menuitemradio" aria-checked="${on}" data-model="${esc(r.key)}"><span class="mi-text">${esc(r.label)}</span>${on ? icon("check") : ""}</button>`
+    }).join("") || `<div class="menu-empty">No model with that name</div>`
+  }
   function renderPickers() {
-    const m = $("model")
-    const opts = [`<option value="">Model: default</option>`]
-    for (const p of info.models.providers || []) {
-      opts.push(`<optgroup label="${esc(p.label)}${p.hasKey ? "" : " (no key)"}">${p.models.map((x) => `<option value="${esc(x.key)}">${esc(x.label)}</option>`).join("")}</optgroup>`)
-    }
-    if ((info.models.fallbacks || []).length) opts.push(`<optgroup label="Fallback chain">${info.models.fallbacks.map((g) => `<option value="${esc(g.key)}">${esc(g.label)} (${g.models.length})</option>`).join("")}</optgroup>`)
-    m.innerHTML = opts.join("")
-    m.value = composer.model || ""
-    if (m.value !== (composer.model || "") && composer.model) { m.insertAdjacentHTML("beforeend", `<option value="${esc(composer.model)}">${esc(composer.model)}</option>`); m.value = composer.model }
-    $("mode").value = composer.mode
+    const chosen = modelRows().find((r) => r.key === (composer.model || ""))
+    const name = String((chosen && chosen.label) || composer.model || "Default model").split("/").pop()
+    $("model").innerHTML = `<span class="pick-text">${esc(name)}</span>${composer.thinking ? `<span class="pick-dim">${esc(cap(composer.thinking))}</span>` : ""}${icon("chevron")}`
+    const mode = MODES.find((x) => x[0] === composer.mode) || MODES[0]
+    $("mode").innerHTML = `<span class="pick-text">${mode[1]}</span>${icon("chevron")}`
+    $("mode").classList.toggle("strong", mode[0] === "full" || mode[0] === "plan")
+    $("modeMenu").innerHTML = MODES.map(([id, label, note]) => `<button class="menu-item two${id === mode[0] ? " on" : ""}" type="button" role="menuitemradio" aria-checked="${id === mode[0]}" data-mode="${id}"><span class="mi-text">${label}<small>${note}</small></span>${id === mode[0] ? icon("check") : ""}</button>`).join("")
+    renderModelList()
     const th = $("thinking")
-    th.innerHTML = [`<option value="">Thinking: default</option>`, ...(info.thinking || []).map((t) => `<option value="${esc(t)}">Thinking: ${esc(t)}</option>`)].join("")
+    th.innerHTML = [`<option value="">Default</option>`, ...(info.thinking || []).map((t) => `<option value="${esc(t)}">${esc(cap(t))}</option>`)].join("")
     th.value = composer.thinking || ""
     const st = $("style")
     const styles = info.styles && info.styles.length ? info.styles : [{ id: "default", name: "Default" }]
-    st.innerHTML = styles.map((s) => `<option value="${esc(s.id)}">Style: ${esc(s.name)}</option>`).join("")
+    st.innerHTML = styles.map((s) => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join("")
     st.value = composer.style || "default"
-    $("input").placeholder = composer.sendWith === "ctrlEnter" ? "Ask BDCoder… (@ for files, Ctrl+Enter to send)" : "Ask BDCoder… (@ for files, Enter to send)"
+    $("input").placeholder = composer.sendWith === "ctrlEnter" ? "Ask BDCoder… (Ctrl+Enter to send)" : "Ask BDCoder…"
+  }
+  /** The box grows with the text, up to a third of the panel. */
+  function grow() {
+    const el = $("input")
+    if (el.dataset.at === el.value && el.dataset.w === String(el.clientWidth)) return
+    el.dataset.at = el.value; el.dataset.w = String(el.clientWidth)
+    el.style.height = "auto"
+    el.style.height = Math.min(el.scrollHeight, Math.max(120, Math.round(window.innerHeight * .34))) + "px"
+  }
+  const MENUS = { plus: "plusMenu", mode: "modeMenu", model: "modelMenu", ctx: "ctxMenu" }
+  function closeMenus(except) {
+    for (const id of [...Object.values(MENUS), "rwMenu"]) if (id !== except) $(id).classList.add("hidden")
+    for (const [b, id] of Object.entries(MENUS)) $(b).setAttribute("aria-expanded", String(!$(id).classList.contains("hidden")))
+  }
+  function toggleMenu(btn) {
+    const id = MENUS[btn], menu = $(id)
+    const open = menu.classList.contains("hidden")
+    closeMenus()
+    if (!open) return
+    menu.classList.remove("hidden")
+    $(btn).setAttribute("aria-expanded", "true")
+    if (id === "ctxMenu") return renderCtx()
+    if (id === "modelMenu") { $("modelFind").value = ""; renderModelList(); const on = $("modelList").querySelector(".on"); if (on) on.scrollIntoView({ block: "nearest" }) }
+    const first = menu.querySelector("input:not(.hidden)") || menu.querySelector(".menu-item.on") || menu.querySelector(".menu-item")
+    if (first) first.focus()
+  }
+
+  /* ---- Rewind to here: under each of your messages ---- */
+  function renderRewind() {
+    const users = state.items.map((x, i) => (x.kind === "user" ? i : -1)).filter((i) => i >= 0)
+    const off = state.busy ? " disabled" : ""
+    const row = (act, label, note, disabled) => `<button class="menu-item two" type="button" role="menuitem" data-rw="${act}"${disabled ? " disabled" : ""}><span class="mi-text">${label}<small>${note}</small></span></button>`
+    let html = row("here", "Rewind to here", state.busy ? "Stop the agent first" : "Takes this message and all after it out of the chat", off)
+    if (users[users.length - 1] === rwItem && changes) {
+      html += `<div class="menu-head">Code changes</div>` +
+        row("step", "Undo latest step", "Restore files from that step", off || !changes.step) +
+        row("turn", "Undo latest turn", "Restore files changed in the latest turn", off || !changes.turn) +
+        row("redo", "Redo", "Bring back what was undone", off || !changes.redo)
+    }
+    $("rwMenu").innerHTML = html
+  }
+  function openRewind(btn, i) {
+    const same = rwItem === i && !$("rwMenu").classList.contains("hidden")
+    closeMenus()
+    if (same) return
+    rwItem = i; changes = null
+    renderRewind()
+    const menu = $("rwMenu"), r = btn.getBoundingClientRect()
+    menu.classList.remove("hidden")
+    menu.style.right = Math.max(8, window.innerWidth - r.right) + "px"
+    // above the button when there is no room below
+    const below = window.innerHeight - r.bottom > 260
+    menu.style.top = below ? r.bottom + 4 + "px" : "auto"
+    menu.style.bottom = below ? "auto" : window.innerHeight - r.top + 4 + "px"
+    post("changes")
+  }
+  function rewindTo(i) {
+    const it = state.items[i]
+    if (!it || state.busy) return
+    rewound = { text: it.text, images: (it.images || []).map((p, n) => ({ name: `picture ${n + 1}`, mime: p.mime, data: p.data })) }
+    post("rewind", { messageId: it.id, text: it.text, fromEnd: state.items.slice(i + 1).filter((x) => x.kind === "user").length })
+  }
+
+  /* ---- a picture, large ---- */
+  function showPicture(p) {
+    if (!p) return
+    $("viewerImg").src = `data:${p.mime};base64,${p.data}`
+    $("viewer").classList.remove("hidden")
+    $("viewerClose").focus()
+  }
+  function closePicture() { $("viewer").classList.add("hidden"); $("viewerImg").removeAttribute("src"); $("input").focus() }
+
+  /* ---- voice: a sound wave and Stop while listening ---- */
+  const bars = [...$("wave").children]
+  let heard = []
+  setInterval(() => {
+    if (voice !== "recording") return
+    const s = Math.floor((Date.now() - voiceFrom) / 1000)
+    $("voiceTime").textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0")
+    if (!heard.length) return
+    if (heard.length > 12) heard.splice(0, heard.length - 6) // never lag behind the voice
+    for (let i = 0; i < bars.length - 1; i++) bars[i].style.height = bars[i + 1].style.height
+    bars[bars.length - 1].style.height = Math.round(3 + 15 * heard.shift()) + "px"
+  }, 50)
+  function voiceStart() {
+    voice = "starting"; voiceRun++; heard = []
+    for (const b of bars) b.style.height = ""
+    renderComposerState()
+    post("voice", { action: "start", run: voiceRun })
+  }
+  function voiceStop() {
+    if (voice !== "recording") return
+    voice = "working"; renderComposerState()
+    post("voice", { action: "stop", run: voiceRun })
+  }
+  /** Sending or leaving the chat ends listening; those words are not added later. */
+  function voiceDrop() {
+    if (voice === "idle") return
+    if (voice !== "working") post("voice", { action: "cancel", run: voiceRun })
+    voice = "idle"; voiceRun++
   }
   // The folder's chats, like the app's sidebar list: title, time, a dot while running.
   function renderHistory() {
     $("historyList").innerHTML = historyRows === null ? `<div class="empty">Loading…</div>` : historyRows.length
-      ? `<ul class="session-list">${historyRows.map((r) => `<li class="${r.busy ? "is-running" : ""}${r.id === state.sessionId ? " active" : ""}" data-open="${esc(r.id)}" title="${esc(r.title)}"><span class="left"></span><span class="t">${esc(r.title)}</span><span class="when">${esc(when(r.updated))}</span><button class="row-del" data-del="${esc(r.id)}" data-title="${esc(r.title)}" title="Delete this chat">${icon("trash") || "🗑"}</button></li>`).join("")}</ul>`
+      ? `<ul class="session-list">${historyRows.map((r) => `<li class="${r.busy ? "is-running" : ""}${r.id === state.sessionId ? " active" : ""}" data-open="${esc(r.id)}" title="${esc(r.title)}"><span class="left"></span><span class="t">${esc(r.title)}</span><span class="when">${esc(when(r.updated))}</span><button class="row-del row-export" data-export="${esc(r.id)}" data-title="${esc(r.title)}" title="Export this chat to a file">${icon("exportFile")}</button><button class="row-del" data-del="${esc(r.id)}" data-title="${esc(r.title)}" title="Delete this chat">${icon("trash") || "🗑"}</button></li>`).join("")}</ul>`
       : `<div class="empty">No chats in this folder yet. Start one with New chat.</div>`
   }
   // No chat open: the folder's recent chats right on the welcome screen (like the app's sidebar).
@@ -308,7 +454,9 @@
     if (state.busy && !$("input").value.trim()) return post("stop")
     const text = $("input").value
     if (!text.trim() && !files.length) return
-    if (!state.busy) { state.items.push({ kind: "user", text: text + (files.length ? `\n[${files.map((f) => f.name).join(", ")}]` : "") }); state.busy = true }
+    voiceDrop()
+    closeMenus()
+    if (!state.busy) { state.items.push({ kind: "user", text, images: files.filter((f) => f.data).map((f) => ({ mime: f.mime, data: f.data })) }); state.busy = true }
     post("send", { text, files: files.filter((f) => f.data), thinking: composer.thinking })
     $("input").value = ""
     files = []
@@ -343,6 +491,14 @@
 
   document.addEventListener("click", (e) => {
     if ($("settingsView").contains(e.target)) return
+    if ($("viewer").contains(e.target)) { if (e.target !== $("viewerImg")) closePicture(); return }
+    if (!e.target.closest(".menu, .ctx-menu, [aria-haspopup], #ctx")) closeMenus()
+    const pic = e.target.closest("[data-pic], [data-chippic]")
+    if (pic) {
+      if (pic.dataset.chippic !== undefined) return showPicture(files[Number(pic.dataset.chippic)])
+      const [i, n] = pic.dataset.pic.split(":").map(Number)
+      return showPicture(state.items[i] && state.items[i].images[n])
+    }
     const gh = e.target.closest("[data-grouphead], [data-showall]")
     if (gh) {
       const key = Number(gh.dataset.grouphead !== undefined ? gh.dataset.grouphead : gh.dataset.showall)
@@ -355,6 +511,8 @@
     }
     const head = e.target.closest("[data-think], [data-acti]")
     if (head && !e.target.closest("a, button")) return toggleItem(Number(head.dataset.think !== undefined ? head.dataset.think : head.dataset.acti))
+    const out = e.target.closest("[data-export]")
+    if (out) return post("exportSession", { id: out.dataset.export, title: out.dataset.title })
     const del = e.target.closest("[data-del]")
     if (del) { e.stopPropagation(); return post("deleteSession", { id: del.dataset.del, title: del.dataset.title }) }
     const job = e.target.closest("[data-shell-stop], [data-shell-bg], [data-shell-send]")
@@ -371,6 +529,11 @@
     const d = t.dataset
     if (t.tagName === "A") { e.preventDefault(); if (d.href) post("openLink", { href: d.href }); return }
     if (d.copy !== undefined) { const code = t.closest(".code").querySelector("code, pre"); post("copy", { text: code.textContent }); t.textContent = "Copied"; setTimeout(() => { t.textContent = "Copy" }, 1200); return }
+    if (d.copyitem !== undefined) { const it = state.items[Number(d.copyitem)]; if (it) post("copy", { text: it.text }); t.innerHTML = icon("check"); setTimeout(() => { t.innerHTML = icon("copy") }, 1200); return }
+    if (d.rewind !== undefined) return openRewind(t, Number(d.rewind))
+    if (d.rw) { closeMenus(); return d.rw === "here" ? rewindTo(rwItem) : post("undoFiles", { kind: d.rw }) }
+    if (d.model !== undefined) { composer.model = d.model; closeMenus(); renderPickers(); $("input").focus(); return post("setModel", { key: d.model }) }
+    if (d.mode) { composer.mode = d.mode; closeMenus(); renderPickers(); $("input").focus(); return post("setMode", { mode: d.mode }) }
     if (d.perm) { post("permission", { permissionId: d.perm, decision: d.decision }); state.permissions = state.permissions.filter((p) => p.permissionId !== d.perm); return schedule() }
     if (d.quick !== undefined && d.form) { post("answer", { formId: d.form, answer: { [d.key]: d.quick } }); state.forms = state.forms.filter((f) => f.id !== d.form); return schedule() }
     if (d.submit) { formAnswer(d.submit); state.forms = state.forms.filter((f) => f.id !== d.submit); return schedule() }
@@ -379,24 +542,42 @@
     if (d.act === "connect") return post("connect")
     if (d.act === "settings") { show("settings"); return window.BDSettings && window.BDSettings.open(null) }
     switch (t.id) {
-      case "ctx": $("ctxMenu").classList.toggle("hidden"); return renderCtx()
-      case "send": return state.busy && !$("input").value.trim() ? post("stop") : send()
+      case "ctx": case "plus": case "mode": case "model": return toggleMenu(t.id)
+      case "send": return send()
+      case "importBtn": return post("importSessions")
       case "newChat": case "historyNew": show("chat"); return post("newChat")
       case "historyBtn": case "recentAll": return view === "history" ? show("chat") : openHistory()
-      case "attachSel": return post("attachSelection")
-      case "attachFile": return post("attachFile")
-      case "mention": return post("mention")
+      case "attachSel": closeMenus(); return post("attachSelection")
+      case "attachFile": closeMenus(); return post("attachFile")
+      case "mention": closeMenus(); return post("mention")
       case "bgJobBtn": $("bgJobPanel").classList.toggle("hidden"); return renderShells()
       case "bgJobClose": $("bgJobPanel").classList.add("hidden"); return
       case "bgJobStopAll": return post("shellStopAll")
-      case "mic":
-        if (voice === "working") return
-        if (voice === "recording") { voice = "working"; renderComposerState(); return post("voice", { action: "stop" }) }
-        voice = "working"; renderComposerState(); return post("voice", { action: "start" })
+      case "mic": return voice === "idle" ? voiceStart() : undefined
+      case "micStop": return voiceStop()
       case "settingsBtn": if (view === "settings") return show("chat"); show("settings"); return window.BDSettings && window.BDSettings.open(null)
       case "backBtn": return show("chat")
     }
   })
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (!$("viewer").classList.contains("hidden")) return closePicture()
+      const open = [...document.querySelectorAll(".menu:not(.hidden), .ctx-menu:not(.hidden)")].length
+      if (open) { closeMenus(); $("input").focus() }
+      return
+    }
+    // arrows move inside an open menu
+    const menu = e.target.closest && e.target.closest(".menu")
+    if (!menu || (e.key !== "ArrowDown" && e.key !== "ArrowUp") || e.target.tagName === "SELECT") return
+    const rows = [...menu.querySelectorAll("input:not(.hidden), .menu-item:not(:disabled)")]
+    const at = rows.indexOf(document.activeElement)
+    const next = rows[(at + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length]
+    if (next) { e.preventDefault(); next.focus() }
+  })
+  $("modelFind").addEventListener("input", renderModelList)
+  $("modelFind").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); const first = $("modelList").querySelector(".menu-item"); if (first) first.click() } })
+  window.addEventListener("resize", () => { closeMenus(); grow() })
+  $("main").addEventListener("scroll", () => $("rwMenu").classList.add("hidden"), { passive: true })
   $("input").addEventListener("keydown", (e) => {
     if (e.key !== "Enter" || e.isComposing) return
     const mod = e.ctrlKey || e.metaKey
@@ -411,9 +592,7 @@
       if (at === 1 || /\s/.test(v[at - 2] || "")) post("mention", { typed: true })
     }
   })
-  $("model").addEventListener("change", (e) => { composer.model = e.target.value; post("setModel", { key: e.target.value }) })
-  $("mode").addEventListener("change", (e) => { composer.mode = e.target.value; post("setMode", { mode: e.target.value }) })
-  $("thinking").addEventListener("change", (e) => { composer.thinking = e.target.value; post("setThinking", { level: e.target.value }) })
+  $("thinking").addEventListener("change", (e) => { composer.thinking = e.target.value; renderPickers(); post("setThinking", { level: e.target.value }) })
   $("style").addEventListener("change", (e) => { composer.style = e.target.value; post("setStyle", { style: e.target.value }) })
   $("input").addEventListener("paste", (e) => {
     for (const it of e.clipboardData ? e.clipboardData.items : []) {
@@ -449,6 +628,8 @@
       case "info": info = { ...info, ...m.info }; renderPickers(); break
       case "composer": composer = { ...composer, ...m.composer }; renderPickers(); cache.length = 0; schedule(); break
       case "session":
+        closeMenus()
+        if (m.session.id !== state.sessionId) voiceDrop()
         state = R.stateFromSession(m.session); cache.length = 0; groupView.clear(); $("items").innerHTML = ""
         if (m.session.access || m.session.planMode !== undefined) composer.mode = m.session.planMode ? "plan" : m.session.access || "ask"
         if (m.session.style) composer.style = m.session.style
@@ -458,7 +639,7 @@
         if (view === "history") renderHistory()
         renderRecent()
         break
-      case "blank": ctx = null; renderCtx(); state = R.emptyState(null); cache.length = 0; groupView.clear(); $("items").innerHTML = ""; renderChat(); renderRecent(); post("history"); break
+      case "blank": voiceDrop(); ctx = null; renderCtx(); state = R.emptyState(null); cache.length = 0; groupView.clear(); $("items").innerHTML = ""; renderChat(); renderRecent(); post("history"); break
       case "event":
         if (m.event && m.event.sessionId && state.sessionId && m.event.sessionId !== state.sessionId) break
         if (m.event.type === "context.usage") { ctx = m.event; renderCtx(); break }
@@ -471,8 +652,16 @@
       case "insert": insertText(m.text, m.replaceAt); break
       case "attach": files.push(...(m.files || [])); renderComposerState(); break
       case "titled": state.title = m.title || state.title; renderComposerState(); break
+      case "rewound":
+        if (rewound) { $("input").value = rewound.text; files = rewound.images; rewound = null; remember(); renderComposerState(); $("input").focus() }
+        break
+      case "changes": changes = m.changes; if (!$("rwMenu").classList.contains("hidden")) renderRewind(); break
+      case "showChat": show("chat"); break
+      case "voiceLevels": if (voice === "recording") heard.push(...(m.levels || [])); break
       case "voice":
+        if (m.run !== undefined && m.run !== voiceRun) break // sent or cancelled meanwhile
         voice = m.state || "idle"
+        if (voice === "recording") voiceFrom = Date.now()
         if (m.text) insertText(m.text)
         if (m.error) { state.items.push({ kind: "error", text: m.error }); schedule() }
         renderComposerState(); break
@@ -483,11 +672,13 @@
     }
   }
   // The app's line icons on the toolbar buttons.
-  for (const [id, name] of [["newChat", "newTask"], ["historyBtn", "list"], ["settingsBtn", "gear"], ["mention", "at"], ["attachSel", "scan"], ["attachFile", "paperclip"], ["historyNew", "newTask"]]) {
+  for (const [id, name] of [["newChat", "newTask"], ["historyBtn", "list"], ["settingsBtn", "gear"], ["historyNew", "newTask"], ["importBtn", "importFile"], ["plus", "plus"], ["mic", "mic"], ["viewerClose", "close"]]) {
     const el = $(id)
     const svg = icon(name)
     if (el && svg) { const keep = el.dataset.label; el.innerHTML = svg + (keep ? `<span>${esc(keep)}</span>` : "") }
   }
+  for (const [id, name] of [["attachFile", "paperclip"], ["attachSel", "scan"], ["mention", "at"]]) $(id).querySelector(".mi-ic").innerHTML = icon(name)
+  renderPickers()
   if (document.body.dataset.mode === "settings") { show("settings"); if (window.BDSettings) window.BDSettings.open(document.body.dataset.page || null) }
   else show("chat")
   renderStatus()

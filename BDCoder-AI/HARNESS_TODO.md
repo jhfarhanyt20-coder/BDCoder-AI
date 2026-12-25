@@ -1357,3 +1357,10 @@ P2: bigger settings gear / open settings from the avatar row; message actions on
 - Open: title bar button, Ctrl+\, right-click "Open side by side", or drag a chat from the list. The half used last gets the next chat or New task; a chat is never open in both. Settings, browser and side panels always open in the left page.
 - Each chat now remembers its exact model (session.modelPick, Engine._sessionTarget), so two chats on one provider no longer change each other's model. App and CLI use the same engine; the split itself is app only.
 - Second page: about 70 MB, only while the split is open.
+
+## 50. VS Code panel brought up to the app (extension 0.3.0, not released yet)
+
+- One message box (＋, mic, round Send / Stop), quiet line under it, own menus; Rewind to here and file undo / redo; pictures in the chat and a viewer; export / import; sound wave while listening. Colours still come only from the VS Code theme.
+- core/bridge/agent.js: agent.rewind, changes, undo, export, import, voice levels; user items carry id and images. An older engine answers "Unknown method": the panel says to update the app.
+- core/voice-windows.js: Windows records with its own waveIn through PowerShell, so /voice in the CLI and the VS Code mic need no sox or ffmpeg. The microphone is found and the code compiles; a real recording is still to be tried by the owner.
+- Next release: attach the .vsix (owner decides).

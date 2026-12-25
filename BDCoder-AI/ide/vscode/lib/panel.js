@@ -3,6 +3,7 @@
 // choices, forwards the webview's actions to the engine (lib/client.js) and
 // the engine's events back to the webview.
 const path = require("path")
+const os = require("os")
 const crypto = require("crypto")
 const { SettingsController } = require("./settings-view")
 
@@ -28,6 +29,8 @@ class ChatPanel {
     deps.client.on("event", (ev) => this.onEvent(ev))
     deps.client.on("connected", () => this.onConnected())
     deps.client.on("disconnected", () => this.postStatus())
+    deps.client.on("voice", (levels) => this.post("voiceLevels", { levels: levels || [] }))
+    this.voiceQueue = Promise.resolve()
   }
 
   cfg() { return this.vs.workspace.getConfiguration("bdcoder") }
@@ -71,16 +74,21 @@ class ChatPanel {
 <div class="top"><span class="status-dot off" id="dot"></span><span class="title" id="title">New chat</span>
 <button class="icon-btn" id="newChat" title="New chat">＋</button><button class="icon-btn chats-btn" id="historyBtn" title="Chats in this folder" data-label="Chats">☰ Chats</button><button class="icon-btn" id="settingsBtn" title="BDCoder settings">⚙</button></div>
 <div class="banner hidden" id="banner"></div>
-<div class="history hidden" id="history"><div class="history-head"><h3>Chats in this folder</h3><button class="icon-btn" id="historyNew" title="New chat" data-label="New chat">＋ New chat</button></div><div id="historyList"></div></div>
+<div class="history hidden" id="history"><div class="history-head"><h3>Chats in this folder</h3><span class="grow"></span><button class="icon-btn" id="importBtn" title="Import chats from a file" data-label="Import">Import</button><button class="icon-btn" id="historyNew" title="New chat" data-label="New chat">＋ New chat</button></div><div id="historyList"></div></div>
 <div class="chat" id="main"><div class="welcome" id="welcome"><b>BDCoder</b><br>Ask about this project, or have BDCoder change it.<br>Type @ to mention a file, or attach your selection.<div class="recent hidden" id="recent"></div></div><div id="items"></div><div class="working hidden" id="working"><span></span><span></span><span></span></div><div id="cards"></div></div>
 <div class="settings hidden" id="settingsView"><nav class="snav" id="snav"></nav><div class="spage" id="spage"></div><div class="stoast hidden" id="stoast"></div></div>
 <div class="todos hidden" id="todos"></div>
 <div class="bg-job hidden" id="bgJob"><button class="bg-job-btn" id="bgJobBtn" type="button" title="Show the running commands"><svg class="bg-job-ico" viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true"><circle cx="4" cy="4" r="1.3"/><circle cx="8" cy="4" r="1.3"/><circle cx="12" cy="4" r="1.3"/><circle cx="4" cy="8" r="1.3"/><circle cx="8" cy="8" r="1.3"/><circle cx="12" cy="8" r="1.3"/><circle cx="4" cy="12" r="1.3"/><circle cx="8" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/></svg><span id="bgJobText">1 shell</span></button>
 <div class="bg-job-panel hidden" id="bgJobPanel"><div class="bg-job-head"><span id="bgJobHead">Running command</span><button class="bg-job-x" id="bgJobClose" type="button" title="Close">✕</button></div><div class="bg-job-list" id="bgJobList"></div><div class="bg-job-foot"><span class="bg-job-note">Stopping a command does not stop the agent.</span><button class="btn secondary" id="bgJobStopAll" type="button">Stop all</button></div></div></div>
-<div class="composer" id="composer"><div class="queued hidden" id="queued"></div><div class="chips" id="chips"></div>
-<textarea class="input" id="input" rows="3" placeholder="Ask BDCoder…"></textarea>
-<div class="controls"><select id="model" title="Model"></select><select id="mode" title="Permission mode"><option value="ask">Ask</option><option value="auto">Auto</option><option value="full">Full Access</option><option value="plan">Plan mode</option></select><select id="thinking" title="Thinking level"></select><select id="style" title="Answer style"></select>
-<span class="grow"></span><button class="ctx-btn unknown" id="ctx" title="Context window usage" aria-label="Context window usage"><svg class="ctx-svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle class="ctx-track" cx="12" cy="12" r="9"/><circle class="ctx-arc" id="ctxArc" cx="12" cy="12" r="9"/></svg><span class="ctx-pct" id="ctxPct">–</span></button><div class="ctx-menu hidden" id="ctxMenu" role="dialog" aria-label="Context window"><div class="ctx-title">Context window</div><div class="ctx-row"><span>Used</span><b id="ctxUsed">–</b></div><div class="ctx-row"><span>Window</span><b id="ctxLimit">unknown</b></div><div class="ctx-row"><span>Remaining</span><b id="ctxLeft">–</b></div><div class="ctx-sep"></div><div class="ctx-sub">Last step</div><div class="ctx-row"><span>Input</span><b id="ctxIn">0</b></div><div class="ctx-row"><span>Output</span><b id="ctxOut">0</b></div><div class="ctx-row"><span>Reasoning</span><b id="ctxRea">0</b></div><div class="ctx-row"><span>Cache read</span><b id="ctxCr">0</b></div><div class="ctx-sep"></div><div class="ctx-row"><span>Chat total</span><b id="ctxTotal">0</b></div><div class="ctx-row"><span>Cost</span><b id="ctxCost">–</b></div><div class="ctx-note">When the window is nearly full, BDCoder sums up the chat and carries on from the summary.</div></div><button class="icon-btn" id="mention" title="Mention a file (@)">@</button><button class="icon-btn" id="attachSel" title="Attach the current selection">⧉</button><button class="icon-btn" id="attachFile" title="Attach files">📎</button><button class="icon-btn voice-btn" id="mic" title="Voice input: speak, then check the text in the box">🎤</button><button class="btn send" id="send">Send</button></div></div>
+<div class="composer" id="composer"><div class="queued hidden" id="queued"></div>
+<div class="box" id="box"><div class="chips" id="chips"></div><textarea class="input" id="input" rows="1" placeholder="Ask BDCoder…"></textarea>
+<div class="box-row"><button class="round" id="plus" type="button" title="Add files, code or a mention" aria-haspopup="menu"></button><span class="grow"></span><div class="voice-bar hidden" id="voiceBar"><span class="wave" id="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="voice-time" id="voiceTime">0:00</span><button class="voice-stop" id="micStop" type="button" title="Stop and turn speech into text">Stop</button></div><button class="round voice-btn" id="mic" type="button" title="Voice input: speak, then check the text in the box"></button><button class="round send" id="send" type="button" title="Send" aria-label="Send"></button></div></div>
+<div class="under"><button class="pick" id="mode" type="button" title="Permission mode" aria-haspopup="menu"></button><button class="pick model-pick" id="model" type="button" title="Model, thinking and answer style" aria-haspopup="menu"></button><span class="grow"></span><button class="ctx-btn unknown" id="ctx" title="Context window usage" aria-label="Context window usage"><svg class="ctx-svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle class="ctx-track" cx="12" cy="12" r="9"/><circle class="ctx-arc" id="ctxArc" cx="12" cy="12" r="9"/></svg><span class="ctx-pct" id="ctxPct">–</span></button><div class="ctx-menu hidden" id="ctxMenu" role="dialog" aria-label="Context window"><div class="ctx-title">Context window</div><div class="ctx-row"><span>Used</span><b id="ctxUsed">–</b></div><div class="ctx-row"><span>Window</span><b id="ctxLimit">unknown</b></div><div class="ctx-row"><span>Remaining</span><b id="ctxLeft">–</b></div><div class="ctx-sep"></div><div class="ctx-sub">Last step</div><div class="ctx-row"><span>Input</span><b id="ctxIn">0</b></div><div class="ctx-row"><span>Output</span><b id="ctxOut">0</b></div><div class="ctx-row"><span>Reasoning</span><b id="ctxRea">0</b></div><div class="ctx-row"><span>Cache read</span><b id="ctxCr">0</b></div><div class="ctx-sep"></div><div class="ctx-row"><span>Chat total</span><b id="ctxTotal">0</b></div><div class="ctx-row"><span>Cost</span><b id="ctxCost">–</b></div><div class="ctx-note">When the window is nearly full, BDCoder sums up the chat and carries on from the summary.</div></div></div>
+<div class="menu hidden" id="plusMenu" role="menu"><button class="menu-item" id="attachFile" type="button" role="menuitem"><span class="mi-ic"></span><span>Files or pictures</span></button><button class="menu-item" id="attachSel" type="button" role="menuitem"><span class="mi-ic"></span><span>Selected code</span></button><button class="menu-item" id="mention" type="button" role="menuitem"><span class="mi-ic"></span><span>Mention a file</span><small>@</small></button></div>
+<div class="menu hidden" id="modeMenu" role="menu"></div>
+<div class="menu model-menu hidden" id="modelMenu"><input class="menu-find" id="modelFind" type="text" placeholder="Find a model" aria-label="Find a model"><div class="menu-list" id="modelList" role="menu"></div><div class="menu-foot"><label><span>Thinking</span><select id="thinking" title="Thinking level"></select></label><label><span>Answer style</span><select id="style" title="Answer style"></select></label></div></div></div>
+<div class="menu rw-menu hidden" id="rwMenu" role="menu"></div>
+<div class="viewer hidden" id="viewer" role="dialog" aria-label="Picture"><img id="viewerImg" alt=""><button class="round" id="viewerClose" type="button" title="Close"></button></div>
 <script nonce="${nonce}" src="${uri("media", "app/purify.min.js")}"></script><script nonce="${nonce}" src="${uri("media", "app/marked.min.js")}"></script><script nonce="${nonce}" src="${uri("media", "app/markdown.js")}"></script><script nonce="${nonce}" src="${uri("media", "app/icons.js")}"></script><script nonce="${nonce}" src="${uri("lib", "render.js")}"></script><script nonce="${nonce}" src="${uri("media", "settings.js")}"></script><script nonce="${nonce}" src="${uri("media", "chat.js")}"></script>
 </body></html>`
   }
@@ -144,8 +152,13 @@ class ChatPanel {
       case "setMode": return this.setMode(m.mode)
       case "setThinking": this.composer.thinking = m.level || ""; return
       case "setStyle": this.composer.style = m.style || "default"; if (this.sessionId) await c.call("mode", { sessionId: this.sessionId, style: this.composer.style }); return
-      case "voice": return this.voice(m.action)
+      case "voice": return this.voice(m.action, m.run)
       case "deleteSession": return this.deleteSession(m.id, m.title)
+      case "exportSession": return this.exportChat(m.id, m.title)
+      case "importSessions": return this.importChats()
+      case "rewind": return this.rewind(m)
+      case "changes": return this.changes()
+      case "undoFiles": return this.undoFiles(m.kind)
       case "shellStop": await c.call("call", { action: "shells.stop", args: { sessionId: this.sessionId, id: m.id } }); return this.refreshShells()
       case "shellStopAll": for (const s of this.shells || []) await c.call("call", { action: "shells.stop", args: { sessionId: this.sessionId, id: s.id } }).catch(() => {}); return this.refreshShells()
       case "shellBackground": await c.call("call", { action: "shells.background", args: { sessionId: this.sessionId, id: m.id } }); return this.refreshShells()
@@ -258,6 +271,80 @@ class ChatPanel {
     this.post("history", { rows: await this.history() })
   }
 
+  /** A method this BDCoder does not have yet: say what to do instead of "Unknown method". */
+  async callNew(method, params, opts) {
+    try { return await this.d.client.call(method, params, opts) } catch (e) {
+      if (/Unknown method/i.test(e.message)) throw new Error("This needs a newer BDCoder. Update the BDCoder app, then reconnect.")
+      throw e
+    }
+  }
+  show(session) {
+    this.session = session
+    this.post("session", { session: { ...session, model: session.profile } })
+  }
+
+  /**
+   * Rewind to here: the chosen message and everything after it leave the chat, the
+   * words go back into the box. A message sent just now has no id yet, so it is
+   * looked up by its place from the end and its text.
+   */
+  async rewind({ messageId, text = "", fromEnd = 0 }) {
+    if (!this.sessionId) return
+    const pick = await this.vs.window.showWarningMessage("Rewind to this message?", { modal: true, detail: "This message and every reply after it are taken out of the chat, and your words go back into the box. Files the agent changed stay as they are." }, "Rewind")
+    if (pick !== "Rewind") return
+    const sessionId = this.sessionId
+    let id = messageId
+    if (!id) {
+      const now = await this.d.client.call("open", { sessionId })
+      const mine = now.items.filter((i) => i.kind === "user")
+      const it = mine[mine.length - 1 - fromEnd]
+      if (it && !it.id) throw new Error("This needs a newer BDCoder. Update the BDCoder app, then reconnect.")
+      if (!it || it.text !== text) throw new Error("This message could not be found in the chat. Open the chat again, then rewind.")
+      id = it.id
+    }
+    const s = await this.callNew("rewind", { sessionId, messageId: id, text })
+    if (sessionId !== this.sessionId) return
+    this.show(s)
+    this.post("rewound")
+  }
+  /** What the agent changed last in this chat's files (for Undo / Redo under the latest message). */
+  async changes() {
+    let r = null
+    try { if (this.sessionId) r = await this.d.client.call("changes", { sessionId: this.sessionId }) } catch {}
+    this.post("changes", { changes: r })
+  }
+  async undoFiles(kind) {
+    if (!this.sessionId || !["step", "turn", "redo"].includes(kind)) return
+    this.show(await this.callNew("undo", { sessionId: this.sessionId, kind }))
+  }
+
+  // ---- chats as files: the same files as the app and the CLI ----
+  async exportChat(id = this.sessionId, title = this.session && this.session.title) {
+    if (!id) { this.vs.window.showInformationMessage("BDCoder: open a chat first."); return }
+    const name = [...String(title || "chat").replace(/[\u0000-\u001f<>:"/\\|?*]+/g, " ").replace(/\s+/g, " ").trim()].slice(0, 60).join("").replace(/[. ]+$/, "") || "chat"
+    const day = new Date()
+    const file = `BDCoder ${name} ${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}.json`
+    const uri = await this.vs.window.showSaveDialog({ title: "Export chat", saveLabel: "Export", defaultUri: this.vs.Uri.file(path.join(os.homedir(), "Documents", file)), filters: { "BDCoder chat": ["json"] } })
+    if (!uri) return
+    await this.callNew("export", { sessionIds: [id], file: uri.fsPath })
+    this.vs.window.showInformationMessage(`BDCoder: chat saved to ${uri.fsPath}`)
+  }
+  async importChats() {
+    if (!(await this.ensure())) return
+    const picked = await this.vs.window.showOpenDialog({ title: "Import chats", openLabel: "Import", canSelectMany: true, defaultUri: this.vs.Uri.file(path.join(os.homedir(), "Documents")), filters: { "BDCoder chat": ["json"] } })
+    if (!picked || !picked.length) return
+    const made = [], failed = []
+    for (const uri of picked) {
+      try { made.push(...(await this.callNew("import", { file: uri.fsPath, dir: this.folder(), profile: this.composer.model || undefined })).sessions) }
+      catch (e) { failed.push(`${path.basename(uri.fsPath)}: ${e.message}`) }
+    }
+    if (failed.length) this.vs.window.showWarningMessage("BDCoder: could not import " + failed.join("; "))
+    if (!made.length) return
+    this.post("history", { rows: await this.history() })
+    if (made.length === 1) { this.post("showChat"); await this.open(made[0].id) }
+    this.vs.window.showInformationMessage(`BDCoder: ${made.length} chat${made.length === 1 ? "" : "s"} imported into this folder.`)
+  }
+
   // ---- attachments and mentions ----
   attachSelection() {
     const ed = this.vs.window.activeTextEditor
@@ -302,20 +389,29 @@ class ChatPanel {
    * the chat's provider (OpenAI / Groq whisper...) or a local whisper. A clear
    * message when none is set up.
    */
-  async voice(action) {
+  async voice(action, run) {
     const c = this.d.client
-    if (!(await this.ensure())) return this.post("voice", { state: "idle" })
+    const who = () => ({ sessionId: this.sessionId || undefined, profile: this.composer.model || undefined })
+    const say = (data) => this.post("voice", { run, ...data })
+    // Starting and dropping a recording never overlap: one waits for the other.
+    const inOrder = (fn) => { const p = this.voiceQueue.then(fn); this.voiceQueue = p.catch(() => {}); return p }
+    if (action === "cancel") return inOrder(() => c.call("voice.stop", { cancel: true }).catch(() => {}))
+    if (!(await this.ensure())) return say({ state: "idle" })
     try {
       if (action === "start") {
-        const st = await c.call("voice.status", { sessionId: this.sessionId || undefined, profile: this.composer.model || undefined })
-        if (!st.available) return this.post("voice", { state: "idle", error: st.message || "No speech-to-text is set up." })
-        await c.call("voice.start", {})
-        return this.post("voice", { state: "recording" })
+        await inOrder(async () => {
+          const st = await c.call("voice.status", who())
+          if (!st.available) return say({ state: "idle", error: st.message || "No speech-to-text is set up." })
+          await c.call("voice.start", {})
+          say({ state: "recording" })
+        })
+        return
       }
-      const r = await c.call("voice.stop", { sessionId: this.sessionId || undefined, profile: this.composer.model || undefined }, { timeoutMs: 180000 })
-      return this.post("voice", { state: "idle", text: r.text || "", error: r.text ? "" : "No speech was heard. Try again a little closer to the microphone." })
+      await this.voiceQueue
+      const r = await c.call("voice.stop", who(), { timeoutMs: 180000 })
+      return say({ state: "idle", text: r.text || "", error: r.text ? "" : "No speech was heard. Try again a little closer to the microphone." })
     } catch (e) {
-      return this.post("voice", { state: "idle", error: e.message })
+      return say({ state: "idle", error: e.message })
     }
   }
 

@@ -432,6 +432,46 @@ async function main() {
     assert.deepStrictEqual(again.items.map((i) => i.kind), ["user", "tool", "assistant"], "saved transcript")
     assert.strictEqual(again.items[1].name, "write")
     assert.strictEqual(again.items[1].status, "done")
+    // message ids, pictures, undo / redo, rewind, and chats as files
+    {
+      const settled = (id) => until(() => !engine.isBusy(id), 8000, "idle")
+      const px = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+      assert.strictEqual(again.items[0].id, "msg-0")
+      let ch = await client.call("changes", { sessionId: s.id })
+      assert.ok(ch.turn && !ch.redo, "the write can be undone")
+      await client.call("undo", { sessionId: s.id, kind: "turn" })
+      assert.ok(!fs.existsSync(path.join(proj, "hello.txt")), "undo takes the new file away")
+      ch = await client.call("changes", { sessionId: s.id })
+      assert.strictEqual(ch.redo, true)
+      const redone = await client.call("undo", { sessionId: s.id, kind: "redo" })
+      assert.strictEqual(fs.readFileSync(path.join(proj, "hello.txt"), "utf8"), "hi\n", "redo brings it back")
+      assert.strictEqual(redone.items.length, again.items.length)
+      const t = await client.call("create", { dir: proj, profile: "mock", title: "Rewind me" })
+      await client.call("prompt", { sessionId: t.id, text: "look", files: [{ mime: "image/png", data: px }] })
+      await wait(50); await settled(t.id)
+      await client.call("prompt", { sessionId: t.id, text: "second" })
+      await wait(50); await settled(t.id)
+      const users = (await client.call("open", { sessionId: t.id })).items.filter((i) => i.kind === "user")
+      assert.deepStrictEqual(users.map((i) => i.text), ["look", "second"])
+      assert.deepStrictEqual(users[0].images, [{ mime: "image/png", data: px }], "the picture comes with its message")
+      const file = path.join(home, "chat.json")
+      assert.strictEqual((await client.call("export", { sessionIds: [t.id], file })).count, 1)
+      await assert.rejects(client.call("rewind", { sessionId: t.id, messageId: users[1].id, text: "other words" }), /chat has changed/)
+      await assert.rejects(client.call("rewind", { sessionId: t.id, messageId: "msg-1", text: "second" }), /chat has changed/)
+      const cut = await client.call("rewind", { sessionId: t.id, messageId: users[1].id, text: "second" })
+      assert.deepStrictEqual(cut.items.filter((i) => i.kind === "user").map((i) => i.text), ["look"], "this message and all after it are gone")
+      const got = (await client.call("import", { file, dir: proj, profile: "mock" })).sessions
+      assert.strictEqual(got.length, 1)
+      const back = await client.call("open", { sessionId: got[0].id })
+      assert.strictEqual(back.items.filter((i) => i.kind === "user").length, 2, "the file has the whole chat")
+      assert.strictEqual(back.items[0].images.length, 1)
+      const { transcript } = require("../core/bridge/agent")
+      const big = "x".repeat(5 * 1024 * 1024), pic = (t2) => ({ role: "user", parts: [{ type: "text", text: t2 }, { type: "image", mime: "image/png", data: big }] })
+      const many = transcript({ messages: [pic("old"), pic("new")] })
+      assert.deepStrictEqual(many.map((i) => [(i.images || []).length, i.imagesLeftOut || 0]), [[0, 1], [1, 0]], "only the newest pictures that fit are sent")
+      for (const id of [t.id, got[0].id]) await client.call("delete", { sessionId: id })
+    }
+    ok("agent channel: message ids and pictures, undo / redo of files, rewind to a message, export and import")
     const rows = await client.call("sessions", { dir: proj })
     assert.ok(rows.some((r) => r.id === s.id && r.title === "VS Code chat"), "history list for the folder")
     if (process.platform === "win32") {
@@ -661,6 +701,9 @@ async function main() {
     assert.ok(html.includes('id="mic"'), "mic button in the composer")
     await wv.send({ type: "voice", action: "start" })
     assert.ok(wv.posted.some((m) => m.type === "voice"), "the mic answers with a state or a clear message")
+    for (const id of ["plus", "modelMenu", "modeMenu", "plusMenu", "rwMenu", "viewer", "voiceBar", "wave", "micStop", "importBtn"]) assert.ok(html.includes(`id="${id}"`), "panel part " + id)
+    fc.emit("voice", [0.5])
+    assert.deepStrictEqual(wv.posted.filter((m) => m.type === "voiceLevels").pop().levels, [0.5], "sound levels reach the wave")
     const setSrc = fs.readFileSync(path.join(ext, "media", "settings.js"), "utf8")
     for (const m of setSrc.matchAll(/\$\("([\w-]+)"\)/g)) assert.ok(html.includes(`id="${m[1]}"`), "settings script uses #" + m[1])
     assert.ok(html.indexOf("media/settings.js") < html.indexOf("media/chat.js"), "settings.js loads before chat.js")
@@ -678,6 +721,21 @@ async function main() {
     assert.deepStrictEqual(calls.filter((c) => c[0] === "model").pop()[1], { sessionId: "s9", profile: "mock/m" })
     await wv.send({ type: "permission", permissionId: "p1", decision: "always" })
     assert.deepStrictEqual(calls.filter((c) => c[0] === "permission").pop()[1], { permissionId: "p1", decision: "always" })
+    // rewind asks first; an id is looked up for a message sent just now
+    vs.window.showWarningMessage = async () => undefined
+    await wv.send({ type: "rewind", text: "b", fromEnd: 0 })
+    assert.ok(!calls.some((c) => c[0] === "rewind"), "nothing is rewound without a yes")
+    vs.window.showWarningMessage = async () => "Rewind"
+    replies.open = { id: "s9", items: [{ kind: "user", text: "a", id: "msg-0" }, { kind: "user", text: "b", id: "msg-2" }] }
+    replies.rewind = { id: "s9", items: [] }
+    await wv.send({ type: "rewind", text: "b", fromEnd: 0 })
+    assert.deepStrictEqual(calls.filter((c) => c[0] === "rewind").pop()[1], { sessionId: "s9", messageId: "msg-2", text: "b" })
+    assert.strictEqual(wv.posted[wv.posted.length - 1].type, "rewound")
+    const plainCall = fc.call
+    fc.call = async (m, p) => { if (m === "undo") throw new Error("Unknown method agent.undo"); return plainCall(m, p) }
+    await wv.send({ type: "undoFiles", kind: "turn" })
+    assert.match(wv.posted.filter((m) => m.type === "error").pop().text, /Update the BDCoder app/, "an older engine gets a clear message")
+    fc.call = plainCall
     // running commands: the chip data follows the chat's shells
     replies.call = [{ id: "sh1", status: "running", command: "npm run dev", started: Date.now() - 5000, backgrounded: true, writable: true }, { id: "sh2", status: "exited", command: "ls" }]
     await panel.refreshShells()
@@ -849,6 +907,7 @@ async function main() {
     assert.ok(!/#[0-9a-f]{6}\b(?![^;]*var\()/i.test(css.replace(/var\([^)]*\)/g, "")), "no hard-coded colours outside theme-variable fallbacks")
     assert.ok(/forced-colors/.test(css), "high-contrast support")
     assert.match(read("ide/PROTOCOL.md"), /## 6\. Agent channel/)
+    for (const m of ["rewind", "changes", "undo", "export", "import", "voice.start"]) assert.ok(read("ide/PROTOCOL.md").includes("`agent." + m + "`"), "protocol documents agent." + m)
     assert.match(read("cli/bdcoder.js"), /command === "ide" && rest\[1\] === "host"/)
     ok("rules: no runtime dependencies, theme-variable colours with high contrast, protocol documented")
   }

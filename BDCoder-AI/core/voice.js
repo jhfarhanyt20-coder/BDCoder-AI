@@ -226,7 +226,7 @@ function recorder(file, { platform = process.platform, find = which } = {}) {
   const input = platform === "win32" ? ["-f", "dshow", "-i", `audio=${envGet("MIC") || "default"}`]
     : platform === "darwin" ? ["-f", "avfoundation", "-i", ":0"]
       : ["-f", "pulse", "-i", "default"]
-  return { tool: "ffmpeg", command: ffmpeg, args: ["-y", "-loglevel", "error", ...input, "-ac", "1", "-ar", "16000", file], stop: "q" }
+  return { tool: "ffmpeg", command: ffmpeg, args: ["-y", "-loglevel", "error", ...input, "-ac", "1", "-ar", "16000", "-flush_packets", "1", file], stop: "q" }
 }
 /** Windows ffmpeg needs a device name: the first audio device dshow lists. */
 function windowsMic(ffmpeg) {
@@ -237,11 +237,58 @@ function windowsMic(ffmpeg) {
     })
   })
 }
-/** Start recording; returns { stop(): Promise<Buffer>, tool } or throws when nothing can record. */
+/**
+ * Loudness of the sound added to a growing wav file since the last call: one
+ * number from 0 to 1 per 50 ms (16 kHz mono 16-bit), for the wave on screen.
+ */
+function levelReader(file) {
+  let at = 100 // past the wav header (even, so samples stay aligned)
+  return () => {
+    const out = []
+    let fd = null
+    try {
+      fd = fs.openSync(file, "r")
+      const have = fs.fstatSync(fd).size - at
+      const take = Math.min(64000, have - (have % 1600))
+      if (take <= 0) return out
+      const buf = Buffer.alloc(take)
+      fs.readSync(fd, buf, 0, take, at)
+      at += take
+      for (let i = 0; i < take; i += 1600) {
+        let sum = 0
+        for (let j = i; j < i + 1600; j += 2) { const v = buf.readInt16LE(j) / 32768; sum += v * v }
+        out.push(Math.min(1, Math.round(Math.sqrt(sum / 800) * 600) / 100))
+      }
+    } catch {} finally { if (fd !== null) try { fs.closeSync(fd) } catch {} }
+    return out
+  }
+}
+/**
+ * Start recording; returns { stop(): Promise<Buffer>, levels(), tool } or throws
+ * when nothing can record. Windows needs no extra program (voice-windows.js).
+ */
 async function startRecording({ platform = process.platform } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibe-rec-"))
   const file = path.join(dir, "voice.wav")
   const plan = recorder(file, { platform })
+  if (!plan && platform === "win32") {
+    const clean = () => fs.rmSync(dir, { recursive: true, force: true })
+    let rec
+    try { rec = await require("./voice-windows").record(file) } catch (error) { clean(); throw error }
+    return {
+      tool: "Windows",
+      levels: levelReader(file),
+      async stop() {
+        await rec.stop()
+        try {
+          const bytes = fs.readFileSync(file)
+          if (bytes.length <= 44) throw new Error("empty")
+          return bytes
+        } catch { throw new Error("Nothing was recorded. Check the microphone in Windows Settings > Privacy > Microphone.") }
+        finally { clean() }
+      },
+    }
+  }
   if (!plan) { fs.rmSync(dir, { recursive: true, force: true }); throw new Error("/voice needs sox or ffmpeg to record from the microphone. Install one of them (for example: winget install ffmpeg, brew install sox, or apt install sox), or use the mic button in the desktop app.") }
   if (plan.tool === "ffmpeg" && platform === "win32" && !envGet("MIC")) {
     const mic = await windowsMic(plan.command)
@@ -255,6 +302,7 @@ async function startRecording({ platform = process.platform } = {}) {
   child.on("error", () => {})
   return {
     tool: plan.tool,
+    levels: levelReader(file),
     async stop() {
       if (plan.stop === "q") { try { child.stdin.write("q") ; child.stdin.end() } catch {} }
       else try { child.kill("SIGINT") } catch {}
@@ -336,4 +384,4 @@ function clearVoiceEndpoint(home = homeDir()) {
   return voiceEndpoint(home)
 }
 
-module.exports = { VOICE_PROFILE, cleanVoiceURL, voiceEndpoint, voiceEndpointKey, setVoiceEndpoint, clearVoiceEndpoint, LANGUAGES, NONE, voiceConfig, setVoiceConfig, sttModel, pickProvider, findLocal, status, transcribe, recorder, startRecording, which, _internal: { splitCommand, transcribeLocal } }
+module.exports = { VOICE_PROFILE, cleanVoiceURL, voiceEndpoint, voiceEndpointKey, setVoiceEndpoint, clearVoiceEndpoint, LANGUAGES, NONE, voiceConfig, setVoiceConfig, sttModel, pickProvider, findLocal, status, transcribe, recorder, startRecording, levelReader, which, _internal: { splitCommand, transcribeLocal } }

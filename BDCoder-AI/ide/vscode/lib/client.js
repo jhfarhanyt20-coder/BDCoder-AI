@@ -79,6 +79,7 @@ class BDCoderClient extends EventEmitter {
       this.closedByUs = false
     })
     peer.handle("agent.event", (ev) => this.emit("event", ev))
+    peer.handle("agent.voice", (p) => this.emit("voice", p && p.levels))
     peer.handle("agent.settings", (p) => this.emit("settings", p && p.settings))
     this.emit("peer", peer)
     const hello = await peer.request("hello", this.deps.hello(), { timeoutMs: 8000 })

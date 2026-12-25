@@ -2,7 +2,7 @@
   "name": "bdcoder-tether",
   "displayName": "BDCoder",
   "description": "BDCoder AI inside VS Code: a chat panel on the same BDCoder engine as the app and the CLI (models, modes, permissions, plans), plus your selection as context and agent edits in the diff view.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "jhfarhanyt20-coder",
   "license": "UNLICENSED",
   "author": {
@@ -35,6 +35,16 @@
       {
         "command": "bdcoder.openChat",
         "title": "Open chat",
+        "category": "BDCoder"
+      },
+      {
+        "command": "bdcoder.exportChat",
+        "title": "Export chat",
+        "category": "BDCoder"
+      },
+      {
+        "command": "bdcoder.importChats",
+        "title": "Import chats",
         "category": "BDCoder"
       },
       {

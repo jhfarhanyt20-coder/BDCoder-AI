@@ -7,8 +7,10 @@
 const fs = require("fs")
 const crypto = require("crypto")
 const settings = require("./settings")
+const sessionFile = require("../session-file")
 
 const MAX_OUTPUT = 24000 // tool output forwarded per event (the full text stays in the session)
+const MAX_PICTURES = 8 * 1024 * 1024 // picture data (base64) sent with an opened chat
 const ACCESS = ["ask", "auto", "full"]
 
 /** An event as sent to the editor: big tool output cut, binary payloads left out. */
@@ -36,14 +38,36 @@ function sessionRow(s, engine) {
   }
 }
 
-/** A session's messages as plain transcript items for the panel. */
+/** The newest pictures of a chat that fit in one answer; older ones are only counted. */
+function picturesToSend(messages, budget = MAX_PICTURES) {
+  const keep = new Set()
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i].role !== "user") continue
+    for (const part of Array.isArray(messages[i].parts) ? messages[i].parts : []) {
+      if (!part || part.type !== "image" || part.agentOnly || typeof part.data !== "string") continue
+      budget -= part.data.length
+      if (budget < 0) return keep
+      keep.add(part)
+    }
+  }
+  return keep
+}
+
+/**
+ * A session's messages as plain transcript items for the panel. A user item has
+ * the message's `id` (for agent.rewind) and its pictures.
+ */
 function transcript(session) {
   const items = []
   const tools = new Map()
-  for (const msg of Array.isArray(session.messages) ? session.messages : []) {
+  const messages = Array.isArray(session.messages) ? session.messages : []
+  const pictures = picturesToSend(messages)
+  for (let index = 0; index < messages.length; index++) {
+    const msg = messages[index]
+    let mine = null // this message's user item
     for (const part of Array.isArray(msg.parts) ? msg.parts : []) {
       if (!part || part.agentOnly) continue
-      if (part.type === "text" && msg.role === "user") items.push({ kind: "user", text: String(part.text || "") })
+      if (part.type === "text" && msg.role === "user") { mine = { kind: "user", text: String(part.text || ""), id: "msg-" + index }; items.push(mine) }
       else if (part.type === "text" && msg.role === "assistant") items.push({ kind: "assistant", text: String(part.text || "") })
       else if (part.type === "reasoning" && part.text) items.push({ kind: "thinking", text: String(part.text) })
       else if (part.type === "tool_call") { const row = { kind: "tool", id: part.id, name: part.name, args: part.args || {}, status: "running" }; tools.set(part.id, row); items.push(row) }
@@ -53,7 +77,11 @@ function transcript(session) {
         const cut = output.length > MAX_OUTPUT ? output.slice(0, MAX_OUTPUT) + "\n…" : output
         if (row) { row.status = part.isError ? "error" : "done"; row.output = cut }
         else if (msg.role !== "user") items.push({ kind: "tool", id: part.id, name: part.name, args: {}, status: part.isError ? "error" : "done", output: cut })
-      } else if (part.type === "image" && msg.role === "user") items.push({ kind: "user", text: "[image]" })
+      } else if (part.type === "image" && msg.role === "user") {
+        if (!mine) { mine = { kind: "user", text: "", id: "msg-" + index }; items.push(mine) }
+        if (pictures.has(part)) (mine.images = mine.images || []).push({ mime: String(part.mime || "image/png"), data: part.data })
+        else mine.imagesLeftOut = (mine.imagesLeftOut || 0) + 1
+      }
     }
   }
   for (const row of tools.values()) if (row.status === "running") row.status = "done"
@@ -140,6 +168,7 @@ function attachAgent(peer, { engine, info = {} } = {}) {
   const running = new Set() // prompts this editor started and is draining
   let closed = false
   let recording = null // voice input in progress
+  let levelTimer = null
 
   const send = (ev) => { if (!closed) peer.notify("agent.event", slimEvent(ev)) }
   const off = engine.on((ev) => {
@@ -301,6 +330,52 @@ function attachAgent(peer, { engine, info = {} } = {}) {
     },
     "agent.rename": (p = {}) => sessionRow(engine.renameSession(String(p.sessionId || ""), String(p.title || "").slice(0, 120)), engine),
     "agent.delete": (p = {}) => { engine.removeSession(String(p.sessionId || "")); return { ok: true } },
+    /**
+     * Take a user message and everything after it out of the chat, like "Rewind to
+     * here" in the app. `text` (when given) must be that message's own words, so a
+     * chat that changed meanwhile is never cut at the wrong place. Files stay as they are.
+     */
+    "agent.rewind": (p = {}) => {
+      const id = String(p.sessionId || "")
+      if (p.text !== undefined) {
+        const m = engine.getSession(id).messages[Number(/^msg-(\d+)$/.exec(String(p.messageId || ""))?.[1])]
+        const words = m && m.role === "user" ? (m.parts || []).filter((x) => x && x.type === "text" && !x.agentOnly).map((x) => String(x.text || "")) : null
+        if (!words || !(words.length ? words : [""]).includes(String(p.text))) throw new Error("The chat has changed. Open it again, then rewind.")
+      }
+      engine.revertSession(id, String(p.messageId || ""))
+      return openSession(id)
+    },
+    /** File changes of the latest turn or step: what can be undone or redone now. */
+    "agent.changes": (p = {}) => {
+      const id = String(p.sessionId || "")
+      const step = engine.listStepSnapshots(id)[0], turn = engine.listSnapshots(id)[0]
+      return { step: step ? { turn: step.turn, step: step.step } : null, turn: turn ? { turn: turn.turn } : null, redo: engine.listRedo(id).length > 0 }
+    },
+    "agent.undo": (p = {}) => {
+      const id = String(p.sessionId || "")
+      if (p.kind === "redo") engine.redoSession(id)
+      else if (p.kind === "step") {
+        const step = engine.listStepSnapshots(id)[0]
+        if (!step) throw new Error("Nothing to undo: the agent has not changed any files in this chat.")
+        engine.undoStepSession(id, step.turn, step.step)
+      } else engine.undoSession(id)
+      return openSession(id)
+    },
+    /** Chats to and from a file on this computer (same files as the app and `bdcoder session export / import`). */
+    "agent.export": (p = {}) => {
+      const ids = (Array.isArray(p.sessionIds) ? p.sessionIds : [p.sessionId]).map(String)
+      return { count: ids.length, ...sessionFile.writeExport(String(p.file || ""), sessionFile.exportSessions(engine, ids)) }
+    },
+    "agent.import": async (p = {}) => {
+      const dir = p.dir ? String(p.dir).replace(/^([a-z]):/, (_m, d) => d.toUpperCase() + ":") : undefined
+      const made = []
+      for (const entry of sessionFile.readExport(String(p.file || ""))) {
+        let profile
+        try { profile = await resolveModel(entry.session.profile) } catch { profile = await resolveModel(p.profile || "") }
+        made.push(sessionRow(sessionFile.importEntry(engine, entry, { dir, profile }), engine))
+      }
+      return { sessions: made }
+    },
     "agent.unwatch": (p = {}) => { watched.delete(String(p.sessionId || "")); return { ok: true } },
     "agent.settings.get": () => ({ settings: settings.readSettings({ home, engine }) }),
     "agent.settings.set": (p = {}) => {
@@ -317,12 +392,18 @@ function attachAgent(peer, { engine, info = {} } = {}) {
     },
     "agent.voice.start": async () => {
       if (recording) throw new Error("Already recording.")
-      recording = await require("../voice").startRecording()
-      return { recording: true, tool: recording.tool }
+      const rec = await require("../voice").startRecording()
+      if (closed || recording) { rec.stop().catch(() => {}); throw new Error("Already recording.") }
+      recording = rec
+      // how loud it is right now, for the sound wave in the editor
+      levelTimer = setInterval(() => { const levels = rec.levels ? rec.levels() : []; if (levels.length && !closed) peer.notify("agent.voice", { levels }) }, 100)
+      if (levelTimer.unref) levelTimer.unref()
+      return { recording: true, tool: rec.tool }
     },
     "agent.voice.stop": async (p = {}) => {
       const rec = recording
       recording = null
+      clearInterval(levelTimer)
       if (!rec) throw new Error("Not recording.")
       const bytes = await rec.stop()
       if (p.cancel) return { text: "" }
@@ -345,6 +426,7 @@ function attachAgent(peer, { engine, info = {} } = {}) {
   peer.on("close", () => {
     closed = true
     off()
+    clearInterval(levelTimer)
     if (recording) { const r = recording; recording = null; r.stop().catch(() => {}) }
     clearTimeout(timer)
     try { watcher && watcher.close() } catch {}

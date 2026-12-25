@@ -17,11 +17,17 @@ Click the **B** in the Activity Bar.
 - **Plan card** (Plan mode): read the plan, then *Approve & run* or *Keep planning*.
 - Questions from the agent, the todo list, and the "start a new chat" card.
 - ☰ lists the chats of this folder; ＋ starts a new chat.
-- Composer: model picker (every configured provider/model and fallback chain),
-  permission mode (Ask / Auto / Full Access / Plan mode), thinking level, answer style.
-- `@` mentions a file (`@src/app.js`, `@src/app.js:40-60`), `@selection` and
-  `@diagnostics`; ⧉ attaches the current selection; 📎 attaches files (images are sent
-  as images, other files as `@` mentions).
+- The message box looks like the app's: ＋ (files or pictures, selected code, mention a file), mic and a
+  round Send / Stop inside; under it the permission mode (Ask / Auto / Full Access / Plan mode), one menu
+  for model, thinking and answer style, and how full the context window is.
+- **Rewind to here** under each of your messages takes it and everything after it out of the chat; your
+  words go back into the box. Under the latest one you can also undo or redo the agent's file changes.
+- Pictures show in the chat; click one to see it large.
+- **Voice**: a sound wave and Stop while you speak, then the text is put in the box. Nothing to install
+  on Windows; macOS and Linux need sox or ffmpeg.
+- **Export / Import**: save a chat to a file (hover it in ☰ Chats) and open it on another computer. The
+  app and `bdcoder session export / import` use the same files.
+- `@` mentions a file (`@src/app.js`, `@src/app.js:40-60`), `@selection` and `@diagnostics`.
 - Colours follow the VS Code theme (light, dark, high contrast).
 - With no chat open, the folder's recent chats are listed right in the panel; ☰ Chats shows them all.
 - Files the agent edits open beside the chat (a preview tab; your focus stays where it is) and the
