@@ -25,6 +25,8 @@
     chart: '<path d="M4 20V4M4 20h16"/><path d="m7.5 15 4-4.5 3 3L20 7"/>',
     lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
+    shield: '<path d="M12 3 5 5.8v5.4c0 4.4 2.9 7.8 7 9.8 4.1-2 7-5.4 7-9.8V5.8L12 3Z"/>',
+    square: '<path d="M4 20V5l15 15H4Z"/><path d="M8 16v-2.5l2.5 2.5H8Z"/>',
     pin: '<path d="M9 3.5h6l-1 5 3.5 3.5h-11L10 8.5l-1-5Z"/><path d="M12 12v8.5"/>',
     panelRight: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M14.5 4v16"/>',
     changes: '<path d="M12 4v7M8.5 7.5h7"/><path d="M8.5 16h7"/><rect x="4" y="2.5" width="16" height="19" rx="2.5"/>',
@@ -117,11 +119,12 @@
     set(root.querySelector("#btn-connectors > .ic"), "plugs")
     set(root.querySelector("#btn-schedules > .ic"), "clock")
     root.querySelectorAll(".cn-logo[data-vc-icon]").forEach((el) => set(el, el.dataset.vcIcon))
-    const mini = { "btn-add-workspace": "plus", "btn-clear-workspaces": "trash", "chip-browser": "panelRight" }
+    const mini = { "btn-add-workspace": "plus", "btn-clear-workspaces": "trash", "chip-browser": "panelRight", "btn-attach": "plus", "br-new": "plus" }
     for (const [id, name] of Object.entries(mini)) set(root.getElementById ? root.getElementById(id) : null, name)
     root.querySelectorAll('.side-section-tools .mini-icon[title="Filter"]').forEach((b) => set(b, "filter"))
     root.querySelectorAll('.side-section-tools .mini-icon[title="Search"]').forEach((b) => set(b, "search"))
     root.querySelectorAll('.nav-bottom .mini-icon[title="Settings"]').forEach((b) => set(b, "gear"))
+    set(root.querySelector("#btn-access > .ic"), "shield") // drawn here: not every Linux has a font with these signs
     set(root.querySelector("#btn-thinking > .ic"), "gauge")
     set(root.querySelector("#chip-project > .chip-ic"), "folder")
     set(root.querySelector("#chip-branch > .chip-ic"), "branch")
