@@ -34,5 +34,5 @@ fs.writeFileSync(pkgFile, JSON.stringify(pkg, null, 2) + "\n")
 console.log("synced package.json contributes.configuration")
 if (process.argv.includes("--sync-only")) process.exit(0)
 const npx = process.platform === "win32" ? "npx.cmd" : "npx"
-const r = spawnSync(npx, ["--yes", "@vscode/vsce", "package", "--no-dependencies", "--skip-license"], { cwd: ext, stdio: "inherit", shell: process.platform === "win32" })
+const r = spawnSync(npx, ["--yes", "@vscode/vsce@4.1.1", "package", "--no-dependencies", "--skip-license"], { cwd: ext, stdio: "inherit", shell: process.platform === "win32" })
 process.exit(r.status == null ? 1 : r.status)

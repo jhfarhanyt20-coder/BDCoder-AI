@@ -1358,7 +1358,7 @@ P2: bigger settings gear / open settings from the avatar row; message actions on
 - Each chat now remembers its exact model (session.modelPick, Engine._sessionTarget), so two chats on one provider no longer change each other's model. App and CLI use the same engine; the split itself is app only.
 - Second page: about 70 MB, only while the split is open.
 
-## 50. VS Code panel brought up to the app (extension 0.3.0, not released yet)
+## 50. VS Code panel brought up to the app (shipped in 0.3.48)
 
 - One message box (＋, mic, round Send / Stop), quiet line under it, own menus; Rewind to here and file undo / redo; pictures in the chat and a viewer; export / import; sound wave while listening. Colours still come only from the VS Code theme.
 - core/bridge/agent.js: agent.rewind, changes, undo, export, import, voice levels; user items carry id and images. An older engine answers "Unknown method": the panel says to update the app.

@@ -66,7 +66,11 @@ jobs:
         working-directory: ${{ env.APP_DIR }}
         run: node scripts/package-cli.cjs
 
-      - name: Publish the release (installer, blockmap, latest.yml, CLI)
+      - name: Package the VS Code extension
+        working-directory: ${{ env.APP_DIR }}
+        run: node ide/vscode/scripts/build-vsix.cjs
+
+      - name: Publish the release (installer, blockmap, latest.yml, CLI, VS Code extension)
         working-directory: ${{ env.APP_DIR }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -74,6 +78,8 @@ jobs:
         run: |
           $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
           $files = @("release/BDCoderAI-$v.exe", "release/BDCoderAI-$v.exe.blockmap", "release/latest.yml", "release/BDCoder-CLI-$v.tgz")
+          $x = (Get-Content ide/vscode/package.json -Raw | ConvertFrom-Json).version
+          $files += "ide/vscode/bdcoder-tether-$x.vsix"
           foreach ($f in $files) { if (-not (Test-Path $f)) { throw "Missing build output: $f" } }
           gh release view $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY *> $null
           if ($LASTEXITCODE -eq 0) { gh release upload $env:GITHUB_REF_NAME @files --clobber --repo $env:GITHUB_REPOSITORY }
@@ -89,10 +95,11 @@ jobs:
         run: |
           $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
           $names = gh release view $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY --json assets --jq '.assets[].name'
-          foreach ($n in @("latest.yml", "BDCoderAI-$v.exe", "BDCoderAI-$v.exe.blockmap", "BDCoder-CLI-$v.tgz")) {
+          $x = (Get-Content ide/vscode/package.json -Raw | ConvertFrom-Json).version
+          foreach ($n in @("latest.yml", "BDCoderAI-$v.exe", "BDCoderAI-$v.exe.blockmap", "BDCoder-CLI-$v.tgz", "bdcoder-tether-$x.vsix")) {
             if ($names -notcontains $n) { throw "The release is missing $n" }
           }
-          "All four release assets are present."
+          "All five release assets are present."
 
       # Security: GITHUB_TOKEN is short-lived and scoped to this repository; it
       # is never printed. For signed production releases, set a code-signing
