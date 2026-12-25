@@ -19,6 +19,7 @@
  *   session.js   new_session
  *   plan.js      plan_enter, plan_exit (Blueprint, hard plan mode)
  *   lsp.js       lsp (Compass code intelligence over the Language Server Protocol)
+ *   diagnose.js  diagnose_guide, usage_watch
  *   toolindex.js tool_search (Index: deferred tool loading)
  * To add a tool family: create its file, require it here and add its tools to ALL.
  */
@@ -40,8 +41,9 @@ const { tool_search } = require("./toolindex")
 const { stop_program } = require("./process")
 const { http_request, run_tests } = require("./devtools")
 const { design_guide, design_check } = require("./design")
+const { diagnose_guide, usage_watch } = require("./diagnose")
 
-const ALL = [read, write, edit, multiedit, apply_patch, list, bash, shellList, shellOutput, shellInput, diagnostics, grep, glob, todowrite, question, webfetch, websearch, playbook, skill, memory, subagentResult, subagentStatus, subagentStop, newSession, planEnter, planExit, notebook_read, notebook_edit, notebook_run, lsp, tool_search, stop_program, run_tests, http_request, design_guide, design_check]
+const ALL = [read, write, edit, multiedit, apply_patch, list, bash, shellList, shellOutput, shellInput, diagnostics, grep, glob, todowrite, question, webfetch, websearch, playbook, skill, memory, subagentResult, subagentStatus, subagentStop, newSession, planEnter, planExit, notebook_read, notebook_edit, notebook_run, lsp, tool_search, stop_program, run_tests, http_request, design_guide, design_check, diagnose_guide, usage_watch]
 
 // Browser tools (optional - require electron backend)
 try {
