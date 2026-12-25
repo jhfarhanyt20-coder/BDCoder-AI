@@ -677,7 +677,7 @@ function renderPlanChip(on) {
     pill.classList.toggle("plan-on", planChipOn)
     pill.classList.toggle("orange", !planChipOn && m.orange)
     const ic = pill.querySelector(".ic")
-    if (ic) ic.textContent = planChipOn ? "📐" : "🛡"
+    if (ic && ic.dataset.sign !== String(planChipOn)) { ic.dataset.sign = String(planChipOn); window.VcIcons?.set(ic, planChipOn ? "square" : "shield") }
   }
   document.querySelectorAll("#access-menu .drop-item").forEach((it) =>
     it.classList.toggle("selected", planChipOn ? it.dataset.access === "plan" : it.dataset.access === pillState.access),

@@ -1232,6 +1232,8 @@ body {
 .mode-pill:hover { background: var(--hover); }
 .mode-pill.orange { color: var(--accent); }
 .mode-pill .ic { font-size: calc(12px * var(--fs-scale, 1)); }
+#btn-access .ic { display: inline-flex; align-items: center; }
+#btn-access .ic .vc-icon { width: 13px; height: 13px; }
 
 /* drop menus */
 .menu-wrap { position: relative; }

@@ -458,7 +458,7 @@ function renderWorkspaces() {
   if (workspaces.length === 0) {
     const li = document.createElement("li")
     li.className = "workspace-empty"
-    li.textContent = "No workspace yet — add one with ＋"
+    li.textContent = "No workspace yet — add one with +"
     ul.appendChild(li)
   }
   for (const ws of workspaces) {
@@ -1188,7 +1188,7 @@ function renderProviderPresets() {
     } else {
       const add = document.createElement("span")
       add.className = "prov-add"
-      add.textContent = "＋"
+      add.textContent = "+"
       add.title = `Add ${preset.name}`
       item.appendChild(add)
       item.onclick = () => selectProviderPreset(preset)

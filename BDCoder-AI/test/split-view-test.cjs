@@ -161,8 +161,9 @@ if (!app) {
     win.webContents.sendInputEvent({ type: "mouseDown", x: bar[0], y: bar[1], button: "left", clickCount: 1 })
     for (let i = 1; i <= 5; i++) { win.webContents.sendInputEvent({ type: "mouseMove", x: bar[0] + i * 20, y: 300, button: "left", modifiers: ["leftButtonDown"] }); await wait(30) }
     win.webContents.sendInputEvent({ type: "mouseUp", x: bar[0] + 100, y: 300, button: "left", clickCount: 1 }); await wait(150)
-    const moved = await L(`document.getElementById("main").getBoundingClientRect().width - document.getElementById("split-pane").getBoundingClientRect().width`)
-    assert.ok(moved > 150, "the bar moves the border: " + moved)
+    const [mainW, paneW] = await L(`["main", "split-pane"].map((id) => document.getElementById(id).getBoundingClientRect().width)`)
+    // on a small screen each half stops at 320 px, so the border moves less
+    assert.ok(mainW - paneW > Math.min(200, mainW + paneW - 640) - 50, "the bar moves the border: " + mainW + " / " + paneW)
     await L(`document.querySelector(".split-bar").dispatchEvent(new MouseEvent("dblclick")); true`)
     // the smallest window still holds both
     win.setSize(980, 700); await wait(500)
