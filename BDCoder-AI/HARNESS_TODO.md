@@ -1395,3 +1395,16 @@ P2: bigger settings gear / open settings from the avatar row; message actions on
 ## 56. A shell is really stopped (next release)
 
 - The agent had no tool to end its own background shell. It killed only the program inside, the shell's script started it again, and it told the user "killed". New tool shellStop (app, CLI, VS Code: same engine) ends the shell with its whole tree and checks that it is gone. A kill command that leaves a background shell running now gets a note saying so. Test: test/shell-stop-test.cjs.
+
+## 57. Thinking on one line, with a light (next release)
+
+- While the model thinks, its text runs on one line: it fills from the left, then glides left as new words come in on the right (chat.js thoughtLinePush). A click opens the whole text below; the setting Thinking > collapse off keeps it open as before.
+- The orange light over "Thinking" moves two layers only (no repaint): 60 frames a second measured with about 60 words a second. App only; the VS Code panel keeps its own three-line box.
+
+## 58. Live previews in the chat: show_visual (next release)
+
+- The agent can show a small live example (HTML, CSS, SVG, JavaScript) in the chat. core/visual.js holds the frame page, its CSP, the check of the code (outside files, cut off code, script errors go back to the model) and the saved copy.
+- Closed frame: own address bdcoder-visual://frame/, sandbox without same-origin, no network, no storage, no preload. renderer/visual-card.js draws the card; a frame lives only near the screen, and one that never answers is stopped after 8 seconds.
+- askChat('...') in a preview puts text in the message box after the user's own click; it never sends.
+- CLI and VS Code: the same tool saves an .html file beside the chat's output (removed with the chat) and gives its path. Tests: test/visual-test.cjs.
+- Not tried yet with a real free model.

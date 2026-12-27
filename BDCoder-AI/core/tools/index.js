@@ -41,9 +41,10 @@ const { tool_search } = require("./toolindex")
 const { stop_program } = require("./process")
 const { http_request, run_tests } = require("./devtools")
 const { design_guide, design_check } = require("./design")
+const { show_visual } = require("./visual")
 const { diagnose_guide, usage_watch } = require("./diagnose")
 
-const ALL = [read, write, edit, multiedit, apply_patch, list, bash, shellList, shellOutput, shellInput, shellStop, diagnostics, grep, glob, todowrite, question, webfetch, websearch, playbook, skill, memory, subagentResult, subagentStatus, subagentStop, newSession, planEnter, planExit, notebook_read, notebook_edit, notebook_run, lsp, tool_search, stop_program, run_tests, http_request, design_guide, design_check, diagnose_guide, usage_watch]
+const ALL = [read, write, edit, multiedit, apply_patch, list, bash, shellList, shellOutput, shellInput, shellStop, diagnostics, grep, glob, todowrite, question, webfetch, websearch, playbook, skill, memory, subagentResult, subagentStatus, subagentStop, newSession, planEnter, planExit, notebook_read, notebook_edit, notebook_run, lsp, tool_search, stop_program, run_tests, http_request, design_guide, design_check, show_visual, diagnose_guide, usage_watch]
 
 // Browser tools (optional - require electron backend)
 try {

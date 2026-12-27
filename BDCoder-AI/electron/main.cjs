@@ -7,7 +7,7 @@ const { envGet } = require("../core/env")
  */
 const path = require("path")
 const { pathToFileURL } = require("node:url")
-const { app, BrowserWindow, Menu, Tray, clipboard, shell, nativeImage, session, dialog } = require("electron")
+const { app, BrowserWindow, Menu, Tray, clipboard, shell, nativeImage, session, dialog, protocol } = require("electron")
 // BDCoder CLI window (BDCoder AI.exe --cli): its own window, data folder and process; never the desktop app.
 if (process.argv.includes("--cli")) { require("./cli-window.cjs").startCliWindow(process.argv); return }
 // Window data (settings, sign-in, local storage) lives in <appData>/bdcoder-ai.
@@ -18,6 +18,9 @@ if (typeof app.setPath === "function" && typeof app.getPath === "function") {
   // window data and lock, next to the installed app, without touching it.
   app.setPath("userData", envGet("USER_DATA") ? path.resolve(envGet("USER_DATA")) : require("../core/home").migrateUserData(app.getPath("appData")).dir)
 }
+// Previews in the chat (show_visual) live at an address of their own, apart from the app's page.
+const visual = require("../core/visual")
+if (protocol && protocol.registerSchemesAsPrivileged) protocol.registerSchemesAsPrivileged([{ scheme: visual.SCHEME, privileges: { standard: true, secure: true } }])
 const { initBackend, shutdownBackend } = require("./backend.cjs")
 const updater = require("./updater.cjs")
 const { setWindowTheme } = require("./window-theme.cjs")
@@ -387,6 +390,12 @@ app.whenReady().then(() => {
   }
   blockUncFileRequests(session.defaultSession)
   try { blockUncFileRequests(session.fromPartition("persist:vibecoder-browser")) } catch {}
+
+  try {
+    session.defaultSession.protocol.handle(visual.SCHEME, (request) => request.url === visual.FRAME_URL
+      ? new Response(visual.framePage(), { headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": visual.CSP, "x-content-type-options": "nosniff", "cache-control": "no-store" } })
+      : new Response("", { status: 404 }))
+  } catch (e) { console.error("[bdcoder] previews are off:", e && e.message) }
 
   createWindow()
   createTray()

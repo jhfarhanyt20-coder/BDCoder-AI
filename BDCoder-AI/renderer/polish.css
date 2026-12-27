@@ -337,18 +337,28 @@ html[data-theme] .sidebar-restore { display: none !important; }
 html[data-theme] .sidebar .side-top { padding-top: 4px; }
 
 /* ---------- thinking: live counter, then "Thought for Ns" ---------- */
-html[data-theme] .thought.live .th-label {
-  background: linear-gradient(90deg, var(--muted) 0%, var(--text-strong) 50%, var(--muted) 100%);
-  background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: vc-shimmer 1.6s linear infinite;
+/* The light over the word: a soft window glides right while the bright copy in
+   it glides left by the same amount, so only layers move (no repaint, no lag). */
+html[data-theme] .thought.live .th-label { position: relative; flex: none; color: var(--muted); }
+.th-shine, .th-shine b { position: absolute; left: 0; top: 0; width: 100%; height: 100%; will-change: transform; animation: vc-shine-window 2.2s linear infinite; }
+.th-shine {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent 15%, #000 45%, #000 55%, transparent 85%);
+  mask-image: linear-gradient(90deg, transparent 15%, #000 45%, #000 55%, transparent 85%);
 }
+.th-shine b { font-weight: inherit; color: #f0892f; animation-name: vc-shine-text; }
+@keyframes vc-shine-window { 0% { transform: translateX(-100%); } 75%, 100% { transform: translateX(100%); } }
+@keyframes vc-shine-text { 0% { transform: translateX(100%); } 75%, 100% { transform: translateX(-100%); } }
+.thought.live .thought-head { display: flex; align-items: center; min-width: 0; }
+.thought.live .th-dur { flex: none; min-width: 26px; }
+.thought.live .th-chev { flex: none; }
+.th-line { position: relative; flex: 1; min-width: 0; height: 1.6em; line-height: 1.6em; overflow: hidden; color: var(--step-text, var(--muted)); font-size: calc(13px * var(--fs-scale, 1)); }
+.th-line > span { position: absolute; left: 0; top: 0; white-space: pre; will-change: transform; }
+.thought.live.open .th-line { visibility: hidden; }
 html[data-theme] .thought .th-dur { color: var(--muted); font-variant-numeric: tabular-nums; }
 html[data-theme] .thought .th-body { scroll-behavior: auto; }
 @keyframes vc-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-@media (prefers-reduced-motion: reduce) { html[data-theme] .thought.live .th-label { animation: none; color: var(--text); background: none; } }
+@media (prefers-reduced-motion: reduce) { html[data-theme] .thought.live .th-label { color: var(--text); } .th-shine { display: none; } }
 
 /* compact, even rhythm in the sidebar list */
 html[data-theme] .sidebar .side-top { gap: 1px !important; }
@@ -1425,3 +1435,16 @@ html[data-theme] .msg.user:not(:last-child) { margin-bottom: -33px; z-index: 1; 
 .composer, .composer-foot, .jump-live, .todo-panel, .bg-job { user-select: none; -webkit-user-select: none; }
 .composer textarea, .composer input, .composer [contenteditable="true"] { user-select: text; -webkit-user-select: text; }
 body.chat-selecting .composer textarea { user-select: none; -webkit-user-select: none; }
+
+/* ---------- live previews in the chat (visual-card.js) ---------- */
+.visual-card { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--bg-main); }
+.vis-head { display: flex; align-items: center; gap: 6px; padding: 7px 8px 7px 14px; border-bottom: 1px solid var(--border); }
+.vis-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-strong); font-size: calc(13px * var(--fs-scale, 1)); font-weight: 500; }
+.vis-btn { flex: none; border: 0; background: none; color: var(--muted); font: inherit; font-size: calc(12.5px * var(--fs-scale, 1)); padding: 4px 8px; border-radius: 7px; cursor: pointer; }
+.vis-btn:hover { background: var(--panel-2); color: var(--text-strong); }
+.vis-body { height: 160px; }
+.vis-body iframe { display: block; width: 100%; height: 100%; border: 0; }
+.vis-note { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 14px; border-top: 1px solid var(--border); color: var(--muted); font-size: calc(12.5px * var(--fs-scale, 1)); }
+.vis-note[hidden] { display: none; }
+.vis-note span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+body.chat-selecting .visual-card iframe { pointer-events: none; }

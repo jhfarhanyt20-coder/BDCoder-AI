@@ -658,6 +658,13 @@ function renderToolDetails(el, name, input = {}, state = {}, toolCallId = "") {
   }
 
   const toolContent = Array.isArray(state.content) ? state.content : []
+  if (name === "show_visual") {
+    // the row stays a plain step; the live preview gets its own place after it
+    if (toolContent.length && !["error", "failed"].includes(state.status) && window.showVisualCard) window.showVisualCard(el, input)
+    el.querySelector(".act-body").textContent = ""
+    out.textContent = ""
+    return
+  }
   const output = toolContent
     .filter((c) => c.type === "text")
     .map((c) => c.text)
@@ -849,18 +856,69 @@ function finishThought(el, secs) {
   if (label) label.textContent = secs ? `Thought for ${secs}s` : "Thought"
   const dur = el.querySelector(".th-dur")
   if (dur) dur.textContent = ""
+  el.querySelector(".th-line")?.remove()
 }
 function startThoughtTimer(el, since) {
   if (!el) return
   el.classList.add("live")
   const label = el.querySelector(".th-label")
-  if (label) label.textContent = "Thinking"
+  if (label) {
+    label.textContent = "Thinking"
+    // the light that passes over the word: two layers that only move, so the
+    // browser never has to draw the text again (polish.css .th-shine)
+    const shine = document.createElement("span")
+    shine.className = "th-shine"
+    shine.setAttribute("aria-hidden", "true")
+    shine.appendChild(document.createElement("b")).textContent = "Thinking"
+    label.appendChild(shine)
+  }
+  const line = document.createElement("span")
+  line.className = "th-line"
+  line.setAttribute("aria-hidden", "true")
+  line.appendChild(document.createElement("span"))
+  el.querySelector(".th-dur")?.after(line)
   const tick = () => {
     const d = el.querySelector(".th-dur")
     if (d) d.textContent = `${Math.max(0, Math.round((Date.now() - since) / 1000))}s`
   }
   tick()
   el._thinkTimer = setInterval(tick, 1000)
+}
+/**
+ * The live thought on one line: it fills from the left, and once the line is
+ * full it glides left while new words come in on the right. A click on the row
+ * opens the whole text below, as before. The line holds only the newest text.
+ */
+const THOUGHT_LINE_MAX = 700
+function thoughtLinePush(el, text) {
+  const run = el && el.querySelector(".th-line > span")
+  if (!run) return
+  const s = el._thLine || (el._thLine = { text: "", x: 0, target: 0, dirty: false, raf: 0 })
+  s.text += String(text || "").replace(/\s+/g, " ")
+  s.dirty = true
+  if (s.raf) return
+  const still = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches
+  const step = () => {
+    s.raf = 0
+    if (!run.isConnected || !el.classList.contains("live") || el.classList.contains("open")) return
+    if (s.dirty) {
+      s.dirty = false
+      if (s.text.length > THOUGHT_LINE_MAX * 2) {
+        // forget the oldest words, without the visible part moving
+        run.textContent = s.text
+        const before = run.offsetWidth
+        s.text = s.text.slice(-THOUGHT_LINE_MAX)
+        run.textContent = s.text
+        s.x = Math.max(0, s.x - (before - run.offsetWidth))
+      } else run.textContent = s.text
+      s.target = Math.max(0, run.offsetWidth - run.parentElement.clientWidth)
+    }
+    const left = s.target - s.x
+    s.x = still || Math.abs(left) < 0.5 ? s.target : s.x + left * 0.12
+    run.style.transform = `translateX(${-s.x}px)`
+    if (s.x !== s.target || s.dirty) s.raf = requestAnimationFrame(step)
+  }
+  s.raf = requestAnimationFrame(step)
 }
 /** Keep the newest thinking text in view (the box scrolls on its own). */
 function followThought(body) {
@@ -881,7 +939,12 @@ function addThought(text = "", dur = 0, open = false) {
   if (dur) finishThought(el, dur)
   else if (!open) el.querySelector(".th-label").textContent = "Thought"
   el.querySelector(".th-body").textContent = text
-  el.querySelector(".thought-head").onclick = () => el.classList.toggle("open")
+  el.querySelector(".thought-head").onclick = () => {
+    const opened = el.classList.toggle("open")
+    if (!el.classList.contains("live")) return
+    if (opened) followThought(el.querySelector(".th-body"))
+    else thoughtLinePush(el, "") // back to the one line, at its newest words
+  }
   appendTimeline(el, "thinking")
   scrollChat()
   return el

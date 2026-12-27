@@ -882,7 +882,8 @@ vibe.onEvent(async (event) => {
       state.liveTextEl = null
     }
     state.reasonStart = Date.now()
-    reasoningEl = addThought("", 0, true) // keep thinking visible while it streams
+    // one moving line while it streams; a click (or the setting) shows all of it
+    reasoningEl = addThought("", 0, !timelinePreferences.thinking.collapse)
     startThoughtTimer(reasoningEl, state.reasonStart)
     // Follow new text unless the user scrolls up inside the box to read.
     const body = reasoningEl.querySelector(".th-body")
@@ -890,8 +891,9 @@ vibe.onEvent(async (event) => {
   }
   if (type === "session.reasoning.delta" && reasoningEl) {
     const b = reasoningEl.querySelector(".th-body")
-    b.textContent = (b.textContent || "") + (data.delta ?? "")
-    followThought(b)
+    b.append(data.delta ?? "")
+    thoughtLinePush(reasoningEl, data.delta)
+    if (reasoningEl.classList.contains("open")) followThought(b)
     scrollChat()
   }
   if (type === "session.reasoning.ended" && reasoningEl) {

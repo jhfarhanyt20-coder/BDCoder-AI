@@ -80,9 +80,9 @@ console.log("PASS unified timeline: mixed tool/thinking summary, unique tool lab
   const thEnd = source.indexOf("function addThought(", thStart)
   assert(thStart > 0 && thEnd > thStart, "thinking helpers exist")
   const timers = []
-  const ctx2 = vm.createContext({ setInterval: (fn) => { timers.push(fn); return timers.length }, clearInterval: () => {}, Date })
+  const ctx2 = vm.createContext({ setInterval: (fn) => { timers.push(fn); return timers.length }, clearInterval: () => {}, Date, document: { createElement: () => node() } })
   vm.runInContext(source.slice(thStart, thEnd), ctx2)
-  const node = () => ({ textContent: "" })
+  function node() { return { textContent: "", setAttribute() {}, appendChild: (c) => c, after() {}, remove() {} } }
   const parts = { ".th-label": node(), ".th-dur": node() }
   const classes = new Set()
   const el = { querySelector: (s) => parts[s], classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c) } }

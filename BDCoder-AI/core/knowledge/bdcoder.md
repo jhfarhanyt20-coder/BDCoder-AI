@@ -130,6 +130,13 @@ keywords: memory, remember, subagent, crew, parallel, background, shell, termina
   Ctrl+B moves a running command to the background. `bdcoder shells` / `bdcoder shell` in the CLI.
 - The agent keeps temporary files in `./.vibe-scratch/` and removes them when the task ends.
 
+## Live previews in the chat
+
+- Ask for an example, a demo or a few variants ("show me how it would look") and the agent draws it in the chat, live: animations, charts, diagrams, small calculators. Buttons and sliders in it work.
+- **Restart** plays it again, **Copy code** copies its HTML. If a preview has an error, **Ask to fix** writes that in the message box.
+- A preview runs in a closed frame: it cannot reach your files, keys, the app or the internet.
+- In the CLI and the VS Code panel the preview is saved as an .html file; the agent gives the path to open in a browser.
+
 ## Composer and keyboard shortcuts
 keywords: shortcut, keyboard, hotkey, enter, composer, attach, file, image, @, /, $, #, chat, link chats
 - Enter sends · Shift+Enter new line · Ctrl+Enter saves an edited message · Esc closes menus and dialogs

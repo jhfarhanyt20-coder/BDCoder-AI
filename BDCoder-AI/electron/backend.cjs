@@ -39,6 +39,7 @@ const home = homeDir()
 fs.mkdirSync(home, { recursive: true })
 const vibe = createBDCoder({ home, permission: "ask" })
 const engine = vibe.engine
+engine.showsVisuals = true // the app's chat draws show_visual previews (renderer/visual-card.js)
 const uiStateFile = path.join(home, "electron-ui-state.json")
 const memoriesFile = path.join(home, "memories.json")
 const customProfilesFile = path.join(home, "profiles.json")

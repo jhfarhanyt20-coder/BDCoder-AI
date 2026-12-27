@@ -390,6 +390,7 @@ const TOOL_META = {
   computer_drag: { icon: "🖱", label: "Drag" },
   computer_wait: { icon: "⏳", label: "Wait" },
   bdcoder_help: { icon: "?", label: "BDCoder guide" },
+  show_visual: { icon: "◫", label: "Preview" },
   vibecoder_help: { icon: "?", label: "BDCoder guide" }, // old name
   crewChanges: { icon: "🤖", label: "Review helper's work" },
   crewMerge: { icon: "🤖", label: "Merge helper's work" },
@@ -471,6 +472,8 @@ function toolSubtitle(name, input = {}) {
     case "write":
     case "patch":
       return relPath(input.filePath ?? input.path ?? "")
+    case "show_visual":
+      return String(input.title ?? "")
     case "webfetch":
       return input.url ?? ""
     case "websearch":
