@@ -1,0 +1,103 @@
+name: Phone app (Android)
+
+# Builds BDCoder Remote (BDCoder-AI/mobile) and walks through it on Android
+# emulators against the real engine. Runs when the "phone-app" branch is pushed
+# or by hand; publishes nothing. The signed APK is made only when the signing
+# key is in the repository's secrets.
+on:
+  push:
+    branches: [phone-app]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build the test APK
+        working-directory: BDCoder-AI/mobile
+        run: gradle :app:assembleDebug :app:lintVitalRelease --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phone-debug
+          path: BDCoder-AI/mobile/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
+      - name: Build the signed APK
+        env:
+          KEY: ${{ secrets.PHONE_SIGNING_KEY_B64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.PHONE_SIGNING_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.PHONE_SIGNING_ALIAS }}
+        working-directory: BDCoder-AI/mobile
+        run: |
+          if [ -z "$KEY" ]; then echo "No signing key yet: only the test APK was built."; exit 0; fi
+          echo "$KEY" | base64 -d > "$RUNNER_TEMP/key.p12"
+          SIGNING_STORE_FILE="$RUNNER_TEMP/key.p12" gradle :app:assembleRelease --no-daemon
+          rm -f "$RUNNER_TEMP/key.p12"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phone-release
+          path: BDCoder-AI/mobile/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: ignore
+          retention-days: 7
+
+  walk:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 34]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: phone-debug
+      - name: Hardware speed for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Start the stand-in computer
+        run: |
+          nohup node BDCoder-AI/mobile/check/pc.cjs 10.0.2.2 > pc.log 2>&1 &
+          for i in $(seq 40); do grep -q ready pc.log && break; sleep 0.5; done; cat pc.log
+      - name: Walk through the app (Android API ${{ matrix.api }})
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: node BDCoder-AI/mobile/check/walk.cjs app-debug.apk shots
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phone-shots-api${{ matrix.api }}
+          path: |
+            shots/
+            pc.log
+          retention-days: 3

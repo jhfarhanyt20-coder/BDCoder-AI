@@ -441,3 +441,6 @@ body[data-mode=settings] .top, body[data-mode=settings] #banner { display: none;
 .locked b { font-size: 1.1em; }
 .locked p { margin: 8px 0 16px; opacity: .8; }
 .locked .locked-note { margin: 14px 0 0; font-size: .9em; opacity: .65; }
+.s-qr { gap: 16px; flex-wrap: wrap; }
+.s-qr img { border-radius: 8px; background: #fff; }
+.s-qr .s-label { font-size: 20px; letter-spacing: .1em; font-family: var(--vscode-editor-font-family, monospace); }

@@ -738,6 +738,11 @@ class Engine {
     } else this.tether.setWorkspaces([...this.tether.workspaces, ...workspaces])
     return this.tether.start().then(() => this.tetherStatus())
   }
+  /** The phone remote (core/remote): made on first use, off until the user turns it on. */
+  phoneRemote() {
+    if (!this.remote) this.remote = new (require("./remote/server").RemoteServer)(this)
+    return this.remote
+  }
   stopTether() { if (this.tether) { try { this.tether.stop() } catch {} ; this.tether = null } return { running: false, editors: [] } }
   tetherStatus() {
     const st = this.tether ? this.tether.status() : { running: false, editors: [] }
@@ -1469,6 +1474,8 @@ class Engine {
       this.store.save(session)
       persisted = true
       if (opts.pendingID) this._emit(id, { type: "prompts.attached", ids: [opts.pendingID] })
+      // every screen that shows this chat (phone, editor) sees the message, wherever it was typed
+      else if (!opts.agentOnly) this._emit(id, { type: "prompt.sent", text: String(text), images: (Array.isArray(opts.files) ? opts.files : []).length })
       if (!opts.agentOnly) snapshots.clearRedo(this.home, id)
     } catch (e) {
       if (rollback && !persisted) Object.assign(session, rollback)

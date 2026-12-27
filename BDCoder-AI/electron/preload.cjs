@@ -27,6 +27,10 @@ const api = {
   // Tether (VS Code bridge)
   tetherStatus: call("tetherStatus"),
   tetherAttach: call("tetherAttach"),
+  phoneRemoteStatus: call("phoneRemoteStatus"),
+  phoneRemoteSet: call("phoneRemoteSet"),
+  phoneRemoteCode: call("phoneRemoteCode"),
+  phoneRemoteForget: call("phoneRemoteForget"),
   // composer: vim keys, custom shortcuts, voice input and answer styles
   composerGet: call("composerGet"),
   composerSet: call("composerSet"),

@@ -158,14 +158,15 @@ function contextUsage(engine, sessionOrId) {
   }
 }
 
-function attachAgent(peer, { engine, info = {} } = {}) {
+/** `work`: queued and running prompts kept by the host, so they go on after this connection ends (the phone). */
+function attachAgent(peer, { engine, info = {}, work = null } = {}) {
   if (!engine) throw new Error("attachAgent needs an engine")
   const { createControl } = require("../control")
   const control = createControl(engine)
   const home = engine.home
   const watched = new Set()
-  const queues = new Map() // sessionId -> [{ id, text, files, opts }]
-  const running = new Set() // prompts this editor started and is draining
+  const queues = work ? work.queues : new Map() // sessionId -> [{ id, text, files, opts }]
+  const running = work ? work.running : new Set() // prompts this editor started and is draining
   let closed = false
   let recording = null // voice input in progress
   let levelTimer = null
@@ -212,7 +213,9 @@ function attachAgent(peer, { engine, info = {} } = {}) {
       running.delete(sessionId)
     }
     const next = (queues.get(sessionId) || []).shift()
-    if (next && !closed) {
+    if (next && (!closed || work)) {
+      // another window was quicker: keep the message first in line
+      if (engine.isBusy(sessionId)) { (queues.get(sessionId) || queues.set(sessionId, []).get(sessionId)).unshift(next); return waitIdle(sessionId) }
       if (!(queues.get(sessionId) || []).length) queues.delete(sessionId)
       setImmediate(() => startPrompt(sessionId, next.text, { ...next.opts, pendingID: next.id }).catch((e) => send({ type: "error", sessionId, message: e.message })))
     }
@@ -238,7 +241,7 @@ function attachAgent(peer, { engine, info = {} } = {}) {
       offIdle()
       setTimeout(() => {
         const next = (queues.get(sessionId) || []).shift()
-        if (!next || closed) return
+        if (!next || (closed && !work)) return
         if (!(queues.get(sessionId) || []).length) queues.delete(sessionId)
         if (engine.isBusy(sessionId)) { (queues.get(sessionId) || queues.set(sessionId, []).get(sessionId)).unshift(next); return waitIdle(sessionId) }
         startPrompt(sessionId, next.text, { ...next.opts, pendingID: next.id }).catch(() => {})
@@ -430,7 +433,7 @@ function attachAgent(peer, { engine, info = {} } = {}) {
     if (recording) { const r = recording; recording = null; r.stop().catch(() => {}) }
     clearTimeout(timer)
     try { watcher && watcher.close() } catch {}
-    queues.clear()
+    if (!work) queues.clear()
   })
   return { methods: Object.keys(H), close: () => { closed = true; off() } }
 }

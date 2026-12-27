@@ -6,7 +6,7 @@
 const path = require("path")
 const settings = require("./settings")
 
-const PAGES = ["general", "appearance", "model-settings", "browser-use", "computer-use", "keyboard", "memory", "subagents", "connectors", "schedules", "marketplace", "plugins", "mcp", "skills", "commands", "hooks", "usage", "privacy", "app-updates"]
+const PAGES = ["general", "appearance", "model-settings", "browser-use", "computer-use", "keyboard", "memory", "subagents", "connectors", "schedules", "phone", "marketplace", "plugins", "mcp", "skills", "commands", "hooks", "usage", "privacy", "app-updates"]
 
 function safe(fn, fallback) { try { const v = fn(); return v === undefined ? fallback : v } catch { return fallback } }
 async function safeAsync(fn, fallback) { try { return await fn() } catch { return fallback } }
@@ -47,6 +47,8 @@ async function pageData(engine, page, { directory } = {}) {
     }
     case "schedules":
       return { ...base, schedules: await safeAsync(() => call("schedules.list"), []) }
+    case "phone":
+      return { ...base, phone: await call("remote.status"), pairing: await call("remote.shown") }
     case "plugins":
     case "hooks":
       return { ...base, extensions: await safeAsync(() => call("extensions.list"), []), folder: path.join(home, "extensions") }
@@ -90,6 +92,10 @@ async function pageAction(engine, action, args = {}, { directory } = {}) {
     case "memoryAdd": return call("memory.add", { text: String(a.text || "") })
     case "memoryRemove": return call("memory.remove", { id: String(a.id || "") })
     case "scheduleEnable": return call("schedules.enable", { id: String(a.id || ""), enabled: a.enabled !== false })
+    case "phoneOn": return call("remote.on")
+    case "phoneOff": return call("remote.off")
+    case "phoneCode": return call("remote.code")
+    case "phoneForget": return call("remote.forget", { id: String(a.id || "") })
     case "mcpAdd": {
       // "npx -y @scope/server --flag" -> ["npx", "-y", "@scope/server", "--flag"] (quotes keep spaces)
       const command = Array.isArray(a.command) ? a.command.map(String) : String(a.command || "").match(/"[^"]*"|'[^']*'|\S+/g)

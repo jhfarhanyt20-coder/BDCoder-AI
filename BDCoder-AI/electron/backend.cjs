@@ -639,7 +639,18 @@ function onEngineEvent(ev) {
         : { id: ev.id, name: ev.name, content, metadata, ...auto })
       break
     }
-    case "run.start": emitUI("session.pulse.started", sid, data); break
+    // The phone remote (core/remote): its message shows as the user's, and its chats and model picks reach this window.
+    case "remote.prompt": emitUI("session.remote.prompt", sid, { text: ev.text, queued: ev.queued === true }); break
+    case "remote.created": emitUI("session.remote.changed", sid, { what: "created" }); break
+    case "remote.changed": emitUI("session.remote.changed", sid, data); break
+    case "remote.status": keepAwake(!!(ev.status && ev.status.on)); emitUI("remote.status", null, { status: ev.status }); break
+    case "run.start":
+      // a run this window did not start (phone, VS Code): show it as running here too
+      if (sid && !runState.has(sid)) {
+        runState.set(sid, { assistantMessageID: `asst_${Date.now().toString(36)}`, ordinal: 0, text: "", reasoningStarted: false, failed: null, source: "remote" })
+        emitUI("session.execution.started", sid, { source: "remote" })
+      }
+      emitUI("session.pulse.started", sid, data); break
     case "step.start": emitUI("session.pulse.step.started", sid, data); break
     case "step.end": emitUI("session.pulse.step.ended", sid, data); break
     case "permission.lock": emitUI("session.permission.locked", sid, data); break
@@ -726,6 +737,15 @@ function onEngineEvent(ev) {
     case "tools.index": lastToolIndex = { total: ev.total || 0, deferred: ev.deferred || 0, text: ev.text || "" }; emitUI("tools.index", sid, data); break
     default: emitUI(ev.type || "engine.event", sid, data)
   }
+}
+// While the phone remote is on the computer must not fall asleep (the screen may turn off).
+let awakeId = null
+function keepAwake(on) {
+  try {
+    const { powerSaveBlocker } = require("electron")
+    if (on && awakeId === null) awakeId = powerSaveBlocker.start("prevent-app-suspension")
+    else if (!on && awakeId !== null) { powerSaveBlocker.stop(awakeId); awakeId = null }
+  } catch {}
 }
 function internalMessagesToUI(session) { return convertMessages(session) }
 
@@ -1083,6 +1103,10 @@ const handlers = {
     return { sessions: rows, totalTokens: rows.reduce((n, r) => n + r.tokens, 0), totalCost: rows.reduce((n, r) => n + (r.estimatedCost || 0), 0), unknownCost: rows.some((r) => r.estimatedCost === null), using: id ? { ...sessions[0].usage } : undefined }
   },
   // Tether (VS Code bridge): status for the composer chip, pick the active editor
+  phoneRemoteStatus: async () => ({ ...engine.phoneRemote().status(), pairing: engine.phoneRemote().openCode() }),
+  phoneRemoteSet: async (a = {}) => (a.on ? engine.phoneRemote().start() : engine.phoneRemote().stop()),
+  phoneRemoteCode: async () => engine.phoneRemote().pairCode(),
+  phoneRemoteForget: async (a = {}) => engine.phoneRemote().forget(String(a.id || "")),
   tetherStatus: async () => engine.tetherStatus(),
   tetherAttach: async (a = {}) => ({ editor: engine.tetherAttach(String(a.editorId || a.id || "")), status: engine.tetherStatus() }),
   planMode: async (a = {}) => {
@@ -1848,7 +1872,7 @@ const handlers = {
 }
 
 const preloadNames = [
-  "info","setMode","windowTheme","windowMinimize","windowMaximize","windowClose","trustList","trustRevoke","getAllUsage","clearSessionRules","planMode","composerGet","composerSet","voiceStatus","voiceTranscribe","voiceEndpointGet","voiceEndpointSet","voiceEndpointClear","voiceEndpointKey","adminHelperStatus","adminHelperSet","folderTrustStatus","folderTrustSet","folderTrustSeed","workspaceBackupGet","workspaceBackupSet","stylesList","sessionStyle","tetherStatus","tetherAttach","browserCreateTab","browserCloseTab","browserListTabs","browserCurrent","browserNavigate","browserScreenshot","browserEvaluate","browserSnapshot","browserClick","browserFill","browserPress","browserScroll","browserClickAt","browserType",
+  "info","setMode","windowTheme","windowMinimize","windowMaximize","windowClose","trustList","trustRevoke","getAllUsage","clearSessionRules","planMode","composerGet","composerSet","voiceStatus","voiceTranscribe","voiceEndpointGet","voiceEndpointSet","voiceEndpointClear","voiceEndpointKey","adminHelperStatus","adminHelperSet","folderTrustStatus","folderTrustSet","folderTrustSeed","workspaceBackupGet","workspaceBackupSet","stylesList","sessionStyle","tetherStatus","tetherAttach","phoneRemoteStatus","phoneRemoteSet","phoneRemoteCode","phoneRemoteForget","browserCreateTab","browserCloseTab","browserListTabs","browserCurrent","browserNavigate","browserScreenshot","browserEvaluate","browserSnapshot","browserClick","browserFill","browserPress","browserScroll","browserClickAt","browserType",
   "paneOpen","panePost","listSessions","sideNotes","createSession","getMessages","renameSession","deleteSession","exportSessions","importSessions","revertSession","undoSession","listSnapshots","listStepSnapshots","previewSnapshot","undoStepSession","redoSession","listRedo","getTrail","prompt","queuePrompt","resumeRun","interrupt","compactSession","getCompactionSettings","setCompactionSettings","configCheck",
   "listShells","shellOutput","shellInput","backgroundSession","backgroundShell","cancelShell","setPermissions","listPermissionRequests","replyPermission","listForms","replyForm","cancelForm",
   "listModels","listAllModels","listModelLimits","setModel","providerCatalog","providerList","providerSave","providerRemove","providerDraftSave","providerDraftLoad","providerDraftRemove","providerDisabled","providerKey","providerModels","providerModel","providerMeta","fallbackGet","fallbackSave","fallbackReset",
@@ -1924,6 +1948,12 @@ function initBackend(targetWin, { port = Number(envGet("SERVE_PORT") || 4096), s
   if (!eventOff) eventOff = engine.on(onEngineEvent)
   // Tether: VS Code finds this app through <home>/ide/<port>.json (BDCODER_TETHER=off disables).
   engine.startTether({ workspaces: [view.directory] }).catch((e) => console.error("[bdcoder] Tether failed to start:", e.message))
+  // Phone remote: starts again by itself if the user left it on (Settings → Phone).
+  try {
+    const remote = engine.phoneRemote()
+    remote.defaultModel = () => (view.model && view.model.startsWith("group/") ? view.model : selectedProfileId())
+    if (remote.data.on) remote.start().catch((e) => console.error("[bdcoder]", e.message))
+  } catch (e) { console.error("[bdcoder] phone remote:", e.message) }
   // Schedules: check every 30 s; runs missed while the app was closed run once now.
   if (envGet("SCHEDULES") !== "0") { try { engine.startScheduler({ defaultProfile: () => view.model && view.model.startsWith("group/") ? view.model : selectedProfileId() }) } catch (e) { console.error("[bdcoder] schedules failed to start:", e.message) } }
   if (serve && !server) {
@@ -1956,6 +1986,8 @@ function shutdownBackend() {
   eventOff = null
   if (server) { try { server.close() } catch {}; server = null }
   try { engine.stopTether() } catch {}
+  try { if (engine.remote) engine.remote.stop({ remember: false }) } catch {}
+  keepAwake(false)
   for (const id of [...engine.pending.keys()]) engine.replyPermission(id, "deny")
   for (const [name, st] of engine.mcp.clients || []) {
     try { st.client?.close?.() } catch {}

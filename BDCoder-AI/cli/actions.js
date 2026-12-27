@@ -7,7 +7,7 @@ const { THEMES, configureTheme, safeText, providerName } = require("./theme")
 const settings = require("./settings")
 const { publicData } = require("../core/control")
 
-const COMMANDS = ["help", "chat", "run", "review", "resume", "serve", "attach", "trust", "models", "provider", "fallback", "profile", "auth", "sessions", "session", "compact", "undo", "redo", "steps", "diff", "usage", "skills", "playbooks", "agents", "recipes", "mcp", "plugins", "extensions", "tools", "doctor", "memory", "config", "access", "admin-helper", "computer", "search", "lsp", "ide", "connectors", "schedule", "permissions", "locks", "forms", "crew", "shells", "shell", "trail", "todos", "browser", "marketplace", "registry", "theme", "init", "completion"]
+const COMMANDS = ["help", "chat", "run", "review", "resume", "serve", "attach", "trust", "models", "provider", "fallback", "profile", "auth", "sessions", "session", "compact", "undo", "redo", "steps", "diff", "usage", "skills", "playbooks", "agents", "recipes", "mcp", "plugins", "extensions", "tools", "doctor", "memory", "config", "access", "admin-helper", "computer", "search", "lsp", "ide", "remote", "connectors", "schedule", "permissions", "locks", "forms", "crew", "shells", "shell", "trail", "todos", "browser", "marketplace", "registry", "theme", "init", "completion"]
 const HELP = `bdcoder - BDCoder coding agent CLI (the old command name vibe still works)
 
   bdcoder / bdcoder chat          interactive agent, pickers and multiline composer
@@ -50,6 +50,9 @@ const HELP = `bdcoder - BDCoder coding agent CLI (the old command name vibe stil
                                one used for @selection and diff-view approvals (/ide in chat)
   bdcoder ide host               headless engine for the VS Code extension (Tether only; it
                                prints {port, token} and exits when the editor closes it)
+  bdcoder remote                 use this computer's projects from your phone on the same Wi-Fi:
+                               shows a QR code for the BDCoder Remote app and stays open
+                               subcommands: phones, remove <phone>
   bdcoder connectors [github|facebook connect|status|disconnect]  sign in for the agent
   bdcoder schedule               run a task by itself at a set time (list/add/edit/
                                show/history/run/enable/disable/remove)
@@ -725,6 +728,31 @@ If it did not open: ${st.pending.verificationUri}
           }
           log(c.dim("Editors attach inside the BDCoder that owns them: /ide attach <editor> in bdcoder chat."))
         } else log("No BDCoder bridge is running. bdcoder chat and the desktop app start one; VS Code connects to it.")
+      })
+      break
+    }
+    case "remote": {
+      // Phone remote (core/remote). `bdcoder remote` itself stays open: cli/bdcoder.js.
+      // In a chat, or attached to the app: /remote on, off, code, phones, remove.
+      const line = (d) => `  ${d.id}  ${d.name.padEnd(24)} ${d.online ? "connected" : d.lastSeen ? "last seen " + new Date(d.lastSeen).toLocaleString() : ""}`
+      if (sub === "remove") {
+        const list = (await call("remote.status")).devices
+        const d = list.find((x) => x.id === rest[0] || x.name.toLowerCase() === rest.join(" ").toLowerCase())
+        if (!d) throw new Error("usage: bdcoder remote remove <phone>  (see bdcoder remote phones)")
+        show(await call("remote.forget", { id: d.id }), () => log(`${d.name} can no longer connect.`))
+        break
+      }
+      if (sub === "off") { show(await call("remote.off"), () => log("Phone remote is off.")); break }
+      if (sub === "on" || sub === "code") {
+        if (!(await call("remote.status")).on) await call("remote.on")
+        show(await call("remote.code"), (v) => log(require("../core/remote/qr").text(v.link) + `\nScan this in the BDCoder Remote app, or type the code: ${v.code}  (5 minutes, one phone)`))
+        break
+      }
+      if (sub && sub !== "phones" && sub !== "status") throw new Error("usage: bdcoder remote [phones|remove <phone>]   in a chat: /remote [on|off|code|phones|remove <phone>]")
+      show(await call("remote.status"), (v) => {
+        log(v.on ? `Phone remote is on (${v.addresses[0] || "no network"}:${v.port}).` : "Phone remote is off here.")
+        if (v.devices.length) for (const d of v.devices) log(line(d))
+        else log("  No phone is paired yet.")
       })
       break
     }

@@ -588,6 +588,21 @@ vibe.onEvent(async (event) => {
       }
     }, 400)
   }
+  // The phone remote: a message from the user's phone is the user's own message.
+  if (type === "session.remote.prompt") {
+    if (sid === state.activeSessionID && !state.subagentView) { addMsg("user", String(data.text || "")); scrollChat() }
+    return
+  }
+  if (type === "session.remote.changed") {
+    refreshSessions()
+    if (data.what === "model" && data.profile && sid === state.activeSessionID && (state.models || []).some((m) => `${m.providerID}/${m.id}` === data.profile)) {
+      state.selectedModel = data.profile
+      try { localStorage.setItem("vibecoder.model", data.profile) } catch {}
+      $("model-label").textContent = modelDisplayLabel(data.profile)
+      updateUsageRing()
+    }
+    return
+  }
   if (type === "session.execution.started") {
     if (sid !== state.activeSessionID) return
     setRunning(true)

@@ -561,6 +561,13 @@ function createControl(engine) {
     "tether.status": () => engine.tetherStatus(),
     "tether.start": async (a) => engine.startTether({ workspaces: a.directory ? [a.directory] : [] }),
     "tether.attach": (a) => ({ editor: engine.tetherAttach(String(a.editorId || a.id || "")), status: engine.tetherStatus() }),
+    // Phone remote over the user's own Wi-Fi (core/remote): status, on, off, a pairing code, take a phone out.
+    "remote.status": () => engine.phoneRemote().status(),
+    "remote.on": () => engine.phoneRemote().start(),
+    "remote.shown": () => engine.phoneRemote().openCode(),
+    "remote.off": () => engine.phoneRemote().stop(),
+    "remote.code": () => engine.phoneRemote().pairCode(),
+    "remote.forget": (a) => engine.phoneRemote().forget(String(a.id || "")),
     "tether.bridges": () => require("./bridge").listLocks(home).map(({ token, file, ...rest }) => rest),
     // Answer style of one chat (no `style` = read it) and the styles to choose from
     "session.style": (a) => a.style === undefined

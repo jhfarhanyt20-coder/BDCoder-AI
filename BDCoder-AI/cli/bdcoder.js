@@ -165,6 +165,26 @@ async function main(argv = process.argv.slice(2)) {
     process.on("SIGINT", stop)
     return new Promise(() => {})
   }
+  // `bdcoder remote`: this computer's projects on the user's phone (same Wi-Fi) until Ctrl+C.
+  if (command === "remote" && !rest[1] && vibe.engine) {
+    const remote = vibe.engine.phoneRemote()
+    remote.defaultModel = () => stored.model || (vibe.engine.listProfiles().find((p) => !p.disabled && p.hasKey !== false) || {}).id
+    const status = await remote.start({ remember: false })
+    const pair = remote.pairCode()
+    if (flags.json) console.log(JSON.stringify({ port: status.port, addresses: status.addresses, code: pair.code, link: pair.link, until: pair.until }))
+    else {
+      console.log(require("../core/remote/qr").text(pair.link))
+      console.log(`Open the BDCoder Remote app on your phone and scan this, or type the code: ${pair.code}`)
+      console.log(`Address: ${status.addresses[0] || "no network found"}:${status.port}. The code works once, for 5 minutes. Keep this open; Ctrl+C ends it.`)
+      vibe.engine.on((ev) => { if (ev.type === "remote.status") console.log("Phones connected: " + (ev.status.devices.filter((d) => d.online).map((d) => d.name).join(", ") || "none")) })
+    }
+    try { vibe.engine.startScheduler?.() } catch {}
+    const stop = () => { remote.stop({ remember: false }); closeEngine(vibe); process.exit(0) }
+    process.on("SIGINT", stop)
+    process.on("SIGTERM", stop)
+    setInterval(() => {}, 1 << 30)
+    return new Promise(() => {})
+  }
   if (command === "serve") {
     if (!vibe.engine) throw new Error("bdcoder serve starts a standalone engine. Do not combine it with --attach.")
     const { server, token } = createServer(vibe.engine)

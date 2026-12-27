@@ -58,6 +58,7 @@
     plugs: '<path d="M7 3v4M11 3v4M5 7h8v3a4 4 0 0 1-8 0V7ZM9 14v2a3 3 0 0 0 3 3h2"/><path d="M14 16h6M17 13v6"/>',
     refresh: '<path d="M20 11a8 8 0 0 0-14.6-4.5M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5M20 20v-4h-4"/>',
     gauge: '<path d="M4.5 16.5a8 8 0 1 1 15 0"/><path d="m12 13 3.5-4"/><circle cx="12" cy="13.5" r="1.2"/>',
+    phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.4"/><path d="M11 18.5h2"/>',
     newTask: '<path d="M12 20h8"/><path d="M15.5 4.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4 10.5-10.5Z"/>',
   }
 
@@ -65,7 +66,7 @@
     general: "gear", "app-updates": "update", appearance: "palette", "model-settings": "chip",
     "browser-use": "globe", "computer-use": "monitor", keyboard: "keyboard", memory: "memory",
     subagents: "users", marketplace: "bag", plugins: "blocks", mcp: "plug", skills: "spark",
-    commands: "terminal", hooks: "hook", connectors: "plugs", schedules: "clock", usage: "chart", privacy: "lock",
+    commands: "terminal", hooks: "hook", connectors: "plugs", schedules: "clock", phone: "phone", usage: "chart", privacy: "lock",
   }
 
   const TOOLS = {

@@ -18,6 +18,7 @@ const NAV = [
     { id: "subagents", icon: "👥", title: "Subagents" },
     { id: "connectors", icon: "⧉", title: "Connectors" },
     { id: "schedules", icon: "⏰", title: "Schedules" },
+    { id: "phone", icon: "📱", title: "Phone" },
     { id: "marketplace", icon: "🛍", title: "Marketplace" },
     { id: "plugins", icon: "🧱", title: "Plugins" },
     { id: "mcp", icon: "⚡", title: "MCP Servers" },
@@ -185,6 +186,19 @@ function buildPage(id, data = {}, vs = {}) {
       ])),
       card("", "", [appOnly("Signing in to GitHub or Facebook")]),
     ] }
+    case "phone": {
+      const st = data.phone || { on: false, devices: [], addresses: [] }, code = data.pairing
+      return { ...head("Give work to this computer from your phone: open your projects and chats, type or speak, and watch the work live. Both must be on the same Wi-Fi."), cards: [
+        card("", "", [
+          button("Phone remote", st.on ? `On at ${st.addresses[0] || "this computer"}:${st.port}. Phones you added can connect while BDCoder is open.` : "Off. No phone can connect.", st.on ? "phoneOff" : "phoneOn", st.on ? "Turn off" : "Turn on"),
+          ...(st.on ? [button("Add a phone", "Open the BDCoder Remote app on the phone and scan the code. No account is needed.", "phoneCode", code ? "New code" : "Show code")] : []),
+          ...(st.on && code ? [{ kind: "qr", src: "data:image/svg+xml;base64," + Buffer.from(code.svg).toString("base64"), code: code.code, text: `Or type this code on the phone. Address: ${st.addresses[0] || ""}:${st.port}. It works once, for 5 minutes.` }] : []),
+        ]),
+        card("Your phones", "", [
+          list(st.devices.map((d) => ({ title: d.name, sub: d.online ? "Connected now" : "Added " + new Date(d.addedAt).toLocaleDateString(), actions: [{ label: "Remove", action: "phoneForget", args: { id: d.id }, remove: true }] })), "No phone yet."),
+        ]),
+      ] }
+    }
     case "schedules": return { ...head("Let the agent do a task by itself at a set time. Each run opens a new chat in the project you pick. A run missed while BDCoder was closed runs once when it opens again."), cards: [
       card("", "", [
         list((data.schedules || []).map((x) => ({ title: x.name || x.id, sub: [x.when || x.summary || x.schedule || "", x.dir || ""].filter(Boolean).join(" · "), toggle: { action: "scheduleEnable", args: { id: x.id }, value: x.enabled !== false } })), "No schedules yet. Press + New schedule to add one."),

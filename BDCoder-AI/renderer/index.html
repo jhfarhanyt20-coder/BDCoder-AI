@@ -500,6 +500,7 @@
           <button class="nav-item" data-page="subagents"><span class="ic">👥</span> Subagents</button>
           <button class="nav-item" data-page="connectors"><span class="ic">⧉</span> Connectors</button>
           <button class="nav-item" data-page="schedules"><span class="ic">⏰</span> Schedules</button>
+          <button class="nav-item" data-page="phone"><span class="ic">📱</span> Phone</button>
           <button class="nav-item" data-page="marketplace"><span class="ic">🛍</span> Marketplace</button>
           <button class="nav-item" data-page="plugins"><span class="ic">🧱</span> Plugins</button>
           <button class="nav-item" data-page="mcp"><span class="ic">⚡</span> MCP Servers</button>
@@ -1183,6 +1184,42 @@
           <div class="cn-grid sc-list" id="sc-list"></div>
           <p class="cn-lead sc-empty" id="sc-empty" hidden>No schedules yet. Press + New schedule to add one.</p>
         </div>
+        <div class="s-page" data-page="phone" hidden>
+          <h1 class="s-title">Phone</h1>
+          <p class="cn-lead">Give work to this computer from your phone: open your projects and chats, type or speak, and watch the work live. Both must be on the same Wi-Fi.</p>
+          <div class="s-card">
+            <div class="s-row">
+              <div class="s-col">
+                <div class="s-name">Phone remote</div>
+                <div class="s-desc" id="pr-state">Off. No phone can connect.</div>
+              </div>
+              <div class="toggle" id="pr-toggle" role="switch" aria-checked="false" aria-label="Phone remote" tabindex="0"></div>
+            </div>
+          </div>
+          <div class="cn-error" id="pr-error" hidden></div>
+          <div class="s-card pr-pair" id="pr-pair" hidden>
+            <div class="s-row">
+              <div class="s-col">
+                <div class="s-name">Add a phone</div>
+                <div class="s-desc" id="pr-help">Open the BDCoder Remote app on the phone and scan the code. No account is needed.</div>
+              </div>
+              <button class="save-btn primary" type="button" id="pr-code-btn">Show code</button>
+            </div>
+            <div class="pr-code" id="pr-code" hidden>
+              <img id="pr-qr" alt="QR code to connect a phone" width="196" height="196" />
+              <div class="pr-code-text">
+                <div class="s-desc">Or type this code on the phone:</div>
+                <div class="cn-code-value" id="pr-code-value"></div>
+                <div class="s-desc">Address: <span id="pr-address"></span></div>
+                <div class="s-desc" id="pr-left"></div>
+              </div>
+            </div>
+          </div>
+          <div class="s-card" id="pr-devices-card" hidden>
+            <div class="s-row"><div class="s-name">Your phones</div></div>
+            <div id="pr-devices"></div>
+          </div>
+        </div>
         <div class="s-page" data-page="keyboard" hidden>
           <h1 class="s-title">Keyboard Shortcuts</h1>
           <p class="s-sub">Every shortcut BDCoder understands, grouped by where you use it.</p>
@@ -1821,6 +1858,7 @@ Review my latest changes for bugs and unclear names. Focus on: $ARGUMENTS</pre>
     <script src="app/startup.js"></script>
     <script src="update-button.js"></script>
     <script src="schedules.js"></script>
+    <script src="phone-remote.js"></script>
     <script src="sidebar-groups.js"></script>
     <script src="chat-marks.js"></script>
     <script src="split-view.js"></script>

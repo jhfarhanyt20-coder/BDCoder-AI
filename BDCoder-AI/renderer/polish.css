@@ -1464,3 +1464,9 @@ html[data-theme] .side-conn-wrap { min-width: 0; }
 html[data-theme] #btn-connect { max-width: 100%; }
 html[data-theme] #btn-settings { flex: none; }
 html[data-theme] #connect-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Settings → Phone ---------- */
+.pr-code { display: flex; gap: 22px; align-items: center; flex-wrap: wrap; padding: 6px 16px 18px; }
+.pr-code[hidden] { display: none; }
+.pr-code img { border-radius: 10px; background: #fff; }
+.pr-code-text { display: grid; gap: 8px; min-width: 0; }
