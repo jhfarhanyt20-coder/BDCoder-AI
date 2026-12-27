@@ -122,6 +122,22 @@ const read = {
   },
 }
 
+/**
+ * Small models sometimes believe the code they just sent was cut or garbled and
+ * write the same file again and again. True when the call right before this one
+ * wrote this file and exactly that text is on disk.
+ */
+function rewrittenUnseen(c, a, abs, before) {
+  const calls = []
+  for (const m of ((c.session && c.session.messages) || []).slice(-8)) {
+    if (m && m.role === "assistant") for (const p of m.parts || []) if (p.type === "tool_call") calls.push(p)
+  }
+  const last = calls[calls.length - 1]
+  if (last && last.name === "write" && last.args && (last.args === a || last.args.content === a.content)) calls.pop() // this call itself
+  const prev = calls[calls.length - 1]
+  return !!(prev && prev.name === "write" && prev.args && prev.args.path && prev.args.content === before && resolvePath(c.cwd, prev.args.path) === abs)
+}
+
 const write = {
   name: "write",
   description: "Create or overwrite a file with the given content. Creates parent folders.",
@@ -151,10 +167,17 @@ const write = {
     if (a.content != null && typeof a.content === "object") a.content = JSON.stringify(a.content, null, 2) + "\n"
     else if (typeof a.content !== "string") a.content = String(a.content == null ? "" : a.content)
     try { if (fs.statSync(abs).isDirectory()) throw new Error(`${abs} is a folder, not a file. Nothing was written. Give a file path inside it.`) } catch (e) { if (e.code !== "ENOENT") throw e }
+    const unseen = before != null && rewrittenUnseen(c, a, abs, before)
     fs.writeFileSync(abs, a.content, "utf8")
+    const saved = Buffer.from(a.content, "utf8").equals(fs.readFileSync(abs))
     fileGuard.afterWrite(c, abs)
     if (c.stats) Object.assign(c.stats, diffStats(before, a.content), { file: abs })
-    return `Wrote ${Buffer.byteLength(a.content)} bytes to ${abs}` + diagnose(abs)
+    const lines = a.content ? a.content.split("\n").length - (a.content.endsWith("\n") ? 1 : 0) : 0
+    return `Wrote ${Buffer.byteLength(a.content)} bytes (${lines} line${lines === 1 ? "" : "s"}) to ${abs}. ` +
+      (saved ? "Checked on disk: exactly the content you sent." : "Warning: the file on disk differs from the content you sent (another program may have changed it). Read it before you go on.") +
+      (unseen && before === a.content ? "\nThe file already had exactly this content; nothing changed. Go on with the next step."
+        : unseen ? "\nNote: your previous write of this file was also saved exactly as you sent it. If you wrote it again because it looked cut or garbled, it was not. Read or run the file before you write it another time." : "") +
+      diagnose(abs)
   },
 }
 

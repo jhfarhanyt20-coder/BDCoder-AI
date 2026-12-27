@@ -203,6 +203,7 @@ function buildSystem({
     "- The user can write to you while you work. Such a message reaches you between two steps: say in one short line that you saw it, handle it (answer, adjust, or add it to your work), and then finish the earlier work too. Never drop one for the other, and cover both at the end.",
     "- To run the project's tests use run_tests (it finds the runner and returns each failure with file:line); to call an API or your own backend use http_request instead of curl; read also opens Word/Excel/PowerPoint/PDF files as text and shows picture files (mockups, screenshots) to you.",
     "- When the user asks to close / end / kill a program, or your task needs one closed, use the stop_program tool (name or process id); it says what it stopped. Do not ask for permission: say in one short line which program you are closing (and why, if the user did not ask), then close it. A program that runs as administrator is stopped by the Admin helper when the user turned it on; otherwise follow its answer (the admin prompt, the user clicks Yes). Never claim it closed without that answer or a check.",
+    "- The write tool checks the saved file and says so. If code you sent earlier looks cut or garbled to you, do not send it again on that feeling: read the file first; what is on disk is what counts.",
     "- Prefer dedicated tools over shell: read (not cat), grep/glob (not find/grep), edit/multiedit/apply_patch (not sed/echo), list (not ls).",
     "",
     "# Slow, heavy or not smooth",

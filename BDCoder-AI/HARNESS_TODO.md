@@ -1368,3 +1368,14 @@ P2: bigger settings gear / open settings from the avatar row; message actions on
 ## 51. VS Code panel in Restricted Mode (extension 0.3.1, shipped in 0.3.49)
 
 - VS Code switched the extension off in folders that are not trusted, so it looked like it was not installed. It now declares "limited" support: the icon, a note and a trust button show; no engine, connection, file or setting is used until the folder is trusted, then the chat opens in the same view (lib/trust.js).
+
+## 52. No blind rewrites of a file that is fine (next release)
+
+- Seen with a free model (DeepSeek-V4-Flash, 2026-12-27): it believed its own clean file was garbled and wrote it three times. The saved chat and the request sent back were both clean.
+- core/tools/files.js: write reads the file back and says "exactly the content you sent" with the line count; a second write right after the first, without a look in between, gets a note that the first one was fine. One line in the system prompt says the same. It never blocks a write.
+
+## 53. Command output no longer gets lost on Windows (next release)
+
+- Our own fault, not the model's: core/jobs.js ended PowerShell with "exit", which stops it before a table (Get-Item | Select-Object, Get-ChildItem) is printed. The model was told "no output". Now the exit code is set with $host.SetShouldExit and everything is printed first.
+- "program 2>&1" was reported as failed when a good program wrote to stderr (PyInstaller builds). It now counts as failed only when the program's own exit code is not 0.
+- A hint for \" inside a PowerShell command. Test: test/shell-output-test.cjs.

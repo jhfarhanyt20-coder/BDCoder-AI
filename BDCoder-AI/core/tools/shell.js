@@ -30,6 +30,7 @@ function shellHint(command, output) {
   if (/(^|[\s;|&(])rm\s+-rf?\b/.test(cmd)) tips.push("use Remove-Item -Recurse -Force path instead of rm -rf")
   if (/(^|[\s;|&(])mkdir\s+-p\b/.test(cmd)) tips.push("use New-Item -ItemType Directory -Force path instead of mkdir -p")
   if (inlineScript(cmd)) tips.push("PowerShell changes the quotes and backslashes inside python -c / node -e code; write the code to a file in ./.vibe-scratch with the write tool and run that file instead")
+  if (/\\"/.test(cmd) && !inlineScript(cmd)) tips.push('\\" does not escape a quote in PowerShell: put the path in single quotes, or use a PowerShell command (Get-ChildItem, Get-Item) instead of cmd.exe')
   if (/\\WindowsApps\\/i.test(cmd) && /access is denied/i.test(String(output))) tips.push("programs inside C:\\Program Files\\WindowsApps cannot be started directly; copy the program's folder into ./.vibe-scratch and run the copy")
   if (!tips.length && /is not recognized as (the name of )?a cmdlet|is not recognized as an internal or external command/i.test(String(output))) {
     tips.push("that program is not installed or not on PATH; check with (Get-Command name) or use another tool")

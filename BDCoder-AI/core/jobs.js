@@ -302,7 +302,10 @@ function createShell({ sessionID, command, cwd, background = false, env, emit, t
           psChain(String(command || "")),
           "$global:BDCODER_SUCCESS = $?",
           "}",
-          "if ($global:BDCODER_SUCCESS) { exit 0 } elseif ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE } else { exit 1 }",
+          // "node x 2>&1" marks a good run as failed as soon as the program writes to stderr.
+          "if (-not $global:BDCODER_SUCCESS -and $LASTEXITCODE -eq 0 -and $Error.Count -and $Error[0].FullyQualifiedErrorId -like 'NativeCommandError*') { $global:BDCODER_SUCCESS = $true }",
+          // Not "exit": that ends PowerShell before a table (Select-Object, Get-Item) is printed.
+          "$host.SetShouldExit($(if ($global:BDCODER_SUCCESS) { 0 } elseif ($LASTEXITCODE) { $LASTEXITCODE } else { 1 }))",
         ].join("\n")
       : ""
     const encodedPowerShell = win ? Buffer.from(powershellScript, "utf16le").toString("base64") : ""
