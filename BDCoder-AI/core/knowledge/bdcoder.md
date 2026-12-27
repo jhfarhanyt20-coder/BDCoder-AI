@@ -138,6 +138,7 @@ keywords: memory, remember, subagent, crew, parallel, background, shell, termina
 - The VS Code panel and the phone app show it live too. In the CLI it is saved as an .html file; the agent gives the path to open in a browser.
 
 ## Work from the phone (BDCoder Remote)
+- The computer side is ready. The Android app itself is not out yet; it follows in a later update.
 - An Android app for the same Wi-Fi: open the projects and chats of this computer, give work by typing or speaking (Bangla or English), watch it live, answer permissions and questions, change the model, stop the work. No account, no server, no cost.
 - Turn it on: Settings → Phone → Phone remote, then **Show code** and scan the code with the app (or type it). In the CLI: `bdcoder remote` (also `code`, `phones`, `remove <phone>`, `off`). In VS Code: BDCoder Settings → Phone.
 - The work runs on the computer, so it goes on when the phone app is closed. The computer must be on and BDCoder open. It does not work from outside the home Wi-Fi.

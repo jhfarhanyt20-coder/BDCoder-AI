@@ -40,8 +40,10 @@ const electron = {
   nativeImage: { createFromDataURL: () => img, createFromPath: () => img },
   session: { fromPartition: () => ({ setPermissionRequestHandler() {}, setPermissionCheckHandler() {} }) },
 }
+let hint = null // the notice at the corner of the screen
 const stubs = {
   electron,
+  [path.join(__dirname, "..", "electron", "notice.cjs")]: { notices: () => ({ show(card) { hint = card; return true } }) },
   [path.join(__dirname, "..", "electron", "backend.cjs")]: { initBackend() {}, shutdownBackend() {} },
   [path.join(__dirname, "..", "electron", "updater.cjs")]: { onChange: () => () => {}, setBusyProvider() {}, enabled: () => false },
   [path.join(__dirname, "..", "electron", "window-theme.cjs")]: { setWindowTheme() {} },
@@ -57,6 +59,9 @@ Module._load = function (request, parent, isMain) {
 }
 require("../electron/main.cjs")
 Module._load = origLoad
+// the app logs an unexpected error and lives on; a test must fail on it
+process.removeAllListeners("uncaughtException")
+process.removeAllListeners("unhandledRejection")
 
 assert.ok(readyCb, "app waits for ready")
 readyCb()
@@ -75,7 +80,7 @@ win.close()
 assert.strictEqual(windows.length, 1, "window still exists after close")
 assert.strictEqual(win.isVisible(), false, "window hidden in the tray")
 assert.strictEqual(quitCalls, 0, "app did not quit")
-if (process.platform === "win32") assert.ok(tray.balloon && /tray/i.test(tray.balloon.content), "one-time hint says it is in the tray")
+if (process.platform === "win32") assert.ok(hint && /tray/i.test(hint.body), "one-time hint says it is in the tray")
 
 // 2) clicking the tray brings it back
 tray.emit("click")

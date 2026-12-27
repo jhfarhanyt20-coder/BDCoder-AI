@@ -1409,31 +1409,36 @@ P2: bigger settings gear / open settings from the avatar row; message actions on
 - CLI and VS Code: the same tool saves an .html file beside the chat's output (removed with the chat) and gives its path. Tests: test/visual-test.cjs.
 - Not tried yet with a real free model.
 
-## 59. BDCoder's own notice instead of the Windows toast (next release)
+## 59. BDCoder's own notice instead of the Windows toast (shipped in 0.3.51)
 
 - electron/notice.cjs: a slim card (316 x 68 window, chosen by the owner) at the bottom right of the screen the mouse is on. It never takes the focus, one card at a time, click opens the chat, the mouse on it stops its clock. Green done, orange needs you, red error.
 - Results of scheduled runs wait on screen until the user is back at the computer (they no longer go to the Windows notification centre).
 - Windows only; macOS and Linux keep the system notification. If the card cannot open, the system toast is used. A game in exclusive fullscreen may cover it; the chime still plays.
 - Tests: test/notice-test.cjs.
 
-## 60. The update arrow (next release)
+## 60. The update arrow (shipped in 0.3.51)
 
 - renderer/update-button.js: a small orange arrow beside the settings button, only there when a new version is out. One click downloads (ring), installs and opens the app again. It waits while a run is active or the user types; nothing is installed without the click. Settings > App Updates is unchanged.
 - updater.cjs gives `busy` in its status and in a refused install. Tests: test/update-button-test.cjs. The real download, install and restart can only be seen with the release after the one that brings the arrow.
 - show_visual was used by a real free model (agnes-2.5-flash) and worked. Its description now says: do not repeat the title inside, write labels in the user's own script.
 - The system prompt now also asks for the proper script (Bangla in Bangla letters) and plain, correct sentences. Not measured yet with real models.
 
-## 61. BDCoder on the phone, same Wi-Fi (next release)
+## 61. BDCoder on the phone, same Wi-Fi (shipped in 0.3.51)
 
 - core/remote/: secure.js (one-time code or device key + ephemeral ECDH, AES-256-GCM, counters), qr.js (own QR encoder), server.js (port 41934 TCP and UDP, state in ~/.bdcoder/remote.json). It reuses the editor bridge's agent.* methods, only those in CHAT_METHODS and only for projects in the sidebar. Off by default; stays on once turned on.
-- Work started from the phone belongs to the engine: it goes on when the phone leaves. The computer is kept awake while a run is active. Both sides see each other's messages live (event prompt.sent).
+- Work started from the phone belongs to the engine: it goes on when the phone leaves. The computer is kept awake while the phone remote is on. Both sides see each other's messages live (event prompt.sent).
 - Settings > Phone (app), `bdcoder remote` (CLI), BDCoder Settings > Phone (VS Code).
 - mobile/: the Android app BDCoder Remote. The chat is drawn by the same code as the VS Code panel (render.js, thought-line.js, long-text.js, visual-card.js, parts.css), copied at build time. assets/preview.html is written by mobile/sync.cjs. Kotlin does scanning, speech, finding the computer, notifications. window.BDNative needs a key that only the app's own page gets, because Android shows it to preview frames too.
 - .github/workflows/phone-app.yml builds the APK (branch phone-app or by hand) and walks through it on Android emulators against the real engine (mobile/check/).
 - Not checked: a real phone, the camera scan, Bangla speech, finding the computer in a real Wi-Fi, the Windows Firewall question.
+- The owner decided (2026-12-27): 0.3.51 goes out without the APK. Later: signing key (ask first; GitHub secrets PHONE_SIGNING_KEY_B64, PHONE_SIGNING_PASSWORD, PHONE_SIGNING_ALIAS), the APK, then take out the words "follows in a later update" (renderer/index.html, settings-pages.js, cli/bdcoder.js, knowledge).
 - Tests: test/remote-test.cjs.
 
-## 62. The VS Code panel catches up (extension 0.3.3, next release)
+## 62. The VS Code panel catches up (extension 0.3.3, shipped in 0.3.51)
 
 - One-line thinking, folding of long texts and live previews now work in the panel as in the app, from the same files (synced by scripts/build-vsix.cjs). Previews run in a page served on 127.0.0.1 (lib/visual-frame.js).
 - Rule from the owner: what the Windows app gets, the CLI, VS Code, Mac, Linux and the phone get in the same round.
+
+## 63. The tray icon shows what is going on (shipped in 0.3.51)
+
+- electron/tray-look.cjs: in colour while the window is open, light grey when hidden and idle, in colour with an orange dot while the agent works hidden. Chosen by the owner from a demo. Windows, macOS and Linux. Tests: test/tray-look-test.cjs.

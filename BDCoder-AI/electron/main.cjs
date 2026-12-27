@@ -168,6 +168,11 @@ function createTray() {
     tray.on("right-click", () => { try { tray.setContextMenu(trayMenu()); tray.popUpContextMenu() } catch {} })
     tray.on("click", showMainWindow)
     tray.on("double-click", showMainWindow)
+    require("./tray-look.cjs").follow(tray, img, {
+      nativeImage,
+      visible: () => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized(),
+      working: () => require("./backend.cjs").engine.runs.size > 0,
+    })
   } catch (e) {
     console.error("[bdcoder] tray unavailable:", e && e.message)
     tray = null
