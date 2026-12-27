@@ -1369,39 +1369,39 @@ P2: bigger settings gear / open settings from the avatar row; message actions on
 
 - VS Code switched the extension off in folders that are not trusted, so it looked like it was not installed. It now declares "limited" support: the icon, a note and a trust button show; no engine, connection, file or setting is used until the folder is trusted, then the chat opens in the same view (lib/trust.js).
 
-## 52. No blind rewrites of a file that is fine (next release)
+## 52. No blind rewrites of a file that is fine (shipped in 0.3.50)
 
 - Seen with a free model (DeepSeek-V4-Flash, 2026-12-27): it believed its own clean file was garbled and wrote it three times. The saved chat and the request sent back were both clean.
 - core/tools/files.js: write reads the file back and says "exactly the content you sent" with the line count; a second write right after the first, without a look in between, gets a note that the first one was fine. One line in the system prompt says the same. It never blocks a write.
 
-## 53. Command output no longer gets lost on Windows (next release)
+## 53. Command output no longer gets lost on Windows (shipped in 0.3.50)
 
 - Our own fault, not the model's: core/jobs.js ended PowerShell with "exit", which stops it before a table (Get-Item | Select-Object, Get-ChildItem) is printed. The model was told "no output". Now the exit code is set with $host.SetShouldExit and everything is printed first.
 - "program 2>&1" was reported as failed when a good program wrote to stderr (PyInstaller builds). It now counts as failed only when the program's own exit code is not 0.
 - A hint for \" inside a PowerShell command. Test: test/shell-output-test.cjs.
 
-## 54. The thinking clock stops when the answer begins (next release, extension 0.3.2)
+## 54. The thinking clock stops when the answer begins (extension 0.3.2, shipped in 0.3.50)
 
 - The app kept counting "Thinking 54s" while the model was already writing: electron/backend.cjs only ended the thought at a tool call or at the end of the run. It now ends with the first real text. Thinking again after text gets its own row below it.
 - VS Code already stopped at text; it now also stops when the model starts writing a tool call (tool.draft).
 
-## 55. Long texts fold, selecting stays in the chat (next release)
+## 55. Long texts fold, selecting stays in the chat (shipped in 0.3.50)
 
 - renderer/long-text.js: a long message of the user (over 14 shown lines) and a long code block in an answer (over 20 lines) fold with Show more / Show less. Copy always takes everything. A block stays open while the model writes it. App only; the VS Code panel does not have it yet.
 - Dragging a selection down over the message box selected its buttons and pushed the page up, when the window lost focus during the drag. renderer/chat-select.js now keeps the selection inside the chat; buttons and labels around the box are never selectable.
 - Text can be selected while the model writes: the chat stops following, the bubble being written keeps the selection through each redraw (markdown.js keepSelection), and the redraw at the end of a run waits (vibeAfterSelect). It follows again when nothing is selected.
 - Step text is a little larger and clearer, less empty space under the user's message.
 
-## 56. A shell is really stopped (next release)
+## 56. A shell is really stopped (shipped in 0.3.50)
 
 - The agent had no tool to end its own background shell. It killed only the program inside, the shell's script started it again, and it told the user "killed". New tool shellStop (app, CLI, VS Code: same engine) ends the shell with its whole tree and checks that it is gone. A kill command that leaves a background shell running now gets a note saying so. Test: test/shell-stop-test.cjs.
 
-## 57. Thinking on one line, with a light (next release)
+## 57. Thinking on one line, with a light (shipped in 0.3.50)
 
 - While the model thinks, its text runs on one line: it fills from the left, then glides left as new words come in on the right (chat.js thoughtLinePush). A click opens the whole text below; the setting Thinking > collapse off keeps it open as before.
 - The orange light over "Thinking" moves two layers only (no repaint): 60 frames a second measured with about 60 words a second. App only; the VS Code panel keeps its own three-line box.
 
-## 58. Live previews in the chat: show_visual (next release)
+## 58. Live previews in the chat: show_visual (shipped in 0.3.50)
 
 - The agent can show a small live example (HTML, CSS, SVG, JavaScript) in the chat. core/visual.js holds the frame page, its CSP, the check of the code (outside files, cut off code, script errors go back to the model) and the saved copy.
 - Closed frame: own address bdcoder-visual://frame/, sandbox without same-origin, no network, no storage, no preload. renderer/visual-card.js draws the card; a frame lives only near the screen, and one that never answers is stopped after 8 seconds.
