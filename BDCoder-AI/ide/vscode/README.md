@@ -88,7 +88,7 @@ only at build time; it is not a dependency of this extension or of the BDCoder a
 ```text
 cd BDCoder-AI/ide/vscode
 node scripts/build-vsix.cjs        # sync lib/ and the Settings pages, then: npx @vscode/vsce package
-code --install-extension bdcoder-tether-0.3.1.vsix
+code --install-extension bdcoder-tether-0.3.2.vsix
 ```
 
 `node scripts/build-vsix.cjs --sync-only` only refreshes `lib/frames.js`, `lib/peer.js`

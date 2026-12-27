@@ -1379,3 +1379,8 @@ P2: bigger settings gear / open settings from the avatar row; message actions on
 - Our own fault, not the model's: core/jobs.js ended PowerShell with "exit", which stops it before a table (Get-Item | Select-Object, Get-ChildItem) is printed. The model was told "no output". Now the exit code is set with $host.SetShouldExit and everything is printed first.
 - "program 2>&1" was reported as failed when a good program wrote to stderr (PyInstaller builds). It now counts as failed only when the program's own exit code is not 0.
 - A hint for \" inside a PowerShell command. Test: test/shell-output-test.cjs.
+
+## 54. The thinking clock stops when the answer begins (next release, extension 0.3.2)
+
+- The app kept counting "Thinking 54s" while the model was already writing: electron/backend.cjs only ended the thought at a tool call or at the end of the run. It now ends with the first real text. Thinking again after text gets its own row below it.
+- VS Code already stopped at text; it now also stops when the model starts writing a tool call (tool.draft).

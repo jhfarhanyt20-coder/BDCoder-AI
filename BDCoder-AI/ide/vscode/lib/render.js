@@ -244,7 +244,7 @@
     if (!ev || !state) return state
     const t = ev.type
     const tools = () => state.items.filter((i) => i.kind === "tool")
-    if (t === "text.delta" || t === "tool.start" || t === "step.end" || t === "done" || t === "error" || t === "permission.ask" || t === "question.ask") endThought(state, ev)
+    if (t === "text.delta" || t === "tool.draft" || t === "tool.start" || t === "step.end" || t === "done" || t === "error" || t === "permission.ask" || t === "question.ask") endThought(state, ev)
     if (t === "run.start") { state.busy = true; state.error = "" }
     else if (t === "step.start") { endThought(state, ev); state.current = null }
     else if (t === "text.delta") {

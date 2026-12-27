@@ -234,7 +234,7 @@ async function main() {
     R.applyEvent(th, { type: "done", reason: "stop", time: 15000 })
     assert.ok(th.items.every((i) => i.kind !== "thinking" || !i.live), "done ends a live thought")
     // every way a thought can end folds it to one line; only a click opens it
-    const ends = { text: { type: "text.delta", delta: "Hi" }, tool: { type: "tool.start", id: "x", name: "read", args: {} }, done: { type: "done", reason: "stop" }, stop: { type: "done", reason: "interrupted" }, error: { type: "error", message: "boom" }, step: { type: "step.start" }, permission: { type: "permission.ask", permissionId: "p", tool: "bash", subject: "ls" }, question: { type: "question.ask", form: { id: "f", fields: [] } } }
+    const ends = { text: { type: "text.delta", delta: "Hi" }, draft: { type: "tool.draft", id: "d", name: "write", lines: 1 }, tool: { type: "tool.start", id: "x", name: "read", args: {} }, done: { type: "done", reason: "stop" }, stop: { type: "done", reason: "interrupted" }, error: { type: "error", message: "boom" }, step: { type: "step.start" }, permission: { type: "permission.ask", permissionId: "p", tool: "bash", subject: "ls" }, question: { type: "question.ask", form: { id: "f", fields: [] } } }
     for (const [why, ev] of Object.entries(ends)) {
       const z = R.emptyState({ id: "z" })
       R.applyEvent(z, { type: "reasoning.delta", delta: "a", time: 1000 })

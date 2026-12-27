@@ -587,6 +587,7 @@ function onEngineEvent(ev) {
       const state = runState.get(sid) || { assistantMessageID: `asst_${Date.now().toString(36)}`, ordinal: 0, text: "", reasoningStarted: false, failed: null }
       runState.set(sid, state)
       state.text += String(ev.delta || "")
+      if (state.text.trim()) flushReasoning(sid) // the answer has begun: the thinking clock stops here
       emitUI("session.text.delta", sid, { assistantMessageID: state.assistantMessageID, ordinal: state.ordinal, delta: String(ev.delta || "") })
       break
     }
@@ -594,6 +595,7 @@ function onEngineEvent(ev) {
       if (!sid) break
       const state = runState.get(sid) || { assistantMessageID: `asst_${Date.now().toString(36)}`, ordinal: 0, text: "", reasoningStarted: false, failed: null }
       runState.set(sid, state)
+      if (!state.reasoningStarted && state.text.trim()) flushText(sid) // thinking again after some text: a new row below it
       if (!state.reasoningStarted) { state.reasoningStarted = true; emitUI("session.reasoning.started", sid, { assistantMessageID: state.assistantMessageID }) }
       emitUI("session.reasoning.delta", sid, { assistantMessageID: state.assistantMessageID, delta: String(ev.delta || "") })
       break

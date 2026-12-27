@@ -227,6 +227,12 @@ async function main() {
   assert.ok(sent.some(([channel, payload]) => channel === "vibe:event" && payload?.type === "session.compaction.started"), "compaction start must use the renderer-facing event name")
   const liveCompaction = sent.find(([channel, payload]) => channel === "vibe:event" && payload?.type === "session.compaction.delta" && payload?.text === "live checkpoint")
   assert.ok(liveCompaction, "compaction summary deltas must reach the renderer while the model writes")
+  // The thinking clock stops the moment the answer begins, not when the run ends.
+  const clockAt = sent.length
+  for (const ev of [{ type: "reasoning.delta", delta: "hmm" }, { type: "text.delta", delta: "\n" }, { type: "reasoning.delta", delta: " more" }, { type: "text.delta", delta: "Hello" }, { type: "text.delta", delta: " there" }, { type: "reasoning.delta", delta: "again" }, { type: "text.delta", delta: "Bye" }]) backend.engine._emit(session.id, ev)
+  const clock = sent.slice(clockAt).filter(([channel, p]) => channel === "vibe:event" && /^session\.(text|reasoning)\./.test(p?.type || "")).map(([, p]) => p.type.replace("session.", ""))
+  assert.deepEqual(clock, ["reasoning.started", "reasoning.delta", "text.delta", "reasoning.delta", "reasoning.ended", "text.delta", "text.delta", "text.ended", "reasoning.started", "reasoning.delta", "reasoning.ended", "text.delta"])
+
   assert.ok(sent.some(([channel, payload]) => channel === "vibe:event" && payload?.type === "session.compaction.ended" && payload?.summarized === true), "a completed checkpoint must stop the renderer's compacting state")
   const beforeChildEvent = sent.length
   backend.engine._emit(session.id, { type: "text.delta", delta: "child-only text", subagentId: "subagent_smoke", subagentSessionId: "ses_aaaaaaaaaaaaaaaa", subagentName: "Smoke researcher", agentType: "general" })
