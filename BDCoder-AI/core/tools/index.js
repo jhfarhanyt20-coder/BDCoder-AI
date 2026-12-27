@@ -25,7 +25,7 @@
  */
 const { clip } = require("./common")
 const { read, write, edit, multiedit, apply_patch, list, grep, glob, diagnostics } = require("./files")
-const { bash, shellList, shellOutput, shellInput, inlineScript, redirectTargets, redirectNote, fileTail, shellHint, scratchDeleteConflict } = require("./shell")
+const { bash, shellList, shellOutput, shellInput, shellStop, inlineScript, redirectTargets, redirectNote, fileTail, shellHint, scratchDeleteConflict } = require("./shell")
 const { todowrite } = require("./todo")
 const { question } = require("./question")
 const { webfetch, isPrivateAddr } = require("./web")
@@ -43,7 +43,7 @@ const { http_request, run_tests } = require("./devtools")
 const { design_guide, design_check } = require("./design")
 const { diagnose_guide, usage_watch } = require("./diagnose")
 
-const ALL = [read, write, edit, multiedit, apply_patch, list, bash, shellList, shellOutput, shellInput, diagnostics, grep, glob, todowrite, question, webfetch, websearch, playbook, skill, memory, subagentResult, subagentStatus, subagentStop, newSession, planEnter, planExit, notebook_read, notebook_edit, notebook_run, lsp, tool_search, stop_program, run_tests, http_request, design_guide, design_check, diagnose_guide, usage_watch]
+const ALL = [read, write, edit, multiedit, apply_patch, list, bash, shellList, shellOutput, shellInput, shellStop, diagnostics, grep, glob, todowrite, question, webfetch, websearch, playbook, skill, memory, subagentResult, subagentStatus, subagentStop, newSession, planEnter, planExit, notebook_read, notebook_edit, notebook_run, lsp, tool_search, stop_program, run_tests, http_request, design_guide, design_check, diagnose_guide, usage_watch]
 
 // Browser tools (optional - require electron backend)
 try {

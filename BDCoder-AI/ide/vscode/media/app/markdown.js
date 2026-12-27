@@ -99,14 +99,53 @@
     return escapeHtml(src).replace(/\r?\n/g, "<br>")
   }
 
+  // The text the user has selected stays selected while the model writes on:
+  // remember it as positions in the text, and select the same text again.
+  function keepSelection(el) {
+    const s = typeof window.getSelection === "function" ? window.getSelection() : null
+    // a drag that has only just begun is still empty, but its start counts
+    if (!s || !s.rangeCount || (s.isCollapsed && !document.body.classList.contains("chat-selecting"))) return null
+    const at = (node, offset) => {
+      if (!el.contains(node)) return { node, offset } // outside: it does not change
+      const r = document.createRange()
+      r.selectNodeContents(el)
+      r.setEnd(node, offset)
+      return { chars: r.toString().length }
+    }
+    if (!el.contains(s.anchorNode) && !el.contains(s.focusNode)) return null
+    const a = at(s.anchorNode, s.anchorOffset)
+    const f = at(s.focusNode, s.focusOffset)
+    const find = (p) => {
+      if (p.node) return p
+      const walk = document.createTreeWalker(el, 4 /* text */)
+      let left = p.chars
+      let last = null
+      while (walk.nextNode()) {
+        last = walk.currentNode
+        if (left <= last.length) return { node: last, offset: left }
+        left -= last.length
+      }
+      return last ? { node: last, offset: last.length } : { node: el, offset: 0 }
+    }
+    return () => {
+      const x = find(a)
+      const y = find(f)
+      try { s.setBaseAndExtent(x.node, x.offset, y.node, y.offset) } catch {}
+    }
+  }
+
   // Insert renderMarkdown() output. Callers must use this instead of
   // `.innerHTML =` so the DOM-fragment result is inserted without a
   // serialize/reparse round-trip (which is where inline styles reappear).
-  function renderMarkdownInto(el, text) {
+  // live: the text is still being written, so long blocks stay open (long-text.js).
+  function renderMarkdownInto(el, text, { live = false } = {}) {
     const out = renderMarkdown(text)
+    const kept = keepSelection(el)
     if (out instanceof window.Node) el.replaceChildren(out)
     else el.innerHTML = out
     addCopyButtons(el)
+    if (!live && window.foldLongCode) window.foldLongCode(el)
+    if (kept) kept()
   }
 
   /* A Copy button on every code block (commands, errors, paths, config…).

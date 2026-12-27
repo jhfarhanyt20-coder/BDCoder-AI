@@ -247,6 +247,7 @@ function assess({ tool, subject, cwd, perm = {}, segments } = {}) {
       // diagnostics runs the project's type checker on a project file
       const diag = /^diagnostics (.+)$/.exec(seg)
       if (diag) { if (!safeProjectFile(cwd, diag[1])) return ask("checks a file outside the project"); continue }
+      if (/^stop sh_\w+$/.test(seg)) continue // shellStop: ends a shell this chat started itself
       const r = shellSegment(seg, cwd)
       if (!r.allow) return r
     }

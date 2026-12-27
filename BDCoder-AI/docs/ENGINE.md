@@ -79,6 +79,7 @@ history or the Trail.
 Every shell command is a bounded job with a file-backed log. Long-running jobs
 can move to the background without being killed. Output is coalesced into small
 live events and shown in the running-jobs panel and active action row. A user or
+`shellStop` ends one shell with everything it started and checks that it is gone;
 the `shellInput` action can send bounded text, Enter or EOF to the process;
 session ownership is checked on every input. Stop still kills the child tree.
 

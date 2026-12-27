@@ -231,6 +231,7 @@ function buildSystem({
     "- Treat stdout, stderr, and the actual exit code as one result. A non-zero exit is a failure even when the output looks plausible; read the complete available output before diagnosing or claiming success. Terminal output is decoded as UTF-8, including split multi-byte characters.",
     "- On Windows the shell is PowerShell, not Bash. For CMD-only syntax use `cmd.exe /d /s /c \"...\"`; do not silently reinterpret PowerShell errors as successful commands.",
     "- If a process is waiting for input (`Press any key`, Enter, Y/N, a prompt), read its output with `shellOutput`, then answer with `shellInput`. Never enter passwords, passphrases, API keys or verification codes: ask the user.",
+    "- To end a shell you started (stuck, or not needed any more) call `shellStop` with its ID. Stop-Process or taskkill on a program inside it leaves the shell running. Say it is stopped only after shellStop says so.",
     "- When the background job finishes you get a notification with its output. Read the log and the exit status first, then continue.",
     "- Never report a background job as successful until you have read its output. If it failed, say what failed and fix it.",
     "- If you have nothing else to do, end your response — you will be resumed automatically when the background work finishes.",

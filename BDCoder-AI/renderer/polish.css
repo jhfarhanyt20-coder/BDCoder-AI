@@ -1388,3 +1388,40 @@ html[data-theme] .voice-wrap.at-right .voice-pop { left: auto; right: 0; }
 /* other chats: waiting for the user / finished since last opened (chat-marks.js) */
 html[data-theme] li.needs-you .when { color: var(--warn) !important; opacity: 1 !important; font-weight: 600; }
 html[data-theme] li.just-done .left::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%; background: var(--ok); vertical-align: 2px; }
+
+/* long text folded in the chat (long-text.js): your long messages, long blocks to copy */
+.lt-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.long-text.folded > .lt-body, .lt-code.folded > pre { overflow: hidden !important; -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
+.long-text.folded > .lt-body { max-height: 11em; }
+.lt-bar { display: flex; align-items: center; gap: 6px; margin: 4px 0 0 -8px; user-select: none; }
+.lt-toggle { height: 28px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font: inherit; font-size: calc(13px * var(--fs-scale, 1)); font-weight: 500; cursor: pointer; }
+.lt-toggle:hover { background: var(--hover); color: var(--text-strong); }
+.lt-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.lt-count { color: color-mix(in srgb, var(--text) 65%, var(--bg-main)); font-size: calc(12.5px * var(--fs-scale, 1)); }
+.lt-code { border: 1px solid var(--border); border-radius: 12px; background: var(--code-bg); overflow: hidden; }
+.lt-head { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 6px 4px 14px; border-bottom: 1px solid var(--border); color: var(--text); font-size: calc(12.5px * var(--fs-scale, 1)); user-select: none; }
+.lt-head > .code-copy { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+.lt-head > .code-copy::after { content: "Copy"; }
+.lt-head > .code-copy.done { color: var(--ok); }
+.lt-head > .code-copy.done::after { content: "Copied"; }
+.lt-head > .code-copy:hover { background: var(--hover); color: var(--text-strong); }
+html[data-theme] .bubble .lt-code > pre { margin: 0; border: 0; border-radius: 0; background: transparent; }
+.lt-code.folded > pre { max-height: 15em; }
+.lt-code > .lt-bar { margin: 0; padding: 2px 6px 6px; }
+
+/* small grey text of the steps: a little larger and brighter, so it is easy to read */
+html[data-theme] .timeline-group.steps-visible { --step-text: color-mix(in srgb, var(--text) 72%, var(--bg-main)); }
+html[data-theme] .timeline-group.steps-visible .used-n { font-size: calc(12.5px * var(--fs-scale, 1)); }
+html[data-theme] .timeline-group.steps-visible .used-names { font-size: calc(13px * var(--fs-scale, 1)); color: var(--step-text); }
+html[data-theme] .timeline-group.steps-visible .thought-head { font-size: calc(14px * var(--fs-scale, 1)); }
+html[data-theme] .timeline-group.steps-visible .thought:not(.live) .th-label, html[data-theme] .timeline-group.steps-visible .th-dur { color: var(--step-text); }
+html[data-theme] .timeline-group.steps-visible .act-title { font-size: calc(14px * var(--fs-scale, 1)); }
+html[data-theme] .timeline-group.steps-visible .act-sub { font-size: calc(12.5px * var(--fs-scale, 1)); color: var(--step-text); }
+html[data-theme] .timeline-group.steps-visible .act-state { font-size: calc(13px * var(--fs-scale, 1)); }
+/* less empty space under your message: its time and buttons sit in the gap itself */
+html[data-theme] .msg.user:not(:last-child) { margin-bottom: -33px; z-index: 1; }
+
+/* buttons and labels around the chat are never part of a text selection (what you type still is) */
+.composer, .composer-foot, .jump-live, .todo-panel, .bg-job { user-select: none; -webkit-user-select: none; }
+.composer textarea, .composer input, .composer [contenteditable="true"] { user-select: text; -webkit-user-select: text; }
+body.chat-selecting .composer textarea { user-select: none; -webkit-user-select: none; }

@@ -1384,3 +1384,14 @@ P2: bigger settings gear / open settings from the avatar row; message actions on
 
 - The app kept counting "Thinking 54s" while the model was already writing: electron/backend.cjs only ended the thought at a tool call or at the end of the run. It now ends with the first real text. Thinking again after text gets its own row below it.
 - VS Code already stopped at text; it now also stops when the model starts writing a tool call (tool.draft).
+
+## 55. Long texts fold, selecting stays in the chat (next release)
+
+- renderer/long-text.js: a long message of the user (over 14 shown lines) and a long code block in an answer (over 20 lines) fold with Show more / Show less. Copy always takes everything. A block stays open while the model writes it. App only; the VS Code panel does not have it yet.
+- Dragging a selection down over the message box selected its buttons and pushed the page up, when the window lost focus during the drag. renderer/chat-select.js now keeps the selection inside the chat; buttons and labels around the box are never selectable.
+- Text can be selected while the model writes: the chat stops following, the bubble being written keeps the selection through each redraw (markdown.js keepSelection), and the redraw at the end of a run waits (vibeAfterSelect). It follows again when nothing is selected.
+- Step text is a little larger and clearer, less empty space under the user's message.
+
+## 56. A shell is really stopped (next release)
+
+- The agent had no tool to end its own background shell. It killed only the program inside, the shell's script started it again, and it told the user "killed". New tool shellStop (app, CLI, VS Code: same engine) ends the shell with its whole tree and checks that it is gone. A kill command that leaves a background shell running now gets a note saying so. Test: test/shell-stop-test.cjs.

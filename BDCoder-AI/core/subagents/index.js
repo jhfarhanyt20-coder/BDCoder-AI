@@ -94,7 +94,7 @@ function selectTools(type, list) {
 
 // Tools behind each permission action: an agent that denies the whole action
 // (and allows none of it back) is not offered those tools at all.
-const ACTION_TOOLS = { bash: ["bash", "shellInput"], edit: ["edit", "multiedit", "apply_patch"], write: ["write"] }
+const ACTION_TOOLS = { bash: ["bash", "shellInput", "shellStop"], edit: ["edit", "multiedit", "apply_patch"], write: ["write"] }
 
 /** Does a tool name match an entry of an agent's tools list ("mcp__*" = prefix). */
 function toolMatches(name, pattern) {

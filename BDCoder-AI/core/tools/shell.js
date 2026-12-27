@@ -430,4 +430,47 @@ const shellOutput = {
   },
 }
 
-module.exports = { bash, shellList, shellOutput, shellInput, inlineScript, redirectTargets, redirectNote, fileTail, shellHint, scratchDeleteConflict }
+const shellStop = {
+  name: "shellStop",
+  description:
+    "Stop (kill, cancel) one running shell job that bash started, by its shell ID, with every program it started. " +
+    "This is the only right way to end a stuck or no longer needed shell: killing a program inside it with Stop-Process or taskkill leaves the shell itself running, and its script may start the program again. " +
+    "It waits until the shell has really ended and says so; if it says the shell is still running, it was not stopped.",
+  parameters: {
+    type: "object",
+    properties: { shellId: { type: "string", description: "Shell ID from bash or shellList" } },
+    required: ["shellId"],
+  },
+  perm: (a) => ({ tool: "bash", subject: `stop ${a.shellId}` }),
+  paths: () => [],
+  async run(a, c) {
+    if (!c.engine || typeof c.engine.cancelShell !== "function") throw new Error("Shell jobs are unavailable in this context.")
+    const sid = c.session && c.session.id
+    const find = () => (c.engine.listShells(sid) || []).find((shell) => shell.id === a.shellId)
+    const before = find()
+    if (!before) throw new Error(`No shell ${a.shellId} in this session. Use shellList to see the running ones.`)
+    if (before.status !== "running") return `Nothing to stop: this shell had already ended.\n${describeShell(before)}`
+    c.engine.cancelShell(sid, a.shellId)
+    let now = before
+    for (const end = Date.now() + 8000; Date.now() < end; ) {
+      now = find()
+      if (!now || now.status !== "running") return `Stopped ${a.shellId} and the programs it started. Checked: it is no longer running.\nCommand: ${before.command || "(unknown)"}`
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    throw new Error(`${a.shellId} is STILL running after 8 seconds. It was not stopped; tell the user so.\n${describeShell(now)}`)
+  },
+}
+
+const STOP_COMMAND = /\b(taskkill(?:\.exe)?|Stop-Process|pkill|killall)\b|(?:^|[;&|\s])(?:kill|spps)\s+\S/i
+/** After a kill command: the session's shells that still run, so "I stopped it" is never said about them. */
+function stillRunningNote(toolName, args, shells) {
+  if (!/^(bash|stop_program)$/.test(String(toolName || ""))) return ""
+  if (toolName === "bash" && !STOP_COMMAND.test(String((args && args.command) || ""))) return ""
+  const live = (shells || []).filter((shell) => shell.status === "running" && shell.backgrounded)
+  if (!live.length) return ""
+  return `\n(note: this did not end your background shell${live.length > 1 ? "s" : ""}, still running now:
+${live.slice(0, 5).map((shell) => "  " + describeShell(shell).slice(0, 220)).join("\n")}
+If you meant to stop one of these, call shellStop with its ID. Do not tell the user it is stopped before that.)`
+}
+
+module.exports = { bash, shellList, shellOutput, shellInput, shellStop, stillRunningNote, inlineScript, redirectTargets, redirectNote, fileTail, shellHint, scratchDeleteConflict }

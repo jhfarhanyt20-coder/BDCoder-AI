@@ -43,11 +43,11 @@ function typingTick() {
   const every = Math.min(160, 32 + typing.full.length / 400)
   if (typing.shown < typing.full.length && now - (typing.paintedAt || 0) < every) return
   typing.paintedAt = now
-  typingPaint(typing.full.slice(0, typing.shown))
+  typingPaint(typing.full.slice(0, typing.shown), true)
 }
 
-function typingPaint(text) {
-  if (window.renderMarkdownInto) window.renderMarkdownInto(typing.el, text)
+function typingPaint(text, live = false) {
+  if (window.renderMarkdownInto) window.renderMarkdownInto(typing.el, text, { live })
   else typing.el.textContent = text
   scrollChat()
 }
@@ -547,7 +547,13 @@ vibe.onEvent(async (event) => {
     // re-render the canonical timeline (opencode style groups, file cards)
     setTimeout(() => {
       if (!state.activeSessionID) return
-      renderSessionHistory(state.activeSessionID)
+      // Redrawing drops a selection: while the user has text selected, wait.
+      const ended = state.activeSessionID
+      const redraw = () => { if (state.activeSessionID === ended && (now || !state.running)) renderSessionHistory(ended) }
+      let now = true
+      if (window.vibeAfterSelect) window.vibeAfterSelect("history", redraw)
+      else redraw()
+      now = false
       // The engine names a fresh session from the first prompt - without this
       // refresh the sidebar kept showing "New session" until an app restart.
       refreshSessions()

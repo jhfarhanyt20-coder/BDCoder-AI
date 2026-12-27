@@ -1,0 +1,20 @@
+"use strict"
+// Long texts fold with Show more, Copy still takes everything, and selecting chat text never reaches the message box.
+const assert = require("node:assert/strict")
+const fs = require("node:fs"), path = require("node:path")
+const read = (f) => fs.readFileSync(path.join(__dirname, "../renderer", f), "utf8")
+const html = read("index.html"), long = read("long-text.js"), md = read("markdown.js"), css = read("polish.css"), select = read("chat-select.js"), live = read("app/live-events.js"), chat = read("app/chat.js")
+assert.ok(html.indexOf("markdown.js") < html.indexOf("long-text.js"), "loaded after markdown.js")
+assert.ok(/foldLongMessage/.test(long), "/foldLongMessage/"); assert.ok(/foldLongCode/.test(long), "/foldLongCode/"); assert.ok(/Show less/.test(long), "/Show less/")
+assert.ok(/!live[^\n]*foldLongCode/.test(md), "blocks stay open while the model writes")
+assert.ok(/typingPaint\(typing\.full\.slice[^\n]*, true\)/.test(live), "/typingPaint\\([^)]*true\\)/")
+assert.ok(/foldLongMessage/.test(chat), "/foldLongMessage/"); assert.ok(/\.lt-body/.test(chat), "edit and rewind read the text without the buttons")
+assert.ok(/selectionchange/.test(select), "/selectionchange/"); assert.ok(/setBaseAndExtent/.test(select), "/setBaseAndExtent/")
+assert.ok(!/addEventListener\("blur"/.test(select), "losing focus does not end the guard while the button is down")
+assert.ok(/\.composer, \.composer-foot[^{]*\{ user-select: none/.test(css), "/\\.composer, \\.composer-foot[^{]*\\{ user-select: none/")
+assert.ok(/\.composer textarea[^{]*\{ user-select: text/.test(css), "/\\.composer textarea[^{]*\\{ user-select: text/")
+// while the model writes: selected text stays selected and the chat keeps still
+assert.ok(/if \(!force && chatSelecting\(\)\)/.test(chat), "new words do not pull the chat down during a selection")
+assert.ok(/vibeAfterSelect\("history"/.test(live) && /vibeAfterSelect\("history"/.test(read("app.js")), "the redraw at the end of a run waits for the selection")
+assert.ok(/keepSelection\(el\)/.test(md), "the text being written keeps the selection")
+console.log("PASS long text folds, selection stays in the chat")

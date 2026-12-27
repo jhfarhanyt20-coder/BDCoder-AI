@@ -20,6 +20,7 @@ function glideStep() {
   chatGlide = 0
   const el = $("messages")
   if (!chatFollowing) return
+  if (chatSelecting()) { window.vibeChatGliding = false; return }
   // the steady spare space below the last line is not content: never glide into it
   // (gliding into it lifted the chat, and it dropped back when the space closed)
   const spare = window.vibeChatSteady && typeof window.vibeChatSteady.gap === "function" ? window.vibeChatSteady.gap() : 0
@@ -31,8 +32,15 @@ function glideStep() {
   el.scrollTop = Math.min(max, el.scrollTop + step)
   chatGlide = requestAnimationFrame(glideStep)
 }
+/** The user is selecting chat text, or has some selected: the chat keeps still. */
+function chatSelecting() { return !!(window.vibeChatSelecting && window.vibeChatSelecting()) }
 function scrollChat(force = false) {
   const el = $("messages")
+  if (!force && chatSelecting()) {
+    el.style.overflowAnchor = "auto" // something above changes: their place stays
+    requestAnimationFrame(updateJumpButton)
+    return
+  }
   if (force) {
     if (chatGlide) cancelAnimationFrame(chatGlide)
     chatGlide = 0
@@ -52,7 +60,7 @@ function scrollChat(force = false) {
 // "near" the bottom is not enough: one wheel step up used to count as near,
 // and the next streamed word pulled the chat back down.)
 var chatUserAway = false
-window.vibeChatFollowing = () => chatFollowing && !chatUserAway
+window.vibeChatFollowing = () => chatFollowing && !chatUserAway && !chatSelecting()
 {
   const el = $("messages")
   // The browser's own scroll anchoring helps only while the user reads further
@@ -91,6 +99,7 @@ window.vibeChatFollowing = () => chatFollowing && !chatUserAway
   // Scrolling up by hand stops following (and any glide) at once, before the
   // next streamed word could pull the chat back down.
   const stop = () => { chatFollowing = false; chatUserAway = true; window.vibeChatGliding = false; if (chatGlide) cancelAnimationFrame(chatGlide); chatGlide = 0; anchor() }
+  window.vibeChatLeave = stop
   // Scrolling inside a code block, tool output or thought box scrolls that box,
   // not the chat: it must not stop following.
   const innerScroller = (target) => {
@@ -127,6 +136,7 @@ window.addEventListener("resize", updateJumpButton)
 if (typeof ResizeObserver === "function") new ResizeObserver(updateJumpButton).observe($("composer"))
 if ($("jump-live")) {
   $("jump-live").onclick = () => {
+    if (chatSelecting()) window.getSelection().removeAllRanges()
     scrollChat(true)
     updateJumpButton()
   }
@@ -167,6 +177,7 @@ function addMsg(role, text, cls = "", images = []) {
     else bubble.textContent = text
   } else {
     bubble.textContent = text
+    if (role === "user" && window.foldLongMessage) window.foldLongMessage(bubble, text)
   }
   if (Array.isArray(images) && images.length) {
     const box = document.createElement("div")
@@ -722,7 +733,7 @@ function loadTimelinePreferences() {
 }
 let timelinePreferences = loadTimelinePreferences()
 function timelineCategory(name) {
-  if (["bash", "shell", "terminal", "exec", "command", "shellOutput", "shellInput", "shellList"].includes(name)) return "shell"
+  if (["bash", "shell", "terminal", "exec", "command", "shellOutput", "shellInput", "shellStop", "shellList"].includes(name)) return "shell"
   if (["edit", "write", "patch", "multiedit", "apply_patch", "write_file"].includes(name)) return "edits"
   if (["subagent", "task", "subagentResult", "subagentStatus", "subagentStop"].includes(name)) return "subagents"
   return "tools"
@@ -1134,7 +1145,7 @@ async function rewindChatTo(msg) {
   const sid = state.activeSessionID
   if (!sid) return false
   if (state.running) { alert("The agent is still running. Stop it first, then rewind."); return false }
-  const text = msg.dataset.text || msg.querySelector(".bubble")?.textContent || ""
+  const text = msg.dataset.text || msg.querySelector(".lt-body, .bubble:not(.long-text)")?.textContent || ""
   const messageID = msg.dataset.msgId || (await resolveUserMessageId(msg))
   if (!messageID) return false
   const ok = await showConfirm(
@@ -1157,7 +1168,7 @@ function beginEditMessage(msg) {
   if (msg.querySelector(".msg-edit-box")) return
   const bubble = msg.querySelector(".bubble")
   if (!bubble) return
-  const original = msg.dataset.text || bubble.textContent || ""
+  const original = msg.dataset.text || (bubble.querySelector(".lt-body") || bubble).textContent || ""
 
   const box = document.createElement("div")
   box.className = "msg-edit-box"

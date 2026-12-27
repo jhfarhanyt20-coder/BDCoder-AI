@@ -308,7 +308,7 @@ const TOOL_ROW_LABEL = {
   task: "Subagent", subagent: "Subagent", skill: "Skill", todowrite: "Plan",
   // Internal names (camelCase, dots, underscores) read as plain words.
   subagentStatus: "Subagent status", subagentResult: "Subagent result", subagentStop: "Stop subagent",
-  shellList: "Shells", shellOutput: "Shell output", shellInput: "Shell input",
+  shellList: "Shells", shellOutput: "Shell output", shellInput: "Shell input", shellStop: "Stop shell",
   crewChanges: "Review changes", crewMerge: "Merge changes", crewDiscard: "Discard changes",
   apply_patch: "Patch", multiedit: "Edit", diagnostics: "Diagnostics", playbook: "Playbook", memory: "Memory",
   video_generate: "Video", audio_speech: "Speech", audio_transcribe: "Transcribe",

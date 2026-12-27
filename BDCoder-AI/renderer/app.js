@@ -1311,7 +1311,9 @@ function finishCompaction(status, opts = {}) {
     // Canonical timeline: compaction checkpoints + fresh usage numbers.
     const sid = state.activeSessionID
     setTimeout(() => {
-      if (state.activeSessionID === sid && !state.running) renderSessionHistory(sid)
+      const redraw = () => { if (state.activeSessionID === sid && !state.running) renderSessionHistory(sid) }
+      if (window.vibeAfterSelect) window.vibeAfterSelect("history", redraw)
+      else redraw()
     }, 250)
   }
 }

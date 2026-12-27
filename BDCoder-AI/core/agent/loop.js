@@ -19,6 +19,7 @@ const todoGuard = require("./todo-guard")
 const midrun = require("./midrun")
 const designGuard = require("./design-guard")
 const { killHint } = require("./kill-help")
+const { stillRunningNote } = require("../tools/shell")
 
 /**
  * A tool call still being written by the model (partial JSON): which file it
@@ -1042,6 +1043,8 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
       out = String(out == null ? "" : out) + noteOutcome(shown, c.args, isError)
       // a program running as administrator: show the admin-prompt way to stop it
       out += killHint(shown, c.args, out)
+      // it stopped a program, but its own background shell still runs: say so
+      try { out += stillRunningNote(shown, c.args, ctx.engine && ctx.engine.listShells ? ctx.engine.listShells(session.id) : []) } catch {}
       verifyWatch.note(shown, c.args, isError, out)
       designWatch.note(shown, c.args, isError, out)
       todoWatch.note(shown, isError)
