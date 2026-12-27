@@ -68,8 +68,8 @@ class ChatPanel {
   html(webview, { mode = "chat", page = "" } = {}) {
     const nonce = crypto.randomBytes(16).toString("base64")
     const uri = (dir, file) => webview.asWebviewUri(this.vs.Uri.joinPath(this.d.extensionUri, dir, file))
-    const csp = `default-src 'none'; img-src ${webview.cspSource} data:; style-src ${webview.cspSource}; script-src 'nonce-${nonce}'; font-src ${webview.cspSource};`
-    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="${uri("media", "chat.css")}"><title>BDCoder</title></head>
+    const csp = `default-src 'none'; img-src ${webview.cspSource} data:; style-src ${webview.cspSource}; script-src 'nonce-${nonce}'; font-src ${webview.cspSource}; frame-src http://127.0.0.1:* http://localhost:*;`
+    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="${uri("media", "chat.css")}"><link rel="stylesheet" href="${uri("media", "parts.css")}"><title>BDCoder</title></head>
 <body data-mode="${mode}" data-page="${page}">
 <div class="top"><span class="status-dot off" id="dot"></span><span class="title" id="title">New chat</span>
 <button class="icon-btn" id="newChat" title="New chat">＋</button><button class="icon-btn chats-btn" id="historyBtn" title="Chats in this folder" data-label="Chats">☰ Chats</button><button class="icon-btn" id="settingsBtn" title="BDCoder settings">⚙</button></div>
@@ -89,7 +89,7 @@ class ChatPanel {
 <div class="menu model-menu hidden" id="modelMenu"><input class="menu-find" id="modelFind" type="text" placeholder="Find a model" aria-label="Find a model"><div class="menu-list" id="modelList" role="menu"></div><div class="menu-foot"><label><span>Thinking</span><select id="thinking" title="Thinking level"></select></label><label><span>Answer style</span><select id="style" title="Answer style"></select></label></div></div></div>
 <div class="menu rw-menu hidden" id="rwMenu" role="menu"></div>
 <div class="viewer hidden" id="viewer" role="dialog" aria-label="Picture"><img id="viewerImg" alt=""><button class="round" id="viewerClose" type="button" title="Close"></button></div>
-<script nonce="${nonce}" src="${uri("media", "app/purify.min.js")}"></script><script nonce="${nonce}" src="${uri("media", "app/marked.min.js")}"></script><script nonce="${nonce}" src="${uri("media", "app/markdown.js")}"></script><script nonce="${nonce}" src="${uri("media", "app/icons.js")}"></script><script nonce="${nonce}" src="${uri("lib", "render.js")}"></script><script nonce="${nonce}" src="${uri("media", "settings.js")}"></script><script nonce="${nonce}" src="${uri("media", "chat.js")}"></script>
+<script nonce="${nonce}" src="${uri("media", "app/purify.min.js")}"></script><script nonce="${nonce}" src="${uri("media", "app/marked.min.js")}"></script><script nonce="${nonce}" src="${uri("media", "app/markdown.js")}"></script><script nonce="${nonce}" src="${uri("media", "app/icons.js")}"></script>${["long-text.js", "thought-line.js", "visual-card.js"].map((f) => `<script nonce="${nonce}" src="${uri("media", "app/" + f)}"></script>`).join("")}<script nonce="${nonce}" src="${uri("lib", "render.js")}"></script><script nonce="${nonce}" src="${uri("media", "settings.js")}"></script><script nonce="${nonce}" src="${uri("media", "chat.js")}"></script>
 </body></html>`
   }
   post(type, data = {}) { if (this.view) this.view.webview.postMessage({ type, ...data }) }
@@ -117,7 +117,11 @@ class ChatPanel {
     this.postStatus()
     if (!this.d.client.agent) return
     try {
-      this.info = await this.d.client.call("info", { directory: this.folder() })
+      // the page for live previews; a remote window reaches it through VS Code's own tunnel
+      const frame = await require("./visual-frame").frameUrl()
+      const seen = frame && this.vs.env.asExternalUri ? String(await this.vs.env.asExternalUri(this.vs.Uri.parse(frame))) : frame
+      this.post("visualFrame", { url: seen })
+      this.info = await this.d.client.call("info", { directory: this.folder(), visuals: !!seen })
       this.post("info", { info: this.info })
       this.post("composer", { composer: this.composerView() })
       if (this.sessionId) await this.open(this.sessionId)

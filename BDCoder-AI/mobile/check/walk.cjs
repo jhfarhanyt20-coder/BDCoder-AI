@@ -45,9 +45,10 @@ async function main() {
   const until = async (what, code, ms = 20000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await js(code)) { console.log("OK  " + what); return } await wait(150) } shot("failed"); throw new Error("Not seen: " + what + "\n" + (await js("document.body.innerText"))) }
   const type = (t) => js(`(()=>{const i=document.getElementById("input");i.value=${JSON.stringify(t)};i.dispatchEvent(new Event("input"));document.getElementById("send").click()})()`)
 
-  console.log("phone:", await js("[BDNative.deviceName(), BDNative.version(), navigator.userAgent].join(' | ')"))
+  console.log("phone:", await js("[document.title, navigator.userAgent].join(' | ')"))
   await wait(1500)
   shot("connect")
+  if (await js("!!document.getElementById('old')")) { console.log("OK  a very old phone is told what to update"); return }
   await js(`document.querySelector('[data-do=lang]').innerText==='বাংলা' && document.querySelector('[data-do=lang]').click()`)
   shot("connect-bangla")
 
@@ -64,7 +65,7 @@ async function main() {
   shot("chats")
   await js(`document.querySelector('[data-do=new]').click()`)
   await type("দামের ঘরটা মোবাইলে ঠিক করে দাও")
-  await until("thinking runs live", `!!document.querySelector(".shine")`)
+  await until("thinking runs live", `!!document.querySelector(".thought.live .th-line > span")?.textContent`)
   shot("thinking")
   await until("the permission card", `!!document.querySelector("[data-say=once]")`)
   await wait(400)
@@ -82,6 +83,10 @@ async function main() {
   await until("the answer", `!!document.querySelector(".md .code")`)
   await wait(700)
   shot("answer")
+  await until("the live preview runs", `(document.querySelector(".visual-card .vis-body")||{style:{}}).style.height.endsWith("px")`)
+  if (await js(`[BDNative.key(), BDNative.get("x", "pcs"), BDNative.version("")].filter(Boolean).length`)) throw new Error("the phone answers without the key")
+  await js(`document.querySelector(".visual-card").scrollIntoView({block:"center"})`); await wait(900)
+  shot("preview")
   await js(`document.getElementById("model").click()`)
   await until("the models", `document.querySelectorAll("[data-model]").length === 2`)
   await wait(400)

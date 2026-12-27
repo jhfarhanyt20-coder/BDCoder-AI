@@ -4,17 +4,18 @@
 // A frame exists only while its card is near the screen, so a long chat with
 // many previews stays light.
 ;(function () {
-  const FRAME = "bdcoder-visual://frame/"
+  const frameUrl = () => window.visualFrameUrl || "bdcoder-visual://frame/" // the VS Code panel and the phone have their own
+  const say = (s) => (window.longTextWords ? window.longTextWords(s) : s)
   const MAX = 900
   const cards = new Map() // frame window -> card
   const near = typeof IntersectionObserver === "function"
-    ? new IntersectionObserver((list) => { for (const e of list) (e.isIntersecting ? start : stop)(e.target) }, { root: document.getElementById("messages"), rootMargin: "700px 0px" })
+    ? new IntersectionObserver((list) => { for (const e of list) (e.isIntersecting ? start : stop)(e.target) }, { root: document.getElementById("messages") || document.getElementById("main") || document.getElementById("page"), rootMargin: "700px 0px" })
     : null
 
   const NAMES = { bg: "--bg-main", panel: "--panel", "panel-2": "--panel-2", text: "--text", muted: "--muted", line: "--border", accent: "--logo-1" }
   function theme() {
     const css = getComputedStyle(document.documentElement)
-    const out = { scheme: document.documentElement.dataset.theme === "light" ? "light" : "dark" }
+    const out = { scheme: document.documentElement.dataset.theme === "light" || /^vscode-(high-contrast-)?light$/.test(document.body.dataset.vscodeThemeKind || "") ? "light" : "dark" }
     for (const [k, v] of Object.entries(NAMES)) { const c = css.getPropertyValue(v).trim(); if (c) out[k] = c }
     return out
   }
@@ -25,7 +26,7 @@
     frame.setAttribute("sandbox", "allow-scripts")
     frame.setAttribute("referrerpolicy", "no-referrer")
     frame.title = card.dataset.title || "Preview"
-    frame.src = FRAME
+    frame.src = frameUrl()
     card._frame = frame
     card.querySelector(".vis-body").replaceChildren(frame)
     cards.set(frame.contentWindow, card)
@@ -76,8 +77,9 @@
     // only after the user's own click in this frame
     if (typeof m.ask === "string" && document.activeElement === card._frame && navigator.userActivation?.isActive !== false) fill(m.ask.trim().slice(0, 2000))
   })
-  new MutationObserver(() => { const t = theme(); for (const win of cards.keys()) win.postMessage({ theme: t }, "*") })
-    .observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] })
+  const colours = new MutationObserver(() => { const t = theme(); for (const win of cards.keys()) win.postMessage({ theme: t }, "*") })
+  colours.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] })
+  colours.observe(document.body, { attributes: true, attributeFilter: ["data-vscode-theme-kind"] })
 
   function button(name, label, onclick) {
     const b = document.createElement("button")
@@ -98,11 +100,11 @@
     const name = document.createElement("span")
     name.className = "vis-title"
     name.textContent = title
-    const copy = button("vis-copy", "Copy code", async () => {
-      try { await navigator.clipboard.writeText(card._code); copy.textContent = "Copied" } catch { copy.textContent = "Could not copy" }
-      setTimeout(() => { copy.textContent = "Copy code" }, 1400)
+    const copy = button("vis-copy", say("Copy code"), async () => {
+      try { await navigator.clipboard.writeText(card._code); copy.textContent = say("Copied") } catch { copy.textContent = "Could not copy" }
+      setTimeout(() => { copy.textContent = say("Copy code") }, 1400)
     })
-    head.append(name, button("vis-again", "Restart", () => { stop(card); card._stuck = false; note(card, ""); start(card) }), copy)
+    head.append(name, button("vis-again", say("Restart"), () => { stop(card); card._stuck = false; note(card, ""); start(card) }), copy)
     const body = document.createElement("div")
     body.className = "vis-body"
     const err = document.createElement("div")
@@ -110,6 +112,15 @@
     err.hidden = true
     err.append(document.createElement("span"), button("vis-fix", "Ask to fix", () => fill(`The preview "${title}" has an error: ${err.textContent.replace(/^This preview has an error: |Ask to fix$/g, "")}. Fix it and show it again.`)))
     card.append(head, body, err)
+    return card
+  }
+
+  /** A card for a place of its own (VS Code panel, phone). */
+  window.makeVisualCard = (input) => {
+    const card = make(String((input && input.title) || "Preview").slice(0, 120), String((input && input.code) || ""))
+    // starts once it is in the page: near() looks at its place there
+    if (near) near.observe(card)
+    else requestAnimationFrame(() => start(card))
     return card
   }
 

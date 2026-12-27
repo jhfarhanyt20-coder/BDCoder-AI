@@ -140,7 +140,7 @@ its stdin is closed.
 
 | Method | Params | Answer |
 |---|---|---|
-| `agent.info` | `{ directory? }` | `{ version, home, models: { providers: [{ provider, label, hasKey, models: [{ key, label, isDefault }] }], fallbacks: [{ key, label, models }] }, styles, access, thinking, settings, settingsList }` |
+| `agent.info` | `{ directory?, visuals? }` (`visuals: true`: this client draws `show_visual` previews itself) | `{ version, home, models: { providers: [{ provider, label, hasKey, models: [{ key, label, isDefault }] }], fallbacks: [{ key, label, models }] }, styles, access, thinking, settings, settingsList }` |
 | `agent.models` | `{}` | `models` as above |
 | `agent.sessions` | `{ dir?, limit? }` | `[{ id, title, dir, profile, updated, busy }]`, newest first |
 | `agent.open` | `{ sessionId }` | `{ id, title, profile, access, planMode, style, todos, busy, items, permissions, forms, queued }`; also subscribes to its events |

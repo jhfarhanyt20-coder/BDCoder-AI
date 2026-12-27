@@ -2,9 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ws:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ws:; frame-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>BDCoder Remote</title>
+  <link rel="stylesheet" href="lib/parts.css">
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -36,6 +37,11 @@
   <script src="lib/render.js"></script>
   <script src="link.js"></script>
   <script src="words.js"></script>
+  <script src="words-lib.js"></script>
+  <script src="lib/long-text.js"></script>
+  <script src="lib/thought-line.js"></script>
+  <script src="lib/visual-card.js"></script>
   <script src="app.js"></script>
+  <script src="old.js"></script>
 </body>
 </html>

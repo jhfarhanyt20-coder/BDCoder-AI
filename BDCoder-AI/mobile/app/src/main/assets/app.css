@@ -1,4 +1,5 @@
-:root { color-scheme: dark; --bg: #0a0a0b; --card: #151517; --card2: #1e1e21; --line: #2a2a2e; --text: #ececee; --soft: #a3a3ab; --accent: #ff9d42; --on-accent: #1d1003; --bad: #ff7a70; --good: #58c78a; }
+:root { --bg-main: var(--bg); --panel: var(--card); --panel-2: var(--card2); --border: var(--line); --muted: var(--soft); --hover: var(--card2); --logo-1: var(--accent); --shine: var(--accent);
+  color-scheme: dark; --bg: #0a0a0b; --card: #151517; --card2: #1e1e21; --line: #2a2a2e; --text: #ececee; --soft: #a3a3ab; --accent: #ff9d42; --on-accent: #1d1003; --bad: #ff7a70; --good: #58c78a; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
@@ -65,9 +66,9 @@ input:not([type=radio], [type=checkbox], [type=file]) { display: block; width: 1
 .md code { padding: 1px 5px; border-radius: 6px; background: var(--card2); font: .88em/1.5 ui-monospace, monospace; }
 .md blockquote { padding-inline-start: 12px; border-inline-start: 1px solid var(--soft); color: var(--soft); }
 .code { position: relative; margin: 0 0 10px; border: 1px solid var(--line); border-radius: 12px; background: #050506; }
-.code pre { margin: 0; padding: 12px 14px; overflow-x: auto; }
+.code pre { margin: 0; padding: 4px 14px 12px; overflow-x: auto; }
 .code code { padding: 0; background: none; font-size: 13.5px; white-space: pre; }
-.copy { position: absolute; inset-block-start: 6px; inset-inline-end: 6px; padding: 5px 12px; border-radius: 8px; background: var(--card2); color: var(--soft); font-size: 13px; }
+.copy { display: block; margin: 6px 6px 0 auto; padding: 5px 12px; border-radius: 8px; background: var(--card2); color: var(--soft); font-size: 13px; }
 .wide { overflow-x: auto; margin-bottom: 10px; } .wide td, .wide th { padding: 6px 10px; border: 1px solid var(--line); text-align: start; }
 .note { color: var(--soft); font-size: 14px; text-align: center; overflow-wrap: anywhere; }
 .note.error { padding: 10px 14px; border-radius: 12px; background: rgb(255 122 112 / .12); color: var(--bad); text-align: start; }
@@ -84,8 +85,10 @@ input:not([type=radio], [type=checkbox], [type=file]) { display: block; width: 1
 .step.running .s-mark { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); animation: breathe .8s ease-in-out infinite alternate; }
 .s-more { max-height: 300px; margin: 2px 0 8px; padding: 10px 12px; border-radius: 10px; background: var(--card); font-size: 14px; color: var(--soft); white-space: pre-wrap; overflow: auto; overflow-wrap: anywhere; }
 .mono { font: 12.5px/1.5 ui-monospace, monospace; }
-.live { overflow: hidden; min-height: 36px; display: flex; align-items: center; justify-content: flex-end; font-size: 14px; }
-.shine { flex: none; min-width: 100%; white-space: nowrap; color: transparent; background: linear-gradient(100deg, #77777f 40%, #ffd3a3 50%, #77777f 60%) 0 0 / 220% 100%; background-clip: text; -webkit-background-clip: text; animation: shine 1.7s linear infinite; }
+.thought.live .thought-head { min-height: 36px; gap: 10px; font-size: 14px; }
+.thought.live .th-label { font-weight: 500; }
+.lt-toggle, .vis-btn { min-height: 40px; font-size: 14px; }
+.code.lt-code > .lt-bar { border-top: 1px solid var(--line); }
 #wait { display: flex; gap: 6px; padding: 6px 2px; }
 #wait i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: breathe .7s ease-in-out infinite alternate; }
 #wait i:nth-child(2) { animation-delay: .2s; } #wait i:nth-child(3) { animation-delay: .4s; }
@@ -136,7 +139,8 @@ legend { padding: 0 0 6px; }
 .toast { position: fixed; inset: auto 20px 110px; z-index: 9; padding: 12px 16px; border-radius: 14px; background: #2c2c31; text-align: center; animation: rise .2s; }
 
 @keyframes breathe { from { opacity: .35; } to { opacity: 1; } }
-@keyframes shine { from { background-position: 110% 0; } to { background-position: -110% 0; } }
 @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { *, ::before { animation-duration: 0s !important; } .shine { color: var(--soft); background: none; } }
+@media (prefers-reduced-motion: reduce) { *, ::before { animation-duration: 0s !important; } }
 @media (min-width: 720px) { #page, #compose, #cards { width: 100%; max-width: 760px; margin-inline: auto; } }
+
+#old { padding: 48px 20px; } #old h1 { margin-bottom: 16px; font-size: 24px; } #old p { margin-bottom: 16px; }

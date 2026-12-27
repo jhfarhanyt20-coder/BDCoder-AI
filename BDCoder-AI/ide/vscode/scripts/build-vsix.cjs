@@ -21,12 +21,15 @@ for (const name of ["frames.js", "peer.js"]) {
 // The desktop app's own chat helpers, used unchanged in the panel: line icons,
 // safe markdown, and the marked / DOMPurify copies the app ships in renderer/vendor.
 const renderer = path.resolve(ext, "..", "..", "renderer")
-const APP_FILES = [["icons.js", "icons.js"], ["markdown.js", "markdown.js"], ["vendor/marked.min.js", "marked.min.js"], ["vendor/purify.min.js", "purify.min.js"]]
+const APP_FILES = [["icons.js", "icons.js"], ["markdown.js", "markdown.js"], ["long-text.js", "long-text.js"], ["thought-line.js", "thought-line.js"], ["visual-card.js", "visual-card.js"], ["vendor/marked.min.js", "marked.min.js"], ["vendor/purify.min.js", "purify.min.js"]]
 fs.mkdirSync(path.join(ext, "media", "app"), { recursive: true })
 for (const [from, to] of APP_FILES) {
   fs.copyFileSync(path.join(renderer, from), path.join(ext, "media", "app", to))
   console.log(`synced media/app/${to}`)
 }
+// The page a live preview runs in (core/visual.js), served by lib/visual-frame.js
+fs.copyFileSync(path.resolve(core, "..", "visual.js"), path.join(ext, "lib", "visual.js"))
+console.log("synced lib/visual.js")
 const pkgFile = path.join(ext, "package.json")
 const pkg = JSON.parse(fs.readFileSync(pkgFile, "utf8"))
 pkg.contributes.configuration = require("../lib/settings-map").contribution()

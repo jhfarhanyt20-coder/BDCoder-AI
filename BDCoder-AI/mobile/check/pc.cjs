@@ -27,6 +27,7 @@ const model = http.createServer((req, res) => {
     for (const w of "দোকানের পাতাটা আগে দেখি, তারপর দামের ঘরটা ঠিক করি। ".split(" ")) { say({ reasoning_content: w + " " }); await wait(60) }
     const after = messages.length - messages.findLastIndex((m) => m.role === "user")
     if (after === 1) return call("read", { path: "index.html" })
+    if (after === 5) return call("show_visual", { title: "দামের ঘরের নমুনা", code: '<style>.p{padding:18px;border-radius:14px;background:var(--panel);display:flex;justify-content:space-between;align-items:center}.p b{font-size:22px;color:var(--accent)}</style><div class="p"><span>জুতা</span><b id="t"></b></div><p><button onclick="askChat(\'এই নমুনাটা রাখো\')">এটা রাখো</button></p><script>document.getElementById("t").textContent="৳ "+(1200).toLocaleString("bn")</script>' })
     if (after < 5) return call("bash", { command: "npm publish --dry-run" })
     for (const w of "ঠিক করে দিয়েছি। **দামের ঘর** এখন ঠিক জায়গায় আছে।\n\n- মোবাইলে মাপ ঠিক হয়েছে\n- বোতামের রং বদলেছে\n\n```css\n.price { font-size: 18px; }\n```\n".split(/(?<= )/)) { say({ content: w }); await wait(50) }
     end("stop")

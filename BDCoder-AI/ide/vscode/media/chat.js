@@ -70,7 +70,7 @@
   }
 
   // ---------- transcript (the app's markup) ----------
-  const cache = []
+  const visuals = new Map() // call id -> live preview card (kept, so it does not start again)
   const STATE_MARK = { running: "●", done: "✓", error: "✕", stopped: "■" }
   function itemHtml(it, i) {
     if (it.kind === "user") {
@@ -78,13 +78,13 @@
       const more = it.imagesLeftOut ? `<span class="pics-more">${it.imagesLeftOut} older picture${it.imagesLeftOut === 1 ? "" : "s"} not shown</span>` : ""
       return `<div class="msg user">${pics || more ? `<div class="pics">${pics}${more}</div>` : ""}${it.text ? `<div class="bubble">${esc(it.text)}</div>` : ""}<div class="msg-meta">${it.text ? `<button class="meta-btn" type="button" data-copyitem="${i}" title="Copy">${icon("copy")}</button>` : ""}<button class="meta-btn" type="button" data-rewind="${i}" title="Rewind to here" aria-haspopup="menu">${icon("rewind")}</button></div></div>`
     }
-    if (it.kind === "assistant") return it.text ? `<div class="msg assistant"><div class="bubble md">${md(it.text)}</div><div class="msg-meta"><button class="meta-btn" type="button" data-copyitem="${i}" title="Copy">${icon("copy")}</button></div></div>` : ""
+    if (it.kind === "assistant") return it.text ? `<div class="msg assistant"${state.busy && it === state.current ? " data-writing" : ""}><div class="bubble md">${md(it.text)}</div><div class="msg-meta"><button class="meta-btn" type="button" data-copyitem="${i}" title="Copy">${icon("copy")}</button></div></div>` : ""
     if (it.kind === "thinking") {
-      // Live: a compact box with the newest 3 lines rising and fading at the top.
-      // Done: one line "Thought for Ns" that opens on click (like the app).
+      // Live: one line whose words glide left (renderer/thought-line.js); the
+      // text goes in after drawing. Done: "Thought for Ns". A click opens either.
       const open = R.thoughtOpen(it)
       const secs = it.live ? Math.max(0, Math.round((Date.now() - (it.startedAt || Date.now())) / 1000)) : 0
-      return `<div class="thought${it.live ? " live" : ""}${open ? " open" : ""}" data-i="${i}"><div class="thought-head" data-think="${i}"><span class="th-label">${esc(R.thoughtLabel(it))}</span><span class="th-dur" data-since="${it.live ? it.startedAt || "" : ""}">${it.live ? secs + "s" : ""}</span><span class="th-chev">▸</span></div><div class="th-body">${esc(it.text)}</div></div>`
+      return `<div class="thought${it.live ? " live" : ""}${open ? " open" : ""}" data-i="${i}"><div class="thought-head" data-think="${i}">${it.live ? window.thoughtLineHtml(esc(R.thoughtLabel(it))) : `<span class="th-label">${esc(R.thoughtLabel(it))}</span>`}<span class="th-dur" data-since="${it.live ? it.startedAt || "" : ""}">${it.live ? secs + "s" : ""}</span>${it.live ? window.thoughtLineRun : ""}<span class="th-chev">▸</span></div><div class="th-body">${it.live ? "" : esc(it.text)}</div></div>`
     }
     if (it.kind === "notice") return `<div class="msg notice">${esc(it.text)}</div>`
     if (it.kind === "error") return `<div class="msg error">${esc(it.text)}</div>`
@@ -96,12 +96,13 @@
       const open = it.open === undefined ? composer.showDetails && it.status !== "running" : it.open
       const ic = icon(window.VcIcons ? window.VcIcons.toolIcon(it.name) : "tool") || "🔧"
       const mark = it.status === "running" ? "●" : it.status === "error" ? "✕" : it.status === "stopped" ? "■" : "✓"
-      return `<div class="act tool ${cls}${open ? " open" : ""}${/^(bash|shell)$/.test(it.name) ? " shell" : ""}" data-i="${i}"><div class="act-head" data-acti="${i}"><span class="act-ic has-vc-icon">${ic}</span><span class="act-title">${esc(label)}</span><span class="act-sub" title="${esc(subj)}">${esc(subj)}</span>${it.autoApproved ? `<span class="act-auto">auto-approved</span>` : ""}<span class="act-state">${esc(mark)}</span></div>${it.output ? `<pre class="act-body">${esc(it.output)}</pre>` : ""}</div>`
+      return `<div class="act tool ${cls}${open ? " open" : ""}${/^(bash|shell)$/.test(it.name) ? " shell" : ""}" data-i="${i}"><div class="act-head" data-acti="${i}"><span class="act-ic has-vc-icon">${ic}</span><span class="act-title">${esc(label)}</span><span class="act-sub" title="${esc(subj)}">${esc(subj)}</span>${it.autoApproved ? `<span class="act-auto">auto-approved</span>` : ""}<span class="act-state">${esc(mark)}</span></div>${it.output && !(it.name === "show_visual" && it.status !== "error") ? `<pre class="act-body">${esc(it.output)}</pre>` : ""}</div>`
     }
     return ""
   }
   const groupView = new Map() // first item index -> { collapsed, showAll }
   function blockHtml(b) {
+    if (b.kind === "visual") return `<div class="visual-place" data-visual="${esc(state.items[b.index].id || b.index)}"></div>`
     if (b.kind === "single") return itemHtml(state.items[b.index], b.index)
     const key = b.indexes[0]
     const gv = groupView.get(key) || {}
@@ -109,6 +110,16 @@
     const trim = hidden > 2 && !gv.showAll
     const rows = b.indexes.map((i, n) => (trim && n < hidden ? "" : itemHtml(state.items[i], i))).join("")
     return `<div class="used-group timeline-group steps-visible${b.running ? " is-running" : ""}${b.failed ? " has-failed" : ""}${gv.collapsed ? " collapsed" : ""}" data-group="${key}"><button type="button" class="used-head" data-grouphead="${key}" aria-expanded="${!gv.collapsed}"><span class="used-n">${b.steps} step${b.steps === 1 ? "" : "s"}</span><span class="used-names">${esc(b.labels.join(" · "))}</span><span class="used-chev">▾</span></button>${trim && !gv.collapsed ? `<button type="button" class="steps-more" data-showall="${key}">Show ${hidden} earlier step${hidden === 1 ? "" : "s"}</button>` : ""}<div class="used-list">${rows}</div></div>`
+  }
+  /** What a block needs beyond its markup: a live preview, and folding of long text (renderer/long-text.js). */
+  function finish(wrap, it) {
+    if (!it) return
+    if (it.name === "show_visual") {
+      const key = it.id || it
+      if (!visuals.has(key)) visuals.set(key, window.makeVisualCard(it.args))
+      wrap.firstElementChild.append(visuals.get(key))
+    } else if (it.kind === "user" && it.text) window.foldLongMessage(wrap.querySelector(".bubble"), it.text)
+    else if (it.kind === "assistant" && !wrap.querySelector("[data-writing]")) window.foldLongBoxes(wrap)
   }
   function renderChat() {
     const box = $("main")
@@ -120,18 +131,25 @@
     const blocks = R.timelineBlocks(state.items, state.busy)
     for (let b = 0; b < blocks.length; b++) {
       const html = blockHtml(blocks[b])
-      if (cache[b] === html && list.children[b]) continue
-      cache[b] = html
+      if (list.children[b] && list.children[b]._html === html) continue
       const wrap = document.createElement("div")
       wrap.className = "item"
+      wrap._html = html
       wrap.innerHTML = html
+      finish(wrap, state.items[blocks[b].index])
       if (list.children[b]) list.replaceChild(wrap, list.children[b])
       else list.appendChild(wrap)
     }
     while (list.children.length > blocks.length) list.removeChild(list.lastChild)
-    cache.length = blocks.length
-    // The live thinking box always shows its newest lines.
-    for (const b of list.querySelectorAll(".thought.live .th-body")) b.scrollTop = b.scrollHeight
+    for (const el of list.querySelectorAll(".thought.live")) {
+      const it = state.items[Number(el.dataset.i)]
+      if (!it) continue
+      window.thoughtLineSet(el, it.text)
+      const body = el.querySelector(".th-body")
+      const follow = body.scrollHeight - body.scrollTop - body.clientHeight < 24
+      if (body.textContent.length !== it.text.length) body.append(it.text.slice(body.textContent.length))
+      if (follow) body.scrollTop = body.scrollHeight
+    }
     // Working dots while the agent has not answered yet (the app's waiting bubble).
     const last = state.items[state.items.length - 1]
     $("working").classList.toggle("hidden", !(state.busy && (!last || last.kind === "user" || last.kind === "notice")))
@@ -484,11 +502,9 @@
   function toggleItem(i) {
     const it = state.items[i]
     if (!it) return
-    if (it.kind === "thinking" && it.live) return // the live box stays compact; it folds by itself when thinking ends
     const el = document.querySelector(`[data-i="${i}"]`)
     const now = el ? el.classList.contains("open") : false
     it.open = !now
-    cache.length = 0
     schedule()
   }
 
@@ -509,7 +525,6 @@
       if (gh.dataset.showall !== undefined) gv.showAll = true
       else gv.collapsed = !gv.collapsed
       groupView.set(key, gv)
-      cache.length = 0
       return schedule()
     }
     const head = e.target.closest("[data-think], [data-acti]")
@@ -629,11 +644,12 @@
     switch (m.type) {
       case "status": { const was = status.connected && status.agent; status = m.status || {}; renderStatus(); if (!was && status.connected && status.agent && !state.sessionId) post("history"); break }
       case "info": info = { ...info, ...m.info }; renderPickers(); break
-      case "composer": composer = { ...composer, ...m.composer }; renderPickers(); cache.length = 0; schedule(); break
+      case "visualFrame": window.visualFrameUrl = m.url; break
+      case "composer": composer = { ...composer, ...m.composer }; renderPickers(); schedule(); break
       case "session":
         closeMenus()
         if (m.session.id !== state.sessionId) voiceDrop()
-        state = R.stateFromSession(m.session); cache.length = 0; groupView.clear(); $("items").innerHTML = ""
+        state = R.stateFromSession(m.session); visuals.clear(); groupView.clear(); $("items").innerHTML = ""
         if (m.session.access || m.session.planMode !== undefined) composer.mode = m.session.planMode ? "plan" : m.session.access || "ask"
         if (m.session.style) composer.style = m.session.style
         if (m.session.model !== undefined) composer.model = m.session.model
@@ -642,7 +658,7 @@
         if (view === "history") renderHistory()
         renderRecent()
         break
-      case "blank": voiceDrop(); ctx = null; renderCtx(); state = R.emptyState(null); cache.length = 0; groupView.clear(); $("items").innerHTML = ""; renderChat(); renderRecent(); post("history"); break
+      case "blank": voiceDrop(); ctx = null; renderCtx(); state = R.emptyState(null); visuals.clear(); groupView.clear(); $("items").innerHTML = ""; renderChat(); renderRecent(); post("history"); break
       case "event":
         if (m.event && m.event.sessionId && state.sessionId && m.event.sessionId !== state.sessionId) break
         if (m.event.type === "context.usage") { ctx = m.event; renderCtx(); break }

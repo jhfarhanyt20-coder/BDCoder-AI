@@ -14,6 +14,9 @@
   --ok: var(--vscode-testing-iconPassed, #3fb950);
   --danger: var(--vscode-errorForeground);
   --accent: var(--vscode-textLink-foreground);
+  --bg-main: var(--vscode-editor-background);
+  --logo-1: var(--vscode-textLink-foreground);
+  --shine: var(--vscode-textLink-foreground);
   --mono: var(--vscode-editor-font-family, Consolas, monospace);
 }
 * { box-sizing: border-box; }
@@ -99,7 +102,7 @@ button:focus-visible, select:focus-visible, textarea:focus, input:focus { outlin
 .working span:nth-child(2) { animation-delay: .15s; } .working span:nth-child(3) { animation-delay: .3s; }
 @keyframes vc-working-dots { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
 
-/* ---------- "Thinking" box: live = newest 3 lines rising and fading; done = "Thought for Ns" ---------- */
+/* ---------- thoughts: live = one moving line (parts.css); done = "Thought for Ns" ---------- */
 .thought { margin: 0; }
 .thought-head { display: inline-flex; align-items: center; gap: 7px; padding: 3px 8px 3px 2px; border-radius: 7px; color: var(--muted); font-size: 12px; cursor: pointer; user-select: none; }
 .thought-head:hover { background: var(--hover); color: var(--text); }
@@ -109,17 +112,6 @@ button:focus-visible, select:focus-visible, textarea:focus, input:focus { outlin
 .thought.open .th-chev { transform: rotate(90deg); }
 .th-body { display: none; margin: 4px 0 2px; padding: 6px 12px; border-left: 2px solid var(--border); color: var(--muted); font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; max-height: 320px; overflow: auto; scroll-behavior: auto; }
 .thought.open .th-body { display: block; }
-.thought.live .th-chev { display: none; }
-.thought.live .th-body {
-  display: block; max-height: calc(1.6em * 3); overflow: hidden;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 45%, #000 100%);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 45%, #000 100%);
-}
-.thought.live .th-label {
-  background: linear-gradient(90deg, var(--muted) 0%, var(--text-strong) 50%, var(--muted) 100%);
-  background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: vc-shimmer 1.6s linear infinite;
-}
 @keyframes vc-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 
 /* ---------- activity rows (tools, shell) ---------- */
@@ -341,7 +333,7 @@ textarea.input::placeholder { color: var(--vscode-input-placeholderForeground); 
 /* Reduced motion: no moving bands, dots or sweeps (the app does the same). */
 @media (prefers-reduced-motion: reduce) {
   .msg, .perm-card, .q-card { animation: none; }
-  .thought.live .th-label, body.agent-running .act.running .act-title { animation: none; background: none; color: var(--text); }
+  body.agent-running .act.running .act-title { animation: none; background: none; color: var(--text); }
   body.agent-running .act.running .act-head::after { display: none; }
   .act.running .act-state, .session-list li.is-running .left, .todo-item.active .tk-box::before, .working span, .voice-btn.working { animation: none; }
 }

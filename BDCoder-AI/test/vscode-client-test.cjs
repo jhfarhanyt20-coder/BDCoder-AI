@@ -172,6 +172,9 @@ async function main() {
     assert.strictEqual(R.rowSubtitle("read", { path: "C:/p/src/a.js", limit: 5 }, "C:/p", 1234), "src/a.js · first 5 lines · 1.2s", "Read · first 5 lines, like the app")
     assert.strictEqual(R.rowSubtitle("read", { path: "a.js", offset: 40, limit: 41 }), "a.js · lines 40–80")
     assert.strictEqual(R.rowSubtitle("bash", { command: "npm test" }, "", 80), "npm test · 80ms")
+    const shown = { kind: "tool", name: "show_visual", status: "done", args: { title: "Box", code: "<b>x</b>" } }
+    assert.deepStrictEqual(R.timelineBlocks([{ kind: "tool", name: "read", status: "done" }, shown, { kind: "tool", name: "read", status: "done" }, { kind: "assistant", text: "a" }], false).map((b) => b.kind), ["group", "visual", "single"], "a live preview sits after its steps")
+    assert.deepStrictEqual(R.timelineBlocks([{ ...shown, status: "error" }], false).map((b) => b.kind), ["group"], "a refused preview is only a step")
     const blocks = R.timelineBlocks([{ kind: "user" }, { kind: "thinking", live: true }, { kind: "tool", name: "read", status: "done" }, { kind: "tool", name: "bash", status: "running" }], true)
     assert.deepStrictEqual(blocks.map((b) => b.kind), ["single", "group"])
     assert.deepStrictEqual([blocks[1].steps, blocks[1].labels, blocks[1].running], [2, ["Read", "Shell"], true], "\"2 steps · Read · Shell\", running")
@@ -238,8 +241,9 @@ async function main() {
     for (const [why, ev] of Object.entries(ends)) {
       const z = R.emptyState({ id: "z" })
       R.applyEvent(z, { type: "reasoning.delta", delta: "a", time: 1000 })
-      z.items[0].open = true // even if it had been opened while live
-      assert.strictEqual(R.thoughtOpen(z.items[0]), false, "the live box is never 'open'")
+      assert.strictEqual(R.thoughtOpen(z.items[0]), false, "a live thought is one line")
+      z.items[0].open = true
+      assert.strictEqual(R.thoughtOpen(z.items[0]), true, "a click shows all of it while it runs")
       R.applyEvent(z, { ...ev, time: 4000 })
       const t = z.items.find((i) => i.kind === "thinking")
       assert.strictEqual(t.live, false, why + " ends the thought")
@@ -696,7 +700,7 @@ async function main() {
       assert.ok(html.includes(`media/app/${to}`), `${to} is loaded in the panel`)
     }
     for (const cls of ["thought", "th-label", "th-body", "act-head", "act-title", "act-ic", "session-list", "is-running", "agent-running", "perm-card", "q-card"]) assert.ok(chatSrc.includes(cls) || fs.readFileSync(path.join(ext, "media", "chat.css"), "utf8").includes(cls), "app markup class " + cls)
-    const css = fs.readFileSync(path.join(ext, "media", "chat.css"), "utf8")
+    const css = ["chat.css", "parts.css"].map((f) => fs.readFileSync(path.join(ext, "media", f), "utf8")).join("\n")
     for (const k of ["vc-shimmer", "vc-sweep", "mask-image", "prefers-reduced-motion"]) assert.ok(css.includes(k), "running / thinking animation " + k)
     assert.ok(html.includes('id="mic"'), "mic button in the composer")
     await wv.send({ type: "voice", action: "start" })
@@ -940,7 +944,7 @@ async function main() {
       const src = fs.readFileSync(path.join(ext, f), "utf8")
       for (const m of src.matchAll(/require\("([^"]+)"\)/g)) assert.ok(m[1] === "vscode" || m[1].startsWith(".") || require("module").builtinModules.includes(m[1].replace(/^node:/, "")), `${f}: only vscode, Node built-ins and own files (${m[1]})`)
     }
-    const css = fs.readFileSync(path.join(ext, "media", "chat.css"), "utf8")
+    const css = ["chat.css", "parts.css"].map((f) => fs.readFileSync(path.join(ext, "media", f), "utf8")).join("\n")
     assert.ok((css.match(/var\(--vscode-/g) || []).length > 40, "colours come from VS Code theme variables")
     assert.ok(!/#[0-9a-f]{6}\b(?![^;]*var\()/i.test(css.replace(/var\([^)]*\)/g, "")), "no hard-coded colours outside theme-variable fallbacks")
     assert.ok(/forced-colors/.test(css), "high-contrast support")

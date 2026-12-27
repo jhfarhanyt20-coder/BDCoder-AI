@@ -33,6 +33,7 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.NetworkInterface
+import java.util.UUID
 import kotlin.concurrent.thread
 
 /**
@@ -85,7 +86,8 @@ class MainActivity : Activity() {
             }
             return WebResourceResponse("text/plain", "utf-8", 404, "Not found", emptyMap(), "".byteInputStream())
         }
-        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
+            request.isForMainFrame || request.url.toString() != "$HOME/preview.html"
         override fun onPageFinished(view: WebView, url: String) {
             ready = true
             waiting.forEach { tell(it.first, it.second) }
@@ -230,15 +232,25 @@ class MainActivity : Activity() {
 
     private val store by lazy { getSharedPreferences("remote", Context.MODE_PRIVATE) }
 
-    /** window.BDNative. Only the app's own page can be open here, so only it can call this. */
+    /**
+     * window.BDNative. Android shows it to every frame, also to a live preview
+     * that a model wrote. So the app's own page takes the key first (it can be
+     * taken once), and every call without it does nothing.
+     */
     private inner class Bridge {
-        @JavascriptInterface fun get(key: String): String? = store.getString("v.$key", null)
-        @JavascriptInterface fun set(key: String, value: String) { store.edit().putString("v.$key", value).apply() }
-        @JavascriptInterface fun version(): String = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
-        @JavascriptInterface fun deviceName(): String =
+        private val secret = UUID.randomUUID().toString()
+        private var given = false
+        @JavascriptInterface @Synchronized fun key(): String = if (given) "" else { given = true; secret }
+        private fun mine(key: String?) = key == secret
+
+        @JavascriptInterface fun get(k: String, name: String): String? = if (mine(k)) store.getString("v.$name", null) else null
+        @JavascriptInterface fun set(k: String, name: String, value: String) { if (mine(k)) store.edit().putString("v.$name", value).apply() }
+        @JavascriptInterface fun version(k: String): String = if (!mine(k)) "" else packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+        @JavascriptInterface fun deviceName(k: String): String = if (!mine(k)) "" else
             Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() } ?: "${Build.MANUFACTURER} ${Build.MODEL}"
 
-        @JavascriptInterface fun scan() = runOnUiThread {
+        @JavascriptInterface fun scan(k: String) = runOnUiThread {
+            if (!mine(k)) return@runOnUiThread
             fun failed(why: String) = tell("scan", JSONObject().put("error", why))
             try {
                 val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()
@@ -249,11 +261,12 @@ class MainActivity : Activity() {
             } catch (_: Exception) { failed("failed") }
             Unit
         }
-        @JavascriptInterface fun discover() = look()
-        @JavascriptInterface fun listen(lang: String) = runOnUiThread { this@MainActivity.listen(lang) }
-        @JavascriptInterface fun stopListening() = runOnUiThread { speech?.destroy(); speech = null }
-        @JavascriptInterface fun working(on: Boolean, title: String, text: String) = runOnUiThread { this@MainActivity.working(on, title, text) }
-        @JavascriptInterface fun notify(title: String, text: String, chat: String) {
+        @JavascriptInterface fun discover(k: String) { if (mine(k)) look() }
+        @JavascriptInterface fun listen(k: String, lang: String) = runOnUiThread { if (mine(k)) this@MainActivity.listen(lang) }
+        @JavascriptInterface fun stopListening(k: String) = runOnUiThread { if (mine(k)) { speech?.destroy(); speech = null } }
+        @JavascriptInterface fun working(k: String, on: Boolean, title: String, text: String) = runOnUiThread { if (mine(k)) this@MainActivity.working(on, title, text) }
+        @JavascriptInterface fun notify(k: String, title: String, text: String, chat: String) {
+            if (!mine(k)) return
             WorkingService.channel(this@MainActivity, WorkingService.NEWS, "Done and questions", NotificationManager.IMPORTANCE_HIGH)
             val note = Notification.Builder(this@MainActivity, WorkingService.NEWS)
                 .setSmallIcon(R.drawable.ic_note).setColor(0xFFFF9D42.toInt())
@@ -261,10 +274,10 @@ class MainActivity : Activity() {
                 .setContentIntent(WorkingService.open(this@MainActivity, chat)).setAutoCancel(true).build()
             try { getSystemService(NotificationManager::class.java).notify(chat.hashCode(), note) } catch (_: Exception) {}
         }
-        @JavascriptInterface fun openUrl(url: String) {
-            if (url.startsWith("https://") || url.startsWith("http://")) try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) {}
+        @JavascriptInterface fun openUrl(k: String, url: String) {
+            if (mine(k) && (url.startsWith("https://") || url.startsWith("http://"))) try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) {}
         }
-        @JavascriptInterface fun leave() = runOnUiThread { moveTaskToBack(true); Unit }
+        @JavascriptInterface fun leave(k: String) = runOnUiThread { if (mine(k)) moveTaskToBack(true) }
     }
 
     private companion object {

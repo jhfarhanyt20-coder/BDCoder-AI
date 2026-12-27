@@ -272,6 +272,7 @@ function attachAgent(peer, { engine, info = {}, work = null } = {}) {
 
   const H = {
     "agent.info": (p = {}) => {
+      if (p.visuals === true) engine.showsVisuals = true // this panel draws show_visual previews itself
       let version = ""
       try { version = require("../../package.json").version } catch {}
       let styles = []

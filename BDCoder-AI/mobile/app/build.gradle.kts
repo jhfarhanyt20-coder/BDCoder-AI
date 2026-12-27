@@ -11,8 +11,9 @@ val parts = appVersion.split(".").map { it.toInt() }
 val shared = layout.buildDirectory.dir("shared-assets")
 val copyShared by tasks.registering(Copy::class) {
     from("../../renderer/vendor") { include("marked.min.js", "purify.min.js") }
-    from("../../renderer") { include("markdown.js", "icons.js") }
+    from("../../renderer") { include("markdown.js", "icons.js", "long-text.js", "thought-line.js", "visual-card.js") }
     from("../../ide/vscode/lib") { include("render.js") }
+    from("../../ide/vscode/media") { include("parts.css") }
     into(shared.map { it.dir("lib") })
 }
 

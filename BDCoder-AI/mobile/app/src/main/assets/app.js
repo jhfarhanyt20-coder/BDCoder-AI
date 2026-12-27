@@ -9,7 +9,12 @@
   const R = window.BDRender, L = window.BDLink, esc = R.escapeHtml
 
   // ---------- the phone itself (MainActivity.kt); a plain browser gets stand-ins for tests ----------
-  const N = window.BDNative || {
+  // The phone hands out its key once, to this page. A live preview runs in a
+  // frame of its own, sees the same BDNative object, and can do nothing without the key.
+  const N = window.BDNative ? (() => {
+    const phone = window.BDNative, key = phone.key()
+    return Object.fromEntries(["get", "set", "deviceName", "version", "scan", "discover", "listen", "stopListening", "working", "notify", "openUrl", "leave"].map((n) => [n, (...a) => phone[n](key, ...a)]))
+  })() : {
     get: (k) => localStorage.getItem("bd." + k), set: (k, v) => localStorage.setItem("bd." + k, v), deviceName: () => "Test phone", version: () => "dev",
     scan: () => window.onNative("scan", { error: "none" }), discover() {}, listen: () => window.onNative("voice", { state: "none" }), stopListening() {}, working() {}, notify() {}, openUrl() {}, leave() {},
   }
@@ -17,6 +22,7 @@
   const writeStore = (k, v) => N.set(k, JSON.stringify(v))
 
   let lang = readStore("lang", /^bn/i.test(navigator.language) ? "bn" : "en")
+  window.phoneLang = () => lang
   const t = (s, ...a) => ((lang === "bn" && window.WORDS_BN[s]) || s).replace(/\{(\d)\}/g, (_m, i) => a[i])
 
   const EXTRA = {
@@ -234,10 +240,11 @@
   }
 
   // ---------- one chat ----------
-  let cache = [], painting = 0
+  let painting = 0
+  const visuals = new Map() // call id -> live preview card
   const opened = new Set() // groups the user folded open
 
-  function leaveChat() { if (chat && link && chat.sessionId) link.request("agent.unwatch", { sessionId: chat.sessionId }).catch(() => {}); saveDraft(); chat = null; cache = []; opened.clear(); paintWorking() }
+  function leaveChat() { if (chat && link && chat.sessionId) link.request("agent.unwatch", { sessionId: chat.sessionId }).catch(() => {}); saveDraft(); chat = null; visuals.clear(); opened.clear(); paintWorking() }
   function takeChat(s) {
     const old = chat && chat.sessionId === s.id ? chat : null
     const st = R.stateFromSession(s)
@@ -262,26 +269,37 @@
   function saveDraft() { if (view.id) writeStore("draft." + view.id, $("input").value) }
 
   function stepHtml(it, i) {
-    if (it.kind === "thinking") return `<div class="step think"><button type="button" data-open="${i}"><span class="s-name">${esc(R.thoughtLabel(it))}</span></button>${it.open ? `<div class="s-more">${esc(it.text)}</div>` : ""}</div>`
-    const sub = it.name === "show_visual" ? t("Preview (open it on the computer)") : R.rowSubtitle(it.name, it.args, chat.dir, it.durationMs)
+    if (it.kind === "thinking") return `<div class="step think"><button type="button" data-open="${i}"><span class="s-name">${esc(it.secs ? t("Thought for {0}s", it.secs) : t("Thought"))}</span></button>${it.open ? `<div class="s-more">${esc(it.text)}</div>` : ""}</div>`
+    const sub = R.rowSubtitle(it.name, it.args, chat.dir, it.durationMs)
     return `<div class="step ${esc(it.status)}"><button type="button" data-open="${i}"><span class="s-ic">${icon(window.VcIcons ? window.VcIcons.toolIcon(it.name) : "tool")}</span><span class="s-name">${esc(R.rowLabel(it.name, it.args))}</span><span class="s-sub">${esc(sub)}</span><span class="s-mark">${it.status === "running" ? "" : it.status === "error" ? "✕" : it.status === "stopped" ? "■" : "✓"}</span></button>${it.open ? `<div class="s-more mono">${esc(it.output || JSON.stringify(it.args, null, 1))}</div>` : ""}</div>`
   }
   function blockHtml(b) {
     if (b.kind === "group") {
       const rows = b.indexes.map((i) => [chat.items[i], i])
       const live = rows.find(([it]) => it.kind === "thinking" && it.live)
-      if (rows.length === 1) return live ? liveThought(live[0]) : stepHtml(rows[0][0], rows[0][1])
+      if (rows.length === 1) return live ? liveThought(live[0], live[1]) : stepHtml(rows[0][0], rows[0][1])
       const key = rows[0][1] + chat.more, open = opened.has(key)
       // while it works the last few steps stay in sight; afterwards one line
       const seen = open ? rows : b.running ? rows.slice(-3) : []
-      return `<div class="group${b.running ? " running" : ""}"><button type="button" class="g-head" data-group="${key}"><span>${esc(t("{0} steps", b.steps))} · ${esc(b.labels.slice(0, 4).join(" · "))}</span>${icon("down")}</button>${seen.map(([it, i]) => (it.live ? liveThought(it) : stepHtml(it, i))).join("")}</div>`
+      return `<div class="group${b.running ? " running" : ""}"><button type="button" class="g-head" data-group="${key}"><span>${esc(t("{0} steps", b.steps))} · ${esc(b.labels.slice(0, 4).join(" · "))}</span>${icon("down")}</button>${seen.map(([it, i]) => (it.live ? liveThought(it, i) : stepHtml(it, i))).join("")}</div>`
     }
     const it = chat.items[b.index]
+    if (b.kind === "visual") return `<div data-visual="${esc(it.id)}"></div>`
     if (it.kind === "user") return `<div class="me">${(it.images || []).map((p) => `<img alt="${esc(t("Picture"))}" src="data:${esc(p.mime)};base64,${esc(p.data)}">`).join("")}${it.imagesLeftOut ? `<small>${esc(t("Picture"))} ×${it.imagesLeftOut}</small>` : ""}${it.text ? `<div>${esc(it.text)}</div>` : ""}</div>`
-    if (it.kind === "assistant") return it.text ? `<div class="md">${md(it.text)}</div>` : ""
+    if (it.kind === "assistant") return it.text ? `<div class="md"${chat.busy && it === chat.current ? " data-writing" : ""}>${md(it.text)}</div>` : ""
     return `<div class="note ${esc(it.kind)}">${esc(it.text)}</div>`
   }
-  const liveThought = (it) => `<div class="live"><span class="shine">${esc(it.text.replace(/\s+/g, " ").slice(-90).trim() || "…")}</span></div>`
+  /** One line whose words glide left (lib/thought-line.js); the text goes in after drawing. */
+  const liveThought = (it, i) => `<div class="thought live" data-i="${i}"><div class="thought-head">${window.thoughtLineHtml(esc(t("Thinking")))}${window.thoughtLineRun}</div></div>`
+  /** What a block needs beyond its markup: a live preview, and folding of long text. */
+  function finish(el, it) {
+    if (!it) return
+    if (it.name === "show_visual") {
+      if (!visuals.has(it.id)) visuals.set(it.id, window.makeVisualCard(it.args))
+      el.firstElementChild.append(visuals.get(it.id))
+    } else if (it.kind === "user" && it.text) window.foldLongMessage(el.querySelector(".me > div"), it.text)
+    else if (it.kind === "assistant" && !el.querySelector("[data-writing]")) window.foldLongBoxes(el)
+  }
 
   function schedule() { if (painting) return; painting = setTimeout(() => { painting = 0; if (view.name === "chat") paintChat() }, 90) }
   function paintChat() {
@@ -292,22 +310,23 @@
     const picking = !window.getSelection().isCollapsed && page.contains(window.getSelection().anchorNode)
     const stick = !picking && page.scrollHeight - page.scrollTop - page.clientHeight < 90
     let list = $("items")
-    if (!list) { page.innerHTML = '<div id="older"></div><div id="items"></div><div id="todos"></div><div id="wait" hidden><i></i><i></i><i></i></div>'; list = $("items"); cache = [] }
+    if (!list) { page.innerHTML = '<div id="older"></div><div id="items"></div><div id="todos"></div><div id="wait" hidden><i></i><i></i><i></i></div>'; list = $("items") }
     const older = chat.more ? `<button class="big plain" type="button" data-do="older">${esc(t("Show older messages"))}</button>` : chat.items.length ? "" : empty(t("What should BDCoder do?"), t("Type or speak"))
     if ($("older").innerHTML !== older) $("older").innerHTML = older
     const blocks = R.timelineBlocks(chat.items, chat.busy)
     blocks.forEach((b, i) => {
       const html = blockHtml(b)
-      if (cache[i] === html && list.children[i]) return
-      cache[i] = html
+      if (list.children[i] && list.children[i]._html === html) return
       const el = document.createElement("div")
       el.className = "item"
+      el._html = html
       el.innerHTML = html
+      finish(el, chat.items[b.index])
       if (list.children[i]) list.replaceChild(el, list.children[i])
       else list.appendChild(el)
     })
     while (list.children.length > blocks.length) list.lastChild.remove()
-    cache.length = blocks.length
+    for (const el of list.querySelectorAll(".thought.live")) { const it = chat.items[Number(el.dataset.i)]; if (it) window.thoughtLineSet(el, it.text) }
     const done = chat.todos.filter((x) => x.status === "completed").length
     $("todos").innerHTML = chat.todos.length && (chat.busy || done < chat.todos.length) ? `<div class="todo"><b>${esc(t("Tasks {0}/{1}", done, chat.todos.length))}</b>${chat.todos.map((x) => `<span class="${esc(x.status)}">${esc(x.mark)} ${esc(x.text)}</span>`).join("")}</div>` : ""
     const last = chat.items[chat.items.length - 1]
@@ -318,7 +337,7 @@
   function paintCards() {
     const html = chat.permissions.map((p) => {
       const names = { once: t("Allow"), deny: t("Reject") }
-      return `<div class="card${p.view.critical ? " critical" : ""}"><b>${esc(p.view.title)}</b><pre>${esc(p.view.subject)}</pre><div class="btns">${p.view.buttons.map((b) => `<button type="button" class="${b.id === "once" ? "main" : ""}" data-perm="${esc(p.permissionId)}" data-say="${esc(b.id)}">${esc(b.id === "always" ? b.label.replace("Always allow", t("Always allow")) : names[b.id] || b.label)}</button>`).join("")}</div></div>`
+      return `<div class="card${p.view.critical ? " critical" : ""}"><b>${esc(t(p.view.title))}</b><pre>${esc(p.view.subject)}</pre><div class="btns">${p.view.buttons.map((b) => `<button type="button" class="${b.id === "once" ? "main" : ""}" data-perm="${esc(p.permissionId)}" data-say="${esc(b.id)}">${esc(b.id === "always" ? b.label.replace("Always allow", t("Always allow")) : names[b.id] || b.label)}</button>`).join("")}</div></div>`
     }).join("") + chat.forms.map((f) => `<form class="card" data-form="${esc(f.id)}"><b>${esc(f.title)}</b>${f.fields.map((fl) => `<fieldset data-key="${esc(fl.key)}" data-multi="${fl.multi ? 1 : ""}"><legend>${esc([fl.title !== f.title ? fl.title : "", fl.description].filter(Boolean).join(": "))}</legend>${fl.detail ? `<div class="md">${md(fl.detail)}</div>` : ""}${fl.options.map((o, i) => `<label class="opt"><input type="${fl.multi ? "checkbox" : "radio"}" name="${esc(f.id + fl.key)}" value="${esc(o.value)}"${!i && !fl.multi ? " checked" : ""}><span><b>${esc(o.label)}</b>${o.description ? `<small>${esc(o.description)}</small>` : ""}</span></label>`).join("")}${fl.custom ? `<input class="own" placeholder="${esc(t("Your own answer"))}">` : ""}</fieldset>`).join("")}<div class="btns"><button type="submit" class="main">${esc(t("Send answer"))}</button><button type="button" data-skip="${esc(f.id)}">${esc(t("Skip"))}</button></div></form>`).join("")
     if ($("cards").dataset.html !== html || !$("cards").firstChild !== !html) { $("cards").dataset.html = html; $("cards").innerHTML = html }
   }
@@ -351,7 +370,7 @@
   /** While a chat works the phone keeps listening in the background (with a quiet notification). */
   let busyChats = new Map(), told = ""
   function paintWorking() {
-    if (chat && chat.sessionId) { if (chat.busy) busyChats.set(chat.sessionId, chat.title); else busyChats.delete(chat.sessionId) }
+    if (chat && chat.sessionId) { if (chat.busy) busyChats.set(chat.sessionId, chat.title === "New session" ? "" : chat.title); else busyChats.delete(chat.sessionId) }
     const now = busyChats.size ? [...busyChats.values()].pop() || t("New chat") : ""
     if (now !== told) { told = now; N.working(!!now, t("BDCoder is working"), now) }
   }
@@ -482,7 +501,7 @@
   const ACT = {
     back, menu: menuSheet, close: closeSheet, scan: () => N.scan(),
     type: () => { view.typing = {}; view.error = ""; paint() }, untype: () => { view.typing = null; view.error = ""; paint() },
-    lang: () => { lang = lang === "bn" ? "en" : "bn"; writeStore("lang", lang); document.documentElement.lang = lang; closeSheet(); $("send").dataset.show = ""; labels(); cache = []; paintLine(); paint() },
+    lang: () => { lang = lang === "bn" ? "en" : "bn"; writeStore("lang", lang); document.documentElement.lang = lang; closeSheet(); $("send").dataset.show = ""; labels(); if ($("items")) $("items").textContent = ""; visuals.clear(); paintLine(); paint() },
     new: () => go({ name: "chat", id: null, dir: view.dir, project: view.title }),
     older: () => { chat.last += 100; view.keepPlace = true; refresh() },
     add: () => go({ name: "connect" }),

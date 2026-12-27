@@ -1422,3 +1422,18 @@ P2: bigger settings gear / open settings from the avatar row; message actions on
 - updater.cjs gives `busy` in its status and in a refused install. Tests: test/update-button-test.cjs. The real download, install and restart can only be seen with the release after the one that brings the arrow.
 - show_visual was used by a real free model (agnes-2.5-flash) and worked. Its description now says: do not repeat the title inside, write labels in the user's own script.
 - The system prompt now also asks for the proper script (Bangla in Bangla letters) and plain, correct sentences. Not measured yet with real models.
+
+## 61. BDCoder on the phone, same Wi-Fi (next release)
+
+- core/remote/: secure.js (one-time code or device key + ephemeral ECDH, AES-256-GCM, counters), qr.js (own QR encoder), server.js (port 41934 TCP and UDP, state in ~/.bdcoder/remote.json). It reuses the editor bridge's agent.* methods, only those in CHAT_METHODS and only for projects in the sidebar. Off by default; stays on once turned on.
+- Work started from the phone belongs to the engine: it goes on when the phone leaves. The computer is kept awake while a run is active. Both sides see each other's messages live (event prompt.sent).
+- Settings > Phone (app), `bdcoder remote` (CLI), BDCoder Settings > Phone (VS Code).
+- mobile/: the Android app BDCoder Remote. The chat is drawn by the same code as the VS Code panel (render.js, thought-line.js, long-text.js, visual-card.js, parts.css), copied at build time. assets/preview.html is written by mobile/sync.cjs. Kotlin does scanning, speech, finding the computer, notifications. window.BDNative needs a key that only the app's own page gets, because Android shows it to preview frames too.
+- .github/workflows/phone-app.yml builds the APK (branch phone-app or by hand) and walks through it on Android emulators against the real engine (mobile/check/).
+- Not checked: a real phone, the camera scan, Bangla speech, finding the computer in a real Wi-Fi, the Windows Firewall question.
+- Tests: test/remote-test.cjs.
+
+## 62. The VS Code panel catches up (extension 0.3.3, next release)
+
+- One-line thinking, folding of long texts and live previews now work in the panel as in the app, from the same files (synced by scripts/build-vsix.cjs). Previews run in a page served on 127.0.0.1 (lib/visual-frame.js).
+- Rule from the owner: what the Windows app gets, the CLI, VS Code, Mac, Linux and the phone get in the same round.

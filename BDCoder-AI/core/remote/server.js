@@ -354,6 +354,7 @@ class RemoteServer {
       on: (event, fn) => peer.on(event, fn),
     }
     attachAgent(face, { engine, info: { id: `phone_${peer.device.id}` }, work: this.work })
+    engine.showsVisuals = true // the phone draws show_visual previews itself
     const models = peer.handlers.get("agent.models")
     peer.handle("agent.models", () => ({ ...models(), current: this._model() }))
     const inner = (name) => peer.handlers.get(name)

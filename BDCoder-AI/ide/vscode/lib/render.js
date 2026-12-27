@@ -109,7 +109,7 @@
     shellList: "Shells", shellOutput: "Shell output", shellInput: "Shell input", shellStop: "Stop shell",
     crewChanges: "Review changes", crewMerge: "Merge changes", crewDiscard: "Discard changes",
     apply_patch: "Patch", multiedit: "Edit", diagnostics: "Diagnostics", playbook: "Playbook", memory: "Memory",
-    video_generate: "Video", audio_speech: "Speech", audio_transcribe: "Transcribe",
+    show_visual: "Preview", video_generate: "Video", audio_speech: "Speech", audio_transcribe: "Transcribe",
   }
   const COMPUTER_LABELS = { computer_screenshot: "Screenshot", computer_zoom: "Look closer", computer_steps: "Several steps", computer_done: "Computer Use off", computer_ui: "Read screen", computer_windows: "Windows", computer_focus: "Switch window", computer_launch: "Open app", computer_click: "Click", computer_type: "Type", computer_key: "Press keys", computer_scroll: "Scroll", computer_drag: "Drag", computer_wait: "Wait" }
   function plainToolName(name) {
@@ -157,6 +157,7 @@
       case "websearch": sub = a.query || a.url || ""; break
       case "lsp": sub = [relPath(a.file, folder) + (a.line ? `:${a.line}${a.column ? ":" + a.column : ""}` : ""), a.symbol, a.query].filter(Boolean).join(" · "); break
       case "todowrite": { const t = Array.isArray(a.todos) ? a.todos : []; const done = t.filter((x) => x && x.status === "completed").length; sub = t.length ? `${done}/${t.length} done${t.length - done ? `, ${t.length - done} open` : ""}` : ""; break }
+      case "show_visual": sub = a.title || ""; break
       case "computer_type": { const tx = String(a.text || ""); sub = `“${tx.length > 60 ? tx.slice(0, 60) + "…" : tx}”${a.enter ? " + Enter" : ""}`; break }
       case "computer_key": sub = a.keys || ""; break
       case "computer_launch": sub = a.program || ""; break
@@ -171,6 +172,7 @@
    * "N steps · Read · Shell", everything else stands alone. Returns
    * [{ kind: "single", index } | { kind: "group", indexes, steps, labels, running, failed }].
    */
+  const isVisual = (it) => it.kind === "tool" && it.name === "show_visual" && it.status === "done" && !!(it.args && String(it.args.code || "").trim())
   function timelineBlocks(items, busy) {
     const out = []
     for (let i = 0; i < items.length; i++) {
@@ -181,7 +183,9 @@
       else if (step) out.push({ kind: "group", indexes: [i] })
       else out.push({ kind: "single", index: i })
     }
+    const all = [] // with the live previews (show_visual), each after the steps it belongs to
     for (const b of out) {
+      all.push(b)
       if (b.kind !== "group") continue
       const rows = b.indexes.map((i) => items[i])
       const tools = rows.filter((r) => r.kind === "tool")
@@ -189,8 +193,9 @@
       b.labels = [...new Set((tools.length ? tools : rows).map((r) => (r.kind === "tool" ? rowLabel(r.name, r.args) : "Thinking")))]
       b.failed = tools.some((r) => r.status === "error")
       b.running = !!busy && b === out[out.length - 1] && rows.some((r) => (r.kind === "tool" && r.status === "running") || (r.kind === "thinking" && r.live))
+      for (const i of b.indexes) if (isVisual(items[i])) all.push({ kind: "visual", index: i })
     }
-    return out
+    return all
   }
   const SITE = /^(navigate|click|fill|press|scroll) (\S+)$/
   /** What a permission card says and which buttons it has. */
@@ -317,9 +322,9 @@
     return item.secs ? `Thought for ${item.secs}s` : "Thought"
   }
 
-  /** A finished thought is one folded line until the user clicks it; a live one is the compact box. */
+  /** A thought is one line until the user clicks it: "Thought for Ns", or the moving line while it is live. */
   function thoughtOpen(item) {
-    return !!item && !item.live && item.open === true
+    return !!item && item.open === true
   }
 
   /** Mode chip label for the composer. */

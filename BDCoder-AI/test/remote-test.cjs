@@ -97,6 +97,8 @@ async function main() {
   {
     const nets = { "vEthernet (WSL)": [{ family: "IPv4", address: "172.20.0.1" }], lo: [{ family: "IPv4", address: "127.0.0.1", internal: true }], Ethernet: [{ family: "IPv4", address: "10.0.0.4" }], "Wi-Fi": [{ family: "IPv6", address: "fe80::1" }, { family: "IPv4", address: "192.168.1.5" }] }
     assert.deepEqual(addresses(nets), ["192.168.1.5", "10.0.0.4", "172.20.0.1"])
+    const lines = (f) => require("node:fs").readFileSync(require("node:path").join(__dirname, "..", f), "utf8").replace(/\r\n/g, "\n")
+    assert.equal(lines("mobile/app/src/main/assets/preview.html"), require("../mobile/sync.cjs").page, "the phone's preview page matches core/visual.js (run node mobile/sync.cjs)")
     ok("addresses: the home network first, virtual adapters last")
   }
 
