@@ -348,7 +348,7 @@ function notifyAgent(title, body, kind = "attention", sessionID = state.activeSe
     if (now - (notifyRecent.get(key) || 0) < 8000) return
     notifyRecent.set(key, now)
     for (const [k, t] of notifyRecent) if (now - t > 60000) notifyRecent.delete(k)
-    Promise.resolve(vibe.notify({ title, body: body || "", sessionID: sessionID || null, silent: true })).catch(() => {})
+    Promise.resolve(vibe.notify({ title, body: body || "", kind, sessionID: sessionID || null, silent: true })).catch(() => {})
     playChime()
   } catch {}
 }

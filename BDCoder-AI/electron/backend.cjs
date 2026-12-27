@@ -19,6 +19,7 @@ const { convertMessages, tailMessages } = require("./messages.cjs")
 const updater = require("./updater.cjs")
 const { setWindowTheme } = require("./window-theme.cjs")
 const pane = require("./pane.cjs")
+const { notices } = require("./notice.cjs")
 const sessionFile = require("../core/session-file")
 const { homeDir } = require("../core/util")
 const profileStore = require("../core/llm/profiles")
@@ -1791,17 +1792,20 @@ const handlers = {
   ownerScan: async (a = {}) => ({ found: false, text: String(a.text || ""), message: "Owner verification is not configured in this standalone build." }),
   ownerVerify: async () => ({ verified: false, message: "Owner verification is not configured in this standalone build." }),
   notify: async (a = {}) => {
+    const openChat = () => {
+      try { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus() } } catch {}
+      const id = a.sessionID ? String(a.sessionID) : null
+      emitUI("notification.clicked", id, { sessionID: id })
+    }
+    // Windows: BDCoder's own card in the corner (notice.cjs); the system toast only if it cannot open
+    if (a.system !== true && notices().show(a, { onClick: openChat, onFail: () => { handlers.notify({ ...a, system: true }).catch(() => {}) } })) return { notified: true }
     if (!Notification?.isSupported?.()) return { notified: false }
     // silent: Windows plays no system sound; the app plays its own soft chime.
     // Clicking the toast brings BDCoder forward on the chat that asked.
     // timeoutType "default": the toast shows for a few seconds and slides away by
     // itself into the notification centre, so it never sits over the user's work.
     const n = new Notification({ title: String(a.title || "BDCoder AI"), body: String(a.body || a.message || "").slice(0, 240), silent: a.silent !== false, timeoutType: "default" })
-    const sid = a.sessionID ? String(a.sessionID) : null
-    n.on("click", () => {
-      try { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus() } } catch {}
-      emitUI("notification.clicked", sid, { sessionID: sid })
-    })
+    n.on("click", openChat)
     n.show()
     // Some Windows setups keep a banner on screen; take it away after a few
     // seconds in any case (the task bar badge and the chat still show it).

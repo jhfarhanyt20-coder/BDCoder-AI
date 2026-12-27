@@ -42,6 +42,7 @@ function prepareShellIcon() {
 }
 
 const pane = require("./pane.cjs") // split view: the second chat
+const { notices } = require("./notice.cjs")
 const APP_ENTRY = pathToFileURL(path.join(__dirname, "..", "renderer", "index.html")).href
 const WEBVIEW_URL = /^(https?|about|file|data):/i
 /** true for a file: URL that names a host (Windows UNC / SMB) - never load it.
@@ -186,7 +187,10 @@ function closeToTray(win) {
       // (the app plays its own soft chime), and it slides away after a few seconds.
       try {
         const { Notification } = require("electron")
-        if (Notification && typeof Notification.isSupported === "function" && Notification.isSupported()) {
+        const hint = { title: "BDCoder AI is still running", body: "It is in the tray. Right-click its icon to quit." }
+        if (notices().show(hint, { onClick: () => { try { win.show(); win.focus() } catch {} } })) {
+          try { win.webContents.send("vibe:event", { type: "notification.chime", data: {} }) } catch {}
+        } else if (Notification && typeof Notification.isSupported === "function" && Notification.isSupported()) {
           const n = new Notification({ title: "BDCoder AI is still running", body: "It keeps working in the tray. Right-click the tray icon and choose Quit to exit.", silent: true, timeoutType: "default" })
           n.on("click", () => { try { win.show(); win.focus() } catch {} })
           n.show()

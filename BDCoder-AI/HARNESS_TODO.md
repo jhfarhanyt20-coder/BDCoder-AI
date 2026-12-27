@@ -1408,3 +1408,10 @@ P2: bigger settings gear / open settings from the avatar row; message actions on
 - askChat('...') in a preview puts text in the message box after the user's own click; it never sends.
 - CLI and VS Code: the same tool saves an .html file beside the chat's output (removed with the chat) and gives its path. Tests: test/visual-test.cjs.
 - Not tried yet with a real free model.
+
+## 59. BDCoder's own notice instead of the Windows toast (next release)
+
+- electron/notice.cjs: a slim card (316 x 68 window, chosen by the owner) at the bottom right of the screen the mouse is on. It never takes the focus, one card at a time, click opens the chat, the mouse on it stops its clock. Green done, orange needs you, red error.
+- Results of scheduled runs wait on screen until the user is back at the computer (they no longer go to the Windows notification centre).
+- Windows only; macOS and Linux keep the system notification. If the card cannot open, the system toast is used. A game in exclusive fullscreen may cover it; the chime still plays.
+- Tests: test/notice-test.cjs.
