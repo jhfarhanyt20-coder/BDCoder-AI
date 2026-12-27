@@ -257,7 +257,7 @@ async function downloadUpdate() {
 async function installUpdate() {
   if (!enabled()) return { ok: false, error: "Updates are only available in the packaged app." }
   if (isBusy()) {
-    return { ok: false, error: "An agent run is active. Stop it before installing the update." }
+    return { ok: false, busy: true, error: "An agent run is active. Stop it before installing the update." }
   }
   if (manualMode()) return { ok: false, manual: true, error: `On this system, install the new version from the release page: ${releasesPage()}` }
   try {
@@ -277,6 +277,7 @@ function getStatus() {
     channel: "stable",
     mode: updaterMode(),
     state: lastState || (enabled() ? "idle" : "disabled"),
+    busy: isBusy(),
     payload: lastPayload || null,
     lastCheckedAt: lastCheckedAt || null,
     prefs: { ...prefs },

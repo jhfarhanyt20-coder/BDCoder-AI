@@ -162,6 +162,8 @@ keywords: cli, terminal, command line, bdcoder command, install cli, npm, bdcode
 
 ## Updates
 keywords: update, upgrade, new version, auto update, install update, release
+- A small orange arrow beside the settings button (bottom left) appears when a new version is out: one
+  click downloads it, installs it and opens the app again; running work is finished first.
 - Settings → App Updates: Check for Updates, Update Now (downloads inside the app even when automatic
   download is off), then Install & Restart. Updates come from GitHub Releases.
 

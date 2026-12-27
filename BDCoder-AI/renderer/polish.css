@@ -1448,3 +1448,19 @@ body.chat-selecting .composer textarea { user-select: none; -webkit-user-select:
 .vis-note[hidden] { display: none; }
 .vis-note span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 body.chat-selecting .visual-card iframe { pointer-events: none; }
+
+/* the update arrow beside the settings button: only there when a new version is out */
+html[data-theme] .update-arrow { position: relative; flex: none; width: 26px; height: 26px; margin: 0 2px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: #f0892f; color: #1d0f00; cursor: pointer; animation: vc-update-in .28s cubic-bezier(.2, .8, .2, 1); transition: filter .15s; }
+html[data-theme] .update-arrow[hidden] { display: none; }
+html[data-theme] .update-arrow:hover { filter: brightness(1.1); }
+html[data-theme] .update-arrow:focus-visible { outline: 2px solid #f0892f; outline-offset: 2px; }
+html[data-theme] .update-arrow.going { background: var(--panel-2); color: #f0892f; cursor: default; }
+.update-arrow .ua-ring { position: absolute; inset: 0; transform: rotate(-90deg); opacity: 0; }
+.update-arrow.going .ua-ring { opacity: 1; }
+.update-arrow circle { transition: stroke-dashoffset .3s linear; }
+@keyframes vc-update-in { from { transform: scale(.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { html[data-theme] .update-arrow { animation: none; } }
+html[data-theme] .side-conn-wrap { min-width: 0; }
+html[data-theme] #btn-connect { max-width: 100%; }
+html[data-theme] #btn-settings { flex: none; }
+html[data-theme] #connect-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

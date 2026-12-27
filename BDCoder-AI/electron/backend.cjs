@@ -1907,7 +1907,7 @@ function initBackend(targetWin, { port = Number(envGet("SERVE_PORT") || 4096), s
     })
     ipcMain.handle("vibe:appUpdateInstall", (event) => {
       requireTrusted(event)
-      return updater.installUpdate().then((r) => ({ ok: r.ok, error: r.error || null }))
+      return updater.installUpdate().then((r) => ({ ok: r.ok, busy: !!r.busy, error: r.error || null }))
     })
   }
   if (win && typeof win.on === "function") {

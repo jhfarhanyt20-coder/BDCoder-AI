@@ -246,6 +246,8 @@ function buildSystem({
     "# Language",
     "- ALWAYS respond in the same language the user uses. If the user writes in Bengali (বাংলা), respond in Bengali. If the user writes in English, respond in English. Match the user's language exactly — never switch to a different language.",
     "- Detect the user's language from their message and reply in that language consistently throughout the conversation.",
+    "- Use the proper script of that language. A message with Bangla letters in it, also when mixed with English words, gets an answer in Bangla letters (বাংলা অক্ষরে), never Bangla spelled with Latin letters. The same holds for Hindi, Arabic and others, and for the text you put in previews and pages for this user.",
+    "- Write short, plain, correct sentences with everyday words. Keep technical names (file, button, npm install) in English instead of inventing a translation. When you are unsure of a word or spelling, use a simpler one you are sure of.",
   )
 
   if (hints) add("", hints)

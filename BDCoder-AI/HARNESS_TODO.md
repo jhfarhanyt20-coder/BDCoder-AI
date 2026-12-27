@@ -1415,3 +1415,10 @@ P2: bigger settings gear / open settings from the avatar row; message actions on
 - Results of scheduled runs wait on screen until the user is back at the computer (they no longer go to the Windows notification centre).
 - Windows only; macOS and Linux keep the system notification. If the card cannot open, the system toast is used. A game in exclusive fullscreen may cover it; the chime still plays.
 - Tests: test/notice-test.cjs.
+
+## 60. The update arrow (next release)
+
+- renderer/update-button.js: a small orange arrow beside the settings button, only there when a new version is out. One click downloads (ring), installs and opens the app again. It waits while a run is active or the user types; nothing is installed without the click. Settings > App Updates is unchanged.
+- updater.cjs gives `busy` in its status and in a refused install. Tests: test/update-button-test.cjs. The real download, install and restart can only be seen with the release after the one that brings the arrow.
+- show_visual was used by a real free model (agnes-2.5-flash) and worked. Its description now says: do not repeat the title inside, write labels in the user's own script.
+- The system prompt now also asks for the proper script (Bangla in Bangla letters) and plain, correct sentences. Not measured yet with real models.
