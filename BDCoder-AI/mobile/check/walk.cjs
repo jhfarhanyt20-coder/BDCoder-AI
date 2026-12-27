@@ -94,9 +94,13 @@ async function main() {
   await js(`document.querySelector('[data-model="mock/qwen-3-coder"]').click()`)
   await until("the model is switched", `document.getElementById("model").innerText.trim() === "qwen-3-coder"`)
   await js(`document.getElementById("input").focus()`)
-  sh("input tap 500 " + Math.round(Number(/x(\d+)/.exec(sh("wm size"))[1]) * 0.89)); await wait(1800)
+  // a real tap on the box (page pixels to screen pixels; the page starts under the status bar)
+  const at = await js(`(()=>{const r=document.getElementById("input").getBoundingClientRect();return [(r.left+60)*devicePixelRatio,(r.top+r.height/2)*devicePixelRatio]})()`)
+  const bar = Number((/statusBars[^\n]*?frame=\[0,0\]\[\d+,(\d+)\]/.exec(sh("dumpsys window")) || [])[1]) || 60
+  sh(`input tap ${Math.round(at[0])} ${Math.round(at[1] + bar)}`); await wait(1800)
   shot("keyboard")
-  sh("input keyevent KEYCODE_BACK"); await wait(700)
+  if (!/mInputShown=true/.test(sh("dumpsys input_method"))) throw new Error("the keyboard did not open")
+  sh("input keyevent KEYCODE_BACK"); await wait(700) // closes the keyboard only
   sh("input keyevent KEYCODE_BACK")
   await until("the back button", `document.body.dataset.view === "chats"`)
 
