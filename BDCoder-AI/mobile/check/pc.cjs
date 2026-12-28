@@ -42,9 +42,14 @@ model.listen(0, "127.0.0.1", async () => {
   engine.remote = new RemoteServer(engine, { name: "Farhan-PC" })
   engine.createSession({ dir: dirs[0], profile: "mock", title: "হোম পেজের ব্যানার বদলানো" })
   await engine.remote.start()
-  // GET /code: a pairing link for the phone. GET /done: how many answers were written.
+  // GET /code: a pairing link for the phone. GET /work: work starts here, not on the phone.
   http.createServer((req, res) => {
     if (req.url === "/code") return res.end(engine.remote.pairCode().link.replace(/a=[^&]*/, "a=" + encodeURIComponent(seenAs)))
+    if (req.url === "/work") {
+      const s = engine.createSession({ dir: dirs[1], profile: "mock", title: "রেজাল্টের পাতা" })
+      ;(async () => { for await (const _ of engine.prompt(s.id, "রেজাল্টের পাতা ঠিক করো")) void _ })().catch(() => {})
+      return res.end(s.id)
+    }
     res.end(JSON.stringify({ phones: engine.remote.status().devices, busy: engine.runs.size, chats: engine.listSessions().length }))
   }).listen(41950, "127.0.0.1", () => console.log("ready"))
 })

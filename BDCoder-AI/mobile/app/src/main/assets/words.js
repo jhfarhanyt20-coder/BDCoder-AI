@@ -31,5 +31,5 @@ window.WORDS_BN = {
   "Copied": "কপি হয়েছে", "Copy": "কপি", "Show more": "আরও দেখুন", "Show less": "ছোট করুন", "{0} lines": "{0} লাইন", "{0} characters": "{0} অক্ষর", "Copy code": "কোড কপি", "Restart": "আবার চালান",
   "Thinking": "ভাবছে", "Thought": "ভেবেছে", "Thought for {0}s": "{0} সেকেন্ড ভেবেছে",
   "BDCoder wants to run a command": "BDCoder একটা কমান্ড চালাতে চায়", "BDCoder wants to edit a file": "BDCoder একটা ফাইল বদলাতে চায়", "BDCoder wants to write a file": "BDCoder একটা ফাইল লিখতে চায়", "BDCoder wants to change files": "BDCoder কিছু ফাইল বদলাতে চায়", "BDCoder wants to fetch a page": "BDCoder একটা পেজ আনতে চায়", "BDCoder wants to search the web": "BDCoder ওয়েবে খুঁজতে চায়", "BDCoder wants to use the browser": "BDCoder ব্রাউজার ব্যবহার করতে চায়", "BDCoder wants to read a file": "BDCoder একটা ফাইল পড়তে চায়",
-  "Picture": "ছবি", "Tasks {0}/{1}": "কাজ {0}/{1}", "{0} steps": "{0}টি ধাপ", "Back": "পেছনে", "Menu": "মেনু", "Send": "পাঠান", "Stop": "থামান", "Speak": "বলুন", "Add a picture": "ছবি দিন",
+  "All chats": "সব চ্যাট", "Show all {0}": "সব {0}টি দেখুন", "Picture": "ছবি", "Tasks {0}/{1}": "কাজ {0}/{1}", "{0} steps": "{0}টি ধাপ", "Back": "পেছনে", "Menu": "মেনু", "Send": "পাঠান", "Stop": "থামান", "Speak": "বলুন", "Add a picture": "ছবি দিন",
 }

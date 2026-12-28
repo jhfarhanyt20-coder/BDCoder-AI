@@ -3,8 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// The phone app has the same version as BDCoder itself (package.json).
-val appVersion: String = Regex("\"version\":\\s*\"([^\"]+)\"").find(file("../../package.json").readText())!!.groupValues[1]
+// The phone app has its own version, one patch up for each published APK.
+val appVersion: String = file("../version.txt").readText().trim()
 val parts = appVersion.split(".").map { it.toInt() }
 
 // Files the phone shares with the app and the VS Code panel: copied at build time, never kept twice.

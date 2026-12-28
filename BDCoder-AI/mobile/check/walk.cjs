@@ -58,12 +58,15 @@ async function main() {
   await wait(500)
   shot("confirm")
   await js(`document.getElementById("yes-pair").click()`)
-  await until("paired, projects are listed", `document.querySelectorAll("[data-project]").length === 3`)
-  shot("projects")
-  await js(`document.querySelector('[data-project="0"]').click()`)
-  await until("the chats of a project", `document.querySelectorAll("[data-chat]").length === 1`)
-  shot("chats")
-  await js(`document.querySelector('[data-do=new]').click()`)
+  await until("paired, and straight in the newest chat", `document.body.dataset.view === "chat" && /হোম পেজের/.test(document.getElementById("top").innerText)`)
+  shot("first-chat")
+  // a finger to the right opens the list of all chats
+  const [w, h] = /(\d+)x(\d+)/.exec(sh("wm size")).slice(1).map(Number)
+  sh(`input swipe ${Math.round(w * 0.3)} ${Math.round(h * 0.45)} ${Math.round(w * 0.8)} ${Math.round(h * 0.45)} 200`)
+  await until("all projects with their chats at the left", `document.getElementById("side").classList.contains("open") && document.querySelectorAll("[data-newin]").length === 3 && document.querySelectorAll("[data-chat]").length === 1`)
+  await wait(500)
+  shot("all-chats")
+  await js(`document.querySelector('[data-newin="0"]').click()`)
   await type("দামের ঘরটা মোবাইলে ঠিক করে দাও")
   await until("thinking runs live", `!!document.querySelector(".thought.live .th-line > span")?.textContent`)
   shot("thinking")
@@ -101,16 +104,23 @@ async function main() {
   shot("keyboard")
   if (!/mInputShown=true/.test(sh("dumpsys input_method"))) throw new Error("the keyboard did not open")
   sh("input keyevent KEYCODE_BACK"); await wait(700) // closes the keyboard only
+  await js(`document.querySelector("[data-do=side]").click()`)
+  await until("both chats in the list", `document.querySelectorAll("[data-chat]").length === 2`)
   sh("input keyevent KEYCODE_BACK")
-  await until("the back button", `document.body.dataset.view === "chats"`)
+  await until("the back button closes the list", `!document.getElementById("side").classList.contains("open") && document.body.dataset.view === "chat"`)
+
+  // a chat that was started on the computer: the phone shows it as working
+  const id = await text("/work")
+  await until("work started on the computer has its dot", `!!document.querySelector('[data-chat="${id}"] .mark') && !!document.querySelector("#top .mark")`)
 
   // the app is killed and opened again: it finds its computer by itself
   sh(`am force-stop ${APP}`)
   sh(`am start -W -n ${APP}/.MainActivity`)
   const again = await page()
-  for (let i = 0; i < 80 && !(await again(`document.querySelectorAll("[data-project]").length === 3`)); i++) await wait(200)
-  if (!(await again(`document.querySelectorAll("[data-project]").length === 3`))) throw new Error("did not connect again")
-  console.log("OK  connects again by itself")
+  const there = `document.body.dataset.view === "chat" && /School App/.test(document.getElementById("top").innerText)`
+  for (let i = 0; i < 80 && !(await again(there)); i++) await wait(200)
+  if (!(await again(there))) throw new Error("did not open the chat that is working")
+  console.log("OK  connects again by itself, straight in the chat that is working")
   shot("again")
 }
 const save = () => { try { fs.writeFileSync(path.join(out, "log.txt"), adb("logcat", "-d", "-t", "3000")) } catch {} }

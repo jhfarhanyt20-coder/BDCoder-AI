@@ -1,6 +1,7 @@
 "use strict"
 /**
- * BDCoder Remote: the phone's screens. Projects → chats → one chat, live.
+ * BDCoder Remote: the phone's screens. It opens straight in the chat that is
+ * working (else the last one); every other chat is one tap away in the list at the left.
  * The chat itself is drawn from the same event code as BDCoder's VS Code panel
  * (lib/render.js), so a chat looks and reads the same everywhere.
  */
@@ -27,7 +28,7 @@
 
   const EXTRA = {
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>', send: '<path d="M12 19V5M6 11l6-6 6 6"/>', stop: '<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/>',
-    back: '<path d="M15 5l-7 7 7 7"/>', menu: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>', plus: '<path d="M12 5v14M5 12h14"/>', image: '<rect x="4" y="5" width="16" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m5 17 4.5-4 3 2.5L16 12l4 4"/>',
+    back: '<path d="M15 5l-7 7 7 7"/>', list: '<path d="M4 7h16M4 12h16M4 17h10"/>', edit: '<path d="M12.5 5H7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5.5"/><path d="m10 14 .6-2.8L17.8 4a1.55 1.55 0 0 1 2.2 2.2l-7.2 7.2z"/>', menu: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>', plus: '<path d="M12 5v14M5 12h14"/>', image: '<rect x="4" y="5" width="16" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m5 17 4.5-4 3 2.5L16 12l4 4"/>',
     scan: '<path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M4 12h16"/>', down: '<path d="m7 10 5 5 5-5"/>', check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>', folder: '<path d="M4 7.5A1.5 1.5 0 0 1 5.5 6h4l2 2.5h7A1.5 1.5 0 0 1 20 10v7.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/>', keyboard: '<rect x="3" y="6.5" width="18" height="11" rx="2"/><path d="M7 10.5h.01M11 10.5h.01M15 10.5h.01M8 14h8"/>', computer: '<rect x="3.5" y="5" width="17" height="11" rx="1.8"/><path d="M9 20h6M12 16v4"/>',
   }
   const icon = (name) => (EXTRA[name]
@@ -72,7 +73,7 @@
   const saveComputers = () => { writeStore("computers", computers); writeStore("active", pc ? pc.id : "") }
   const ask = (method, params, opts) => (link ? link.request(method, params, opts) : Promise.reject(new Error(t("Not connected"))))
 
-  function setOnline(v) { online = v; paintLine(); if (view.name === "projects") paintTop() }
+  function setOnline(v) { online = v; paintLine(); paintSide() }
   function paintLine() {
     const el = $("line")
     el.hidden = online === "on" || !pc || view.name === "connect"
@@ -110,7 +111,7 @@
       }
       tries++
       setOnline("away")
-      if (view.name === "projects" && !projects) paint()
+      if (view.name === "home") paint()
       retry = setTimeout(dial, Math.min(8000, 800 * tries))
     }
   }
@@ -132,28 +133,30 @@
       pc = { id: got.computer.id, name: got.computer.name, addresses: [...new Set(addresses)], port: p.port, device: got.device, key: got.key }
       computers = [pc, ...computers.filter((c) => c.id !== pc.id)]
       saveComputers()
-      projects = null
+      tree = null
       online = "off"; tries = 0
-      go({ name: "projects" }, true)
+      go({ name: "home" }, true)
       dial()
     } catch (e) { view.busy = false; view.error = reason(e); paint() }
   }
 
   // ---------- screens ----------
   let view = { name: "start" }, stack = []
-  let projects = null, chats = null, models = null
+  let tree = null, models = null // tree: every project with its chats, in the order of the computer
   let chat = null // the open chat: BDRender state + { dir, profile, access, more, last }
 
   function go(next, reset) {
-    closeSheet()
+    closeSheet(); closeSide()
     if (reset) stack = []
     else if (view.name !== "start") stack.push({ ...view, scroll: $("page").scrollTop })
     if (view.name === "chat" && chat) leaveChat()
     view = next
+    if (view.name === "chat" && view.id && pc) writeStore("last." + pc.id, view.id)
     show()
   }
   function back() {
     if (!$("sheet").hidden) return closeSheet()
+    if (sideOpen()) return closeSide()
     if (listening) return stopVoice()
     if (!stack.length) return N.leave()
     if (view.name === "chat") leaveChat()
@@ -175,23 +178,21 @@
     if (online !== "on") return
     const here = view
     try {
-      if (here.name === "projects") projects = await ask("remote.projects")
-      else if (here.name === "chats") { const list = await ask("remote.chats", { dir: here.dir }); if (view === here) chats = { dir: here.dir, list } }
-      else if (here.name === "chat") return await loadChat()
-      if (view === here) paint()
+      if (here.name === "chat") { loadTree().catch(() => {}); return await loadChat() }
+      if (here.name === "home") { await loadTree(); if (view === here) openFirst() }
     } catch (e) { if (view === here && link) toast(e.message) }
   }
-  function paint() { paintTop(); (({ connect: paintConnect, projects: paintProjects, chats: paintChats, chat: paintChat })[view.name] || (() => {}))() }
+  function paint() { paintTop(); (({ connect: paintConnect, home: paintHome, chat: paintChat })[view.name] || (() => {}))() }
 
   function paintTop() {
-    const backBtn = stack.length ? `<button type="button" class="round" data-do="back" aria-label="${esc(t("Back"))}">${icon("back")}</button>` : ""
-    const more = `<button type="button" class="round" data-do="menu" aria-label="${esc(t("Menu"))}">${icon("menu")}</button>`
+    const list = `<button type="button" class="round" data-do="side" aria-label="${esc(t("All chats"))}">${icon("list")}${[...busyChats.keys()].some((id) => id !== view.id) ? '<i class="mark"></i>' : ""}</button>`
+    const backBtn = view.name !== "connect" ? list : stack.length ? `<button type="button" class="round" data-do="back" aria-label="${esc(t("Back"))}">${icon("back")}</button>` : ""
     let title = "", sub = "", side = ""
     if (view.name === "connect") { title = "BDCoder Remote"; side = `<button type="button" class="chip" data-do="lang">${lang === "bn" ? "English" : "বাংলা"}</button>` }
-    if (view.name === "projects") { title = pc ? pc.name : "BDCoder"; sub = `<span class="dot ${online}"></span>${esc(online === "on" ? t("Connected") : t("Not connected"))}`; side = more }
-    if (view.name === "chats") { title = view.title; sub = esc(view.dir) }
-    if (view.name === "chat") { title = chat && chat.title && chat.title !== "New session" ? chat.title : t("New chat"); sub = esc(view.project || ""); side = more }
-    const html = `${backBtn}<div class="titles"><h1>${esc(title)}</h1>${sub ? `<p>${sub}</p>` : ""}</div>${side}`
+    if (view.name === "home") title = pc ? pc.name : "BDCoder"
+    if (view.name === "chat") { title = chat && chat.title && chat.title !== "New session" ? chat.title : t("New chat"); sub = esc(view.project || ""); side = `<button type="button" class="round" data-do="new" aria-label="${esc(t("New chat"))}">${icon("edit")}</button>` }
+    const tag = view.name === "chat" && view.id ? 'button type="button" data-do="rename"' : "div"
+    const html = `${backBtn}<${tag} class="titles"><h1>${esc(title)}</h1>${sub ? `<p>${sub}</p>` : ""}</${tag.split(" ")[0]}>${side}`
     if ($("top").dataset.html !== html) { $("top").dataset.html = html; $("top").innerHTML = html }
   }
   const empty = (a, b) => `<div class="empty"><b>${esc(a)}</b><span>${esc(b)}</span></div>`
@@ -227,17 +228,77 @@
       if (++n === 2 && !found.size && !view.typing) { view.looked = true; paint() }
     }, 3000)
   }
-  function paintProjects() {
-    $("page").innerHTML = `<h3>${esc(t("Projects"))}</h3>` + (!projects ? (online === "away" ? empty(t("Computer not found. Trying again…"), t("Check that BDCoder is open and both are on the same Wi-Fi.")) : skeleton)
-      : !projects.length ? empty(t("No projects yet"), t("Open a folder in BDCoder on the computer first."))
-      : projects.map((p, i) => `<button class="row" type="button" data-project="${i}"><span class="ic">${icon("folder")}</span><span class="grow"><b>${esc(p.name)}</b><small>${esc(t("{0} chats", p.chats))}${p.updated ? " · " + esc(ago(p.updated)) : ""}</small></span>${p.busy ? `<span class="busy">${esc(t("Working"))}</span>` : ""}</button>`).join(""))
+  function paintHome() {
+    $("page").innerHTML = tree && !tree.length ? empty(t("No projects yet"), t("Open a folder in BDCoder on the computer first."))
+      : online === "away" ? empty(t("Computer not found. Trying again…"), t("Check that BDCoder is open and both are on the same Wi-Fi.")) : skeleton
   }
-  function paintChats() {
-    const list = chats && chats.dir === view.dir ? chats.list : null
-    $("page").innerHTML = `<button class="big" type="button" data-do="new">${icon("plus")}${esc(t("New chat"))}</button>` + (!list ? skeleton
-      : !list.length ? empty(t("No chats yet"), t("Start one and tell BDCoder what to do."))
-      : list.map((c, i) => `<button class="row" type="button" data-chat="${i}"><span class="grow"><b>${esc(c.title === "New session" ? t("New chat") : c.title)}</b><small>${esc(ago(c.updated))}</small></span>${c.busy ? `<span class="busy">${esc(t("Working"))}</span>` : ""}</button>`).join(""))
+
+  // ---------- all chats: the list at the left, like on the computer ----------
+  const FEW = 5
+  const unfolded = new Set() // projects whose chats are all shown
+  let wantLive = false, soon = null
+  const sideOpen = () => $("side").classList.contains("open")
+  const projectOf = (dir) => (tree || []).find((p) => p.dir === dir)
+  const nameOf = (c) => (c.title === "New session" ? t("New chat") : c.title)
+  function openChat(p, id) { go({ name: "chat", id, dir: p.dir, project: p.name }, true); $("input").value = readStore("draft." + id, ""); grow() }
+  function newChat(p) { go({ name: "chat", id: null, dir: p.dir, project: p.name }, true); $("input").value = readStore("draft.new", ""); grow() }
+
+  async function loadTree() {
+    const from = link
+    const list = await ask("remote.projects")
+    const chats = await Promise.all(list.map((p) => (p.chats ? ask("remote.chats", { dir: p.dir }).catch(() => []) : [])))
+    if (from !== link) return
+    tree = list.map((p, i) => ({ dir: p.dir, name: p.name, list: chats[i] }))
+    // what runs on the computer right now, also what was started there
+    busyChats = new Map(tree.flatMap((p) => p.list.filter((c) => c.busy).map((c) => [c.id, c.title === "New session" ? "" : c.title])))
+    paintWorking()
+    paintSide()
+    if (wantLive) { wantLive = false; const live = newest((c) => c.busy); if (live && view.name === "chat" && view.id !== live[1].id) openChat(...idOf(live)) }
   }
+  function treeSoon() { clearTimeout(soon); soon = setTimeout(() => { if (online === "on") loadTree().catch(() => {}) }, 400) }
+  const newest = (is) => tree.flatMap((p) => p.list.filter(is).map((c) => [p, c])).sort((x, y) => y[1].updated - x[1].updated)[0]
+  const idOf = ([p, c]) => [p, c.id]
+  /** Where the app opens: the chat that is working, else the last one used here, else the newest. */
+  function openFirst() {
+    const last = readStore("last." + pc.id, "")
+    const at = newest((c) => c.busy) || newest((c) => c.id === last) || newest(() => true)
+    if (at) openChat(...idOf(at))
+    else if (tree.length) newChat(tree[0])
+    else paint()
+  }
+
+  function openSide() { $("input").blur(); paintSide(); $("side").classList.add("open"); $("side").inert = false; $("shade").hidden = false; $("side").querySelector(".on")?.scrollIntoView({ block: "center" }); if (online === "on") loadTree().catch(() => {}) }
+  function closeSide() { $("side").classList.remove("open"); $("side").inert = true; $("shade").hidden = $("sheet").hidden }
+  function paintSide() {
+    const row = (c) => `<button type="button" class="chat-row${c.id === view.id ? " on" : ""}" data-chat="${esc(c.id)}"><span class="grow">${esc(nameOf(c))}</span>${busyChats.has(c.id) ? `<i class="mark" role="img" aria-label="${esc(t("Working"))}"></i>` : `<small>${esc(ago(c.updated))}</small>`}</button>`
+    const html = `<div class="side-top"><div class="titles"><h1>${esc(pc ? pc.name : "BDCoder")}</h1><p><span class="dot ${online}"></span>${esc(online === "on" ? t("Connected") : t("Not connected"))}</p></div><button type="button" class="round" data-do="menu" aria-label="${esc(t("Menu"))}">${icon("menu")}</button></div><div class="side-list">` + (tree || []).map((p, i) => {
+      // folded: the newest few, and always what works or is open
+      const seen = unfolded.has(p.dir) ? p.list : p.list.filter((c, n) => n < FEW || busyChats.has(c.id) || c.id === view.id)
+      return `<div class="proj"><b>${esc(p.name)}</b><button type="button" class="round" data-newin="${i}" aria-label="${esc(t("New chat"))}">${icon("plus")}</button></div>${seen.map(row).join("") || `<p class="none">${esc(t("No chats yet"))}</p>`}${seen.length < p.list.length ? `<button type="button" class="chat-row more" data-all="${i}">${esc(t("Show all {0}", p.list.length))}</button>` : ""}`
+    }).join("") + "</div>"
+    const el = $("side")
+    if (el.dataset.html === html) return
+    const top = el.querySelector(".side-list")?.scrollTop || 0
+    el.dataset.html = html
+    el.innerHTML = html
+    el.querySelector(".side-list").scrollTop = top
+  }
+  // a finger to the right opens the list, to the left closes it
+  let touch = null
+  document.addEventListener("touchstart", (e) => {
+    const p = e.touches[0]
+    let wide = false // code and tables scroll sideways themselves
+    for (let el = e.target; el && el !== document.body && !wide; el = el.parentElement) wide = el.scrollWidth > el.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(el).overflowX)
+    touch = e.touches.length === 1 && !wide && $("sheet").hidden ? { x: p.clientX, y: p.clientY } : null
+  }, { passive: true })
+  document.addEventListener("touchend", (e) => {
+    if (!touch) return
+    const p = e.changedTouches[0], dx = p.clientX - touch.x, dy = Math.abs(p.clientY - touch.y)
+    touch = null
+    if (Math.abs(dx) < 70 || dy > 45 || !window.getSelection().isCollapsed) return
+    if (dx > 0 && !sideOpen() && view.name !== "connect") openSide()
+    else if (dx < 0 && sideOpen()) closeSide()
+  }, { passive: true })
 
   // ---------- one chat ----------
   let painting = 0
@@ -266,7 +327,7 @@
     if (first) { $("input").value = readStore("draft." + here.id, ""); grow(); page.scrollTop = page.scrollHeight }
     else if (here.keepPlace) { here.keepPlace = false; page.scrollTop = page.scrollHeight - fromEnd }
   }
-  function saveDraft() { if (view.id) writeStore("draft." + view.id, $("input").value) }
+  function saveDraft() { if (view.name === "chat") writeStore("draft." + (view.id || "new"), $("input").value) }
 
   function stepHtml(it, i) {
     if (it.kind === "thinking") return `<div class="step think"><button type="button" data-open="${i}"><span class="s-name">${esc(it.secs ? t("Thought for {0}s", it.secs) : t("Thought"))}</span></button>${it.open ? `<div class="s-more">${esc(it.text)}</div>` : ""}</div>`
@@ -372,6 +433,7 @@
   function paintWorking() {
     if (chat && chat.sessionId) { if (chat.busy) busyChats.set(chat.sessionId, chat.title === "New session" ? "" : chat.title); else busyChats.delete(chat.sessionId) }
     const now = busyChats.size ? [...busyChats.values()].pop() || t("New chat") : ""
+    if (view.name === "chat") paintTop()
     if (now !== told) { told = now; N.working(!!now, t("BDCoder is working"), now) }
   }
 
@@ -383,7 +445,8 @@
       paintWorking()
       const say = { done: p.reason === "error" ? t("Stopped with an error") : p.reason === "interrupted" ? "" : t("Done"), permission: t("Needs your permission"), question: t("Has a question for you") }[p.what]
       if (say && (document.hidden || view.id !== p.sessionId)) N.notify(p.title === "New session" ? t("New chat") : p.title, say, JSON.stringify({ id: p.sessionId, dir: p.dir }))
-      if (view.name === "projects" || (view.name === "chats" && view.dir === p.dir)) refresh()
+      if (view.name === "home") refresh()
+      else treeSoon()
       return
     }
     if (method !== "agent.event" || !chat || p.sessionId !== chat.sessionId) return
@@ -409,7 +472,10 @@
         const s = await ask("agent.create", { dir: here.dir, profile: here.profile, access: here.access })
         if (view !== here) return
         here.id = s.id
+        writeStore("draft.new", "")
+        writeStore("last." + pc.id, s.id)
         takeChat(s)
+        treeSoon()
       }
       await ask("agent.prompt", { sessionId: here.id, text, files })
       $("input").value = ""
@@ -457,8 +523,8 @@
   }
 
   // ---------- sheets ----------
-  function sheet(html) { $("sheet").innerHTML = `<i class="grip"></i>${html}`; $("sheet").hidden = $("shade").hidden = false }
-  function closeSheet() { $("sheet").hidden = $("shade").hidden = true }
+  function sheet(html) { closeSide(); $("sheet").innerHTML = `<i class="grip"></i>${html}`; $("sheet").hidden = $("shade").hidden = false }
+  function closeSheet() { $("sheet").hidden = true; $("shade").hidden = !sideOpen() }
   async function modelSheet() {
     try { models = await ask("agent.models") } catch (e) { return toast(e.message) }
     const now = chat ? chat.profile : view.profile || models.current
@@ -478,8 +544,10 @@
     sheet(`<h2>${esc(t("Permission mode"))}</h2>` + [["ask", "Ask", "Asks before every change and command"], ["auto", "Auto", "Small steps run by themselves, risky ones ask"], ["full", "Full Access", "Runs everything without asking"]]
       .map(([id, a, b]) => `<button class="pick${id === now ? " on" : ""}" type="button" data-mode="${id}"><span>${esc(t(a))}<small>${esc(t(b))}</small></span>${id === now ? icon("check") : ""}</button>`).join(""))
   }
+  function renameSheet() {
+    if (chat) sheet(`<h2>${esc(t("Rename"))}</h2><form id="rename"><input id="new-name" value="${esc(chat.title)}" maxlength="120"><button class="big" type="submit">${esc(t("Save"))}</button></form>`)
+  }
   function menuSheet() {
-    if (view.name === "chat") return chat && sheet(`<h2>${esc(t("Rename"))}</h2><form id="rename"><input id="new-name" value="${esc(chat.title)}" maxlength="120"><button class="big" type="submit">${esc(t("Save"))}</button></form>`)
     sheet(`<h2>${esc(t("Computer"))}</h2>` + computers.map((c) => `<button class="pick${c === pc ? " on" : ""}" type="button" data-pc="${esc(c.id)}"><span>${esc(c.name)}<small>${esc(c.addresses[0])}</small></span>${c === pc ? icon("check") : ""}</button>`).join("") +
       `<button class="pick" type="button" data-do="add">${esc(t("Add a computer"))}</button><button class="pick" type="button" data-do="lang"><span>${esc(t("Language"))}<small>${lang === "bn" ? "বাংলা → English" : "English → বাংলা"}</small></span></button><button class="pick bad" type="button" data-do="forget">${esc(t("Remove this computer"))}</button><p class="quiet">BDCoder Remote ${esc(N.version())}</p>`)
   }
@@ -499,23 +567,24 @@
 
   // ---------- taps ----------
   const ACT = {
-    back, menu: menuSheet, close: closeSheet, scan: () => N.scan(),
+    back, menu: menuSheet, rename: renameSheet, side: openSide, close: closeSheet, scan: () => N.scan(),
     type: () => { view.typing = {}; view.error = ""; paint() }, untype: () => { view.typing = null; view.error = ""; paint() },
     lang: () => { lang = lang === "bn" ? "en" : "bn"; writeStore("lang", lang); document.documentElement.lang = lang; closeSheet(); $("send").dataset.show = ""; labels(); if ($("items")) $("items").textContent = ""; visuals.clear(); paintLine(); paint() },
-    new: () => go({ name: "chat", id: null, dir: view.dir, project: view.title }),
+    new: () => { const p = projectOf(view.dir) || (tree && tree[0]); if (p) newChat(p) },
     older: () => { chat.last += 100; view.keepPlace = true; refresh() },
     add: () => go({ name: "connect" }),
-    forget: () => { hangUp(); computers = computers.filter((c) => c !== pc); pc = computers[0] || null; projects = null; busyChats.clear(); paintWorking(); saveComputers(); online = "off"; go({ name: pc ? "projects" : "connect" }, true); dial() },
+    forget: () => { hangUp(); computers = computers.filter((c) => c !== pc); pc = computers[0] || null; tree = null; busyChats.clear(); paintWorking(); saveComputers(); online = "off"; go({ name: pc ? "home" : "connect" }, true); dial() },
   }
   document.addEventListener("click", (e) => {
-    if (e.target.id === "shade") return closeSheet()
+    if (e.target.id === "shade") return $("sheet").hidden ? closeSide() : closeSheet()
     const el = e.target.closest("button, a[data-url]")
     if (!el) return
     const d = el.dataset
     if (d.url !== undefined) { e.preventDefault(); if (/^https?:/i.test(d.url)) N.openUrl(d.url); return }
     if (d.do) return ACT[d.do] && ACT[d.do]()
-    if (d.project !== undefined) { const p = projects[d.project]; return go({ name: "chats", dir: p.dir, title: p.name }) }
-    if (d.chat !== undefined) { const c = chats.list[d.chat]; return go({ name: "chat", id: c.id, dir: view.dir, project: view.title }) }
+    if (d.newin !== undefined) return newChat(tree[d.newin])
+    if (d.all !== undefined) { unfolded.add(tree[d.all].dir); return paintSide() }
+    if (d.chat) { const p = tree.find((x) => x.list.some((c) => c.id === d.chat)); return p && d.chat !== view.id ? openChat(p, d.chat) : closeSide() }
     if (d.near) { const c = found.get(d.near); view.typing = { fixed: true, name: c.name, address: `${c.address}:${c.port}` }; view.error = ""; paint(); $("code-code").focus(); return }
     if (d.open !== undefined) { const it = chat.items[d.open]; it.open = !it.open; return paintChat() }
     if (d.group !== undefined) { const k = Number(d.group); opened.has(k) ? opened.delete(k) : opened.add(k); return paintChat() }
@@ -533,7 +602,7 @@
       if (!chat) { view.access = d.mode; return paintComposer() }
       return ask("agent.mode", { sessionId: chat.sessionId, access: d.mode }).then((r) => { if (chat) { chat.access = r.access; paintComposer() } }).catch((x) => toast(x.message))
     }
-    if (d.pc) { closeSheet(); const next = computers.find((c) => c.id === d.pc); if (next === pc) return; hangUp(); pc = next; projects = null; models = null; busyChats.clear(); paintWorking(); saveComputers(); online = "off"; tries = 0; go({ name: "projects" }, true); return dial() }
+    if (d.pc) { closeSheet(); const next = computers.find((c) => c.id === d.pc); if (next === pc) return; hangUp(); pc = next; tree = null; models = null; busyChats.clear(); paintWorking(); saveComputers(); online = "off"; tries = 0; go({ name: "home" }, true); return dial() }
     if (el.id === "send") return send()
     if (el.id === "model") return modelSheet()
     if (el.id === "mode") return modeSheet()
@@ -569,7 +638,9 @@
   $("input").addEventListener("input", grow)
   $("input").addEventListener("change", saveDraft)
   $("file").addEventListener("change", () => { addPictures($("file").files); $("file").value = "" })
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) { tries = 0; if (online !== "on") dial(); else refresh() } else saveDraft() })
+  let hiddenAt = 0
+  document.addEventListener("visibilitychange", () => { if (document.hidden) hiddenAt = Date.now(); else if (view.name === "chat" && Date.now() - hiddenAt > 600000 && !(chat && chat.busy) && !$("input").value.trim() && !pics.length) { wantLive = true }
+    if (!document.hidden) { tries = 0; if (online !== "on") dial(); else refresh() } else saveDraft() })
   window.addEventListener("online", () => { tries = 0; dial() })
 
   /** Calls from the phone (MainActivity.kt). */
@@ -607,7 +678,7 @@
   }
   document.documentElement.lang = lang
   labels()
-  view = { name: pc ? "projects" : "connect" }
+  view = { name: pc ? "home" : "connect" }
   show()
   dial()
   // learn the model names early, so the chip never shows a bare id

@@ -1,7 +1,7 @@
 "use strict"
 // The signed APK people install: it is shrunk, so a rule that is missing would
 // only show here. It cannot be looked into like the test APK, so this reads the
-// screen: open, pair by link, see the projects.
+// screen: open, pair by link, see the newest chat.
 //   node mobile/check/signed.cjs <app-release.apk> <output folder>
 const cp = require("node:child_process")
 const fs = require("node:fs")
@@ -38,8 +38,8 @@ async function main() {
   if (!node) throw new Error("no Connect button")
   const [x1, y1, x2, y2] = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(node).slice(1).map(Number)
   sh(`input tap ${(x1 + x2) >> 1} ${(y1 + y2) >> 1}`)
-  await see("paired, projects are listed", /School App/)
-  shot("projects")
+  await see("paired, and straight in a chat", /Dokan Website/)
+  shot("chat")
   const crash = adb("logcat", "-d", "-b", "crash").toString()
   if (crash.includes(APP)) throw new Error("it crashed\n" + crash.slice(0, 1500))
 }

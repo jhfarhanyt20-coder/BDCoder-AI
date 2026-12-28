@@ -3,7 +3,7 @@ name: Phone app (Android)
 # Builds BDCoder Remote (BDCoder-AI/mobile) and walks through it on Android
 # emulators against the real engine. Runs when the "phone-app" branch is pushed
 # or by hand, and publishes nothing then. A tag phone-v<version> (the version in
-# BDCoder-AI/package.json) publishes the signed APK as its own pre-release: never
+# BDCoder-AI/mobile/version.txt) publishes the signed APK as its own pre-release: never
 # as "latest", which is what the desktop app's updater reads.
 on:
   push:
@@ -128,6 +128,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           v="${GITHUB_REF_NAME#phone-v}"
-          [ "$v" = "$(node -p "require('./BDCoder-AI/package.json').version")" ] || { echo "::error::The tag and package.json name different versions"; exit 1; }
+          [ "$v" = "$(tr -d '[:space:]' < BDCoder-AI/mobile/version.txt)" ] || { echo "::error::The tag and mobile/version.txt name different versions"; exit 1; }
           mv app-release.apk "BDCoder-Remote-$v.apk"
           gh release create "$GITHUB_REF_NAME" "BDCoder-Remote-$v.apk" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false --title "BDCoder Remote $v for Android (test version)" --notes "Android 8 or newer. The phone and the computer must be on the same Wi-Fi. In BDCoder AI open Settings, Phone, and scan the code."
