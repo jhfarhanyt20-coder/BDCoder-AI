@@ -174,7 +174,7 @@ async function main(argv = process.argv.slice(2)) {
     if (flags.json) console.log(JSON.stringify({ port: status.port, addresses: status.addresses, code: pair.code, link: pair.link, until: pair.until }))
     else {
       console.log(require("../core/remote/qr").text(pair.link))
-      console.log("The BDCoder Remote app for Android follows in a later update.")
+      console.log("Get the BDCoder Remote app for Android at https://bdcoderai.onrender.com/download/bdcoder-remote")
       console.log(`Open the BDCoder Remote app on your phone and scan this, or type the code: ${pair.code}`)
       console.log(`Address: ${status.addresses[0] || "no network found"}:${status.port}. The code works once, for 5 minutes. Keep this open; Ctrl+C ends it.`)
       vibe.engine.on((ev) => { if (ev.type === "remote.status") console.log("Phones connected: " + (ev.status.devices.filter((d) => d.online).map((d) => d.name).join(", ") || "none")) })

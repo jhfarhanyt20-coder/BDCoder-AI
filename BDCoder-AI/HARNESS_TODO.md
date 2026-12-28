@@ -1431,7 +1431,7 @@ P2: bigger settings gear / open settings from the avatar row; message actions on
 - mobile/: the Android app BDCoder Remote. The chat is drawn by the same code as the VS Code panel (render.js, thought-line.js, long-text.js, visual-card.js, parts.css), copied at build time. assets/preview.html is written by mobile/sync.cjs. Kotlin does scanning, speech, finding the computer, notifications. window.BDNative needs a key that only the app's own page gets, because Android shows it to preview frames too.
 - .github/workflows/phone-app.yml builds the APK (branch phone-app or by hand) and walks through it on Android emulators against the real engine (mobile/check/).
 - Not checked: a real phone, the camera scan, Bangla speech, finding the computer in a real Wi-Fi, the Windows Firewall question.
-- The owner decided (2026-12-27): 0.3.51 goes out without the APK. Later: signing key (ask first; GitHub secrets PHONE_SIGNING_KEY_B64, PHONE_SIGNING_PASSWORD, PHONE_SIGNING_ALIAS), the APK, then take out the words "follows in a later update" (renderer/index.html, settings-pages.js, cli/bdcoder.js, knowledge).
+- The APK is its own pre-release, never on the desktop release: push master, then tag phone-v<version of package.json> and push the tag. The workflow builds, signs, walks through it (walk.cjs = test APK, signed.cjs = the signed one) and publishes BDCoder-Remote-<version>.apk. The website's Products page picks up the newest phone-v release by itself. Key: C:\Users\farhan\VibeCoderAI-secrets\bdcoder-remote-android and GitHub secrets PHONE_SIGNING_*; never replace it. It stays a test version until the owner has tried it on a real phone.
 - Tests: test/remote-test.cjs.
 
 ## 62. The VS Code panel catches up (extension 0.3.3, shipped in 0.3.51)

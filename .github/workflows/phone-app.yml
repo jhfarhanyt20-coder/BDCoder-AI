@@ -2,11 +2,13 @@ name: Phone app (Android)
 
 # Builds BDCoder Remote (BDCoder-AI/mobile) and walks through it on Android
 # emulators against the real engine. Runs when the "phone-app" branch is pushed
-# or by hand; publishes nothing. The signed APK is made only when the signing
-# key is in the repository's secrets.
+# or by hand, and publishes nothing then. A tag phone-v<version> (the version in
+# BDCoder-AI/package.json) publishes the signed APK as its own pre-release: never
+# as "latest", which is what the desktop app's updater reads.
 on:
   push:
     branches: [phone-app]
+    tags: ["phone-v*"]
   workflow_dispatch:
 
 permissions:
@@ -75,6 +77,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: phone-debug
+      - uses: actions/download-artifact@v4
+        continue-on-error: true # there is none without the signing key
+        with:
+          name: phone-release
       - name: Hardware speed for the emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -92,7 +98,9 @@ jobs:
           arch: x86_64
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: node BDCoder-AI/mobile/check/walk.cjs app-debug.apk shots
+          script: |
+            node BDCoder-AI/mobile/check/walk.cjs app-debug.apk shots
+            node BDCoder-AI/mobile/check/signed.cjs app-release.apk shots
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -101,3 +109,25 @@ jobs:
             shots/
             pc.log
           retention-days: 3
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/phone-v')
+    needs: walk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: phone-release
+      - name: Publish the signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${GITHUB_REF_NAME#phone-v}"
+          [ "$v" = "$(node -p "require('./BDCoder-AI/package.json').version")" ] || { echo "::error::The tag and package.json name different versions"; exit 1; }
+          mv app-release.apk "BDCoder-Remote-$v.apk"
+          gh release create "$GITHUB_REF_NAME" "BDCoder-Remote-$v.apk" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false --title "BDCoder Remote $v for Android (test version)" --notes "Android 8 or newer. The phone and the computer must be on the same Wi-Fi. In BDCoder AI open Settings, Phone, and scan the code."

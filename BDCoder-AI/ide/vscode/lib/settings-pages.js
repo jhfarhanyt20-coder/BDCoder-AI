@@ -191,7 +191,7 @@ function buildPage(id, data = {}, vs = {}) {
       return { ...head("Give work to this computer from your phone: open your projects and chats, type or speak, and watch the work live. Both must be on the same Wi-Fi."), cards: [
         card("", "", [
           button("Phone remote", st.on ? `On at ${st.addresses[0] || "this computer"}:${st.port}. Phones you added can connect while BDCoder is open.` : "Off. No phone can connect.", st.on ? "phoneOff" : "phoneOn", st.on ? "Turn off" : "Turn on"),
-          ...(st.on ? [button("Add a phone", "Open the BDCoder Remote app on the phone and scan the code. No account is needed. The app for Android follows in a later update.", "phoneCode", code ? "New code" : "Show code")] : []),
+          ...(st.on ? [button("Add a phone", "Open the BDCoder Remote app on the phone and scan the code. No account is needed. Get the app for Android at bdcoderai.onrender.com, under Products.", "phoneCode", code ? "New code" : "Show code")] : []),
           ...(st.on && code ? [{ kind: "qr", src: "data:image/svg+xml;base64," + Buffer.from(code.svg).toString("base64"), code: code.code, text: `Or type this code on the phone. Address: ${st.addresses[0] || ""}:${st.port}. It works once, for 5 minutes.` }] : []),
         ]),
         card("Your phones", "", [
