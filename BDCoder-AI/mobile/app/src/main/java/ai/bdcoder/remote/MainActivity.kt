@@ -209,7 +209,7 @@ class MainActivity : Activity() {
         val service = Intent(this, WorkingService::class.java).putExtra("title", title).putExtra("text", text)
         if (on) {
             askForNotices()
-            try { startForegroundService(service) } catch (_: Exception) {}
+            try { WorkingService.start(this, service) } catch (_: Exception) {}
             if (wifiLock == null) {
                 @Suppress("DEPRECATION")
                 wifiLock = applicationContext.getSystemService(WifiManager::class.java).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "bdcoder:remote").apply { setReferenceCounted(false) }
@@ -218,7 +218,7 @@ class MainActivity : Activity() {
             wifiLock?.acquire()
             wakeLock?.acquire(3 * 60 * 60 * 1000L)
         } else {
-            stopService(service)
+            WorkingService.stop(this)
             if (wifiLock?.isHeld == true) wifiLock?.release()
             if (wakeLock?.isHeld == true) wakeLock?.release()
         }

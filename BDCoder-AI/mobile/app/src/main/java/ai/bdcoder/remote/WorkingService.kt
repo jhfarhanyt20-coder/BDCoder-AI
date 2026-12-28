@@ -28,10 +28,22 @@ class WorkingService : Service() {
             if (Build.VERSION.SDK_INT >= 29) startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
             else startForeground(1, note)
         } catch (_: Exception) { stopSelf() }
+        shown = true
+        if (!wanted) stopSelf(startId)
         return START_NOT_STICKY
     }
 
+    override fun onDestroy() { shown = false; super.onDestroy() }
+
     companion object {
+        // Android closes the whole app when a started service is stopped before it could
+        // show its notification: then the service stops itself, right after showing it.
+        private var wanted = false
+        private var shown = false
+
+        fun start(c: Context, service: Intent) { wanted = true; c.startForegroundService(service) }
+        fun stop(c: Context) { wanted = false; if (shown) c.stopService(Intent(c, WorkingService::class.java)) }
+
         const val WORKING = "working"
         const val NEWS = "news"
 
