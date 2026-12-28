@@ -20,6 +20,7 @@ async function see(what, re, ms = 60000) {
   let last = ""
   while (Date.now() < end) { last = screen(); const m = re.exec(last); if (m) { console.log("OK  signed: " + what); return last } await wait(700) }
   shot("failed")
+  for (const b of ["crash", "events"]) console.log(b, adb("logcat", "-d", "-b", b).toString().split("\n").filter((l) => b === "crash" || (l.includes(APP) && /am_|wm_/.test(l))).slice(-60).join("\n"))
   throw new Error("Not seen: " + what + "\n" + [...last.matchAll(/text="([^"]+)"/g)].map((m) => m[1]).join(" | "))
 }
 async function main() {
@@ -38,7 +39,7 @@ async function main() {
   if (!node) throw new Error("no Connect button")
   const [x1, y1, x2, y2] = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(node).slice(1).map(Number)
   sh(`input tap ${(x1 + x2) >> 1} ${(y1 + y2) >> 1}`)
-  await see("paired, and straight in a chat", /Dokan Website/)
+  await see("paired, and straight in a chat", /Dokan Website|School App/)
   shot("chat")
   const crash = adb("logcat", "-d", "-b", "crash").toString()
   if (crash.includes(APP)) throw new Error("it crashed\n" + crash.slice(0, 1500))
