@@ -18,7 +18,7 @@ const screen = () => { try { sh("uiautomator dump /data/local/tmp/ui.xml"); retu
 async function see(what, re, ms = 60000) {
   const end = Date.now() + ms
   let last = ""
-  while (Date.now() < end) { last = screen(); const m = re.exec(last); if (m) { console.log("OK  signed: " + what); return last } await wait(700) }
+  while (Date.now() < end) { if (closedByEmulator()) break; last = screen(); const m = re.exec(last); if (m) { console.log("OK  signed: " + what); return last } await wait(700) }
   shot("failed")
   for (const b of ["crash", "events"]) console.log(b, adb("logcat", "-d", "-b", b).toString().split("\n").filter((l) => b === "crash" || (l.includes(APP) && /am_|wm_/.test(l))).slice(-60).join("\n"))
   throw new Error("Not seen: " + what + "\n" + [...last.matchAll(/text="([^"]+)"/g)].map((m) => m[1]).join(" | "))
@@ -26,7 +26,7 @@ async function see(what, re, ms = 60000) {
 async function main() {
   try { adb("uninstall", APP) } catch {} // the test APK has another signature
   adb("install", "-g", apk)
-  adb("logcat", "-c")
+  adb("logcat", "-b", "all", "-c")
   sh(`am start -W -n ${APP}/.MainActivity`)
   const first = await see("the first screen", /Scan the code|too old/)
   shot("first")
@@ -44,4 +44,8 @@ async function main() {
   const crash = adb("logcat", "-d", "-b", "crash").toString()
   if (crash.includes(APP)) throw new Error("it crashed\n" + crash.slice(0, 1500))
 }
-main().then(() => { console.log("\nsigned app check passed"); process.exit(0) }, (e) => { console.error(e); process.exit(1) })
+// A fresh emulator updates its own Google services and closes every app that uses
+// them, ours too, whatever it does. Only then the check starts over.
+const closedByEmulator = () => { try { return adb("logcat", "-d", "-b", "events").toString().split("\n").some((l) => l.includes("am_kill") && l.includes(APP) && l.includes("in dying proc com.google.android.gms")) } catch { return false } }
+const run = (left) => main().catch((e) => { if (!left || !closedByEmulator()) throw e; console.log("The emulator restarted its Google services and closed the app: once more"); return run(left - 1) })
+run(3).then(() => { console.log("\nsigned app check passed"); process.exit(0) }, (e) => { console.error(e); process.exit(1) })
