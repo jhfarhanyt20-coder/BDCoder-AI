@@ -21,6 +21,7 @@ const SETTINGS = [
   { id: "compaction.background", group: "models", type: "boolean", store: "config", label: "Prepare compaction early", description: "Prepare the next checkpoint before the threshold is reached." },
   { id: "compaction.keep.tokens", group: "models", type: "integer", min: 0, store: "config", label: "History kept after compaction (tokens)", description: "0 = automatic." },
   { id: "compaction.buffer", group: "models", type: "integer", min: 0, store: "config", label: "Reply reserve (tokens)", description: "Tokens kept free for the reply. 0 = automatic." },
+  { id: "compaction.softLimit", group: "models", type: "integer", min: 0, store: "config", label: "Shorten long chats at (tokens)", description: "Past this size the model gets a summary of the older part plus the newest steps, even when it could take more. Your chat itself stays complete. Less = faster and fewer free limits used. 0 = only near the model's own limit." },
   { id: "compaction.maxRuns", group: "models", type: "integer", min: 0, store: "config", label: "Compactions per chat", description: "0 = no limit." },
   { id: "compaction.model", group: "models", type: "string", nullable: true, store: "config", label: "Summary model", description: "Provider that writes the compaction summary. Empty = the chat's own model." },
   { id: "toolIndex.enabled", group: "mcp", type: "boolean", store: "config", label: "Tool index", description: "Load big tool families (MCP, connectors, browser) on demand when there are many tools." },
@@ -104,7 +105,7 @@ function normalizeRead(def, v) {
   try { return v === undefined ? defaultOf(def) : coerce(def, v) } catch { return defaultOf(def) }
 }
 function defaultOf(def) {
-  const d = { "compaction.auto": true, "compaction.background": false, "compaction.keep.tokens": 0, "compaction.buffer": 0, "compaction.maxRuns": 0, "toolIndex.enabled": true, "toolIndex.threshold": 30, "websearch.backend": "duckduckgo", "computer.enabled": true, "crew.enabled": true, "crew.maxParallel": 4, "composer.vim": false, "voice.language": "auto", "view.thinking": false, "view.verbose": false }
+  const d = { "compaction.auto": true, "compaction.background": false, "compaction.keep.tokens": 0, "compaction.buffer": 0, "compaction.softLimit": 160000, "compaction.maxRuns": 0, "toolIndex.enabled": true, "toolIndex.threshold": 30, "websearch.backend": "duckduckgo", "computer.enabled": true, "crew.enabled": true, "crew.maxParallel": 4, "composer.vim": false, "voice.language": "auto", "view.thinking": false, "view.verbose": false }
   return Object.prototype.hasOwnProperty.call(d, def.id) ? d[def.id] : (def.nullable ? null : "")
 }
 

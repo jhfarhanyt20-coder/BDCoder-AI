@@ -63,15 +63,20 @@
   const RESERVE_MIN = 16000
   const RESERVE_SHARE = 0.15
 
-  function autoCompactAt(limit) {
+  const SOFT_LIMIT = 160000 // same as core/config.js compaction.softLimit
+
+  function autoCompactAt(limit, soft = SOFT_LIMIT) {
     const w = num(limit)
     if (w <= 0) return Infinity
     const reserve = Math.max(Math.floor(w * RESERVE_SHARE), w >= 2 * RESERVE_MIN ? RESERVE_MIN : 0)
-    return Math.max(1, w - reserve)
+    const own = Math.max(1, w - reserve)
+    return num(soft) > 0 ? Math.min(own, Math.max(num(soft), 32000)) : own
   }
 
+  // An idle chat is only replaced by a checkpoint near the model's own limit;
+  // past the soft limit the running agent shortens what it sends (core/agent/focus.js).
   function shouldAutoCompact(used, limit) {
-    const ceiling = autoCompactAt(limit)
+    const ceiling = autoCompactAt(limit, 0)
     return Number.isFinite(ceiling) && num(used) >= ceiling
   }
 

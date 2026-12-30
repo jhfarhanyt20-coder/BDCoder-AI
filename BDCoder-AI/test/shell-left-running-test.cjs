@@ -47,7 +47,7 @@ async function answer() {
     req.resume().on("end", async () => {
       res.writeHead(200, { "content-type": "text/event-stream" })
       const say = (delta) => res.write(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\n`)
-      say({ content: "H" }); await wait(50); say({ reasoning_content: "let me think" }); await wait(600)
+      say({ content: "H" }); await wait(900); say({ reasoning_content: "let me think" }); await wait(600)
       say({ content: "oudini stays, " }); say({ content: "and I go on looking." }); await wait(20)
       res.end(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`)
     })

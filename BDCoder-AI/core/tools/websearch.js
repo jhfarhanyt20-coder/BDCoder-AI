@@ -283,6 +283,52 @@ const ENGINES = {
   },
 }
 
+/**
+ * When the general search is refused: the public search services of four big
+ * open sites. They allow programs and need no key, but they are not the whole web.
+ */
+const OPEN_LABEL = "open sources (Stack Overflow, GitHub, Wikipedia, Hacker News)"
+async function openSources(q, opt) {
+  const days = { day: 1, week: 7, month: 31, year: 366 }[q.recency] || 0
+  const since = days ? Math.floor((opt.now || Date.now()) / 1000) - days * 86400 : 0
+  const get = async (url) => {
+    const r = await timedFetch(url, { headers: { accept: "application/json", "user-agent": "BDCoder" } }, opt)
+    return r.ok ? r.json() : null
+  }
+  const n = String(q.count)
+  const all = {
+    "stackoverflow.com": async () => {
+      const p = new URLSearchParams({ order: "desc", sort: "relevance", site: "stackoverflow", pagesize: n, q: q.query, ...(since ? { fromdate: String(since) } : {}) })
+      const j = await get(`https://api.stackexchange.com/2.3/search/advanced?${p}`)
+      return ((j && j.items) || []).map((x) => ({ title: plain(x.title), url: x.link, snippet: `${x.is_answered ? "Answered" : "No answer yet"}, score ${Number(x.score) || 0}. Tags: ${(x.tags || []).join(", ")}` }))
+    },
+    "github.com": async () => {
+      const p = new URLSearchParams({ per_page: n, q: q.query + (since ? ` pushed:>${new Date(since * 1000).toISOString().slice(0, 10)}` : "") })
+      const j = await get(`https://api.github.com/search/repositories?${p}`)
+      return ((j && j.items) || []).map((x) => ({ title: plain(x.full_name), url: x.html_url, snippet: `${plain(x.description)} (${Number(x.stargazers_count) || 0} stars, updated ${String(x.pushed_at || "").slice(0, 10)})` }))
+    },
+    "wikipedia.org": async () => {
+      if (since) return []
+      const lang = /[\u0980-\u09FF]/.test(q.query) ? "bn" : "en"
+      const p = new URLSearchParams({ action: "query", list: "search", format: "json", srlimit: n, srsearch: q.query })
+      const j = await get(`https://${lang}.wikipedia.org/w/api.php?${p}`)
+      return ((j && j.query && j.query.search) || []).map((x) => ({ title: plain(x.title), url: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(String(x.title).replace(/ /g, "_"))}`, snippet: plain(x.snippet) }))
+    },
+    "news.ycombinator.com": async () => {
+      const p = new URLSearchParams({ tags: "story", hitsPerPage: n, query: q.query, ...(since ? { numericFilters: `created_at_i>${since}` } : {}) })
+      const j = await get(`https://hn.algolia.com/api/v1/search?${p}`)
+      return ((j && j.hits) || []).filter((x) => x.url).map((x) => ({ title: plain(x.title), url: x.url, snippet: `Hacker News, ${String(x.created_at || "").slice(0, 10)}, ${Number(x.points) || 0} points` }))
+    },
+  }
+  const wanted = q.site ? Object.keys(all).filter((s) => q.site === s || q.site.endsWith("." + s)) : Object.keys(all)
+  const lists = await Promise.all(wanted.map((s) => all[s]().catch(() => [])))
+  if (opt.signal && opt.signal.aborted) throw new Error("Search was stopped.")
+  // one of each in turn, so no site takes the whole list
+  const out = []
+  for (let i = 0; i < q.count; i++) for (const l of lists) if (l[i] && !out.some((r) => r.url === l[i].url)) out.push(l[i])
+  return out
+}
+
 /** Validate and normalise tool/CLI arguments. */
 function normalizeQuery(a = {}) {
   const query = String(a.query == null ? "" : a.query).trim()
@@ -321,21 +367,43 @@ async function search(args, { home, signal, timeoutMs, backend: forced, now } = 
     }
   }
   let results
+  let label = ""
+  const second = async (e) => { // DuckDuckGo refused: a saved key first, then the open sources
+    if (signal && signal.aborted) return null
+    for (const b of Object.values(BACKENDS)) {
+      if (!b.needsKey || b.id === picked || !hasKey(b.id, home)) continue
+      try {
+        const r = await ENGINES[b.id](q, { ...opt, key: getKey(b.id, home) })
+        if (r.length) { backend = b.id; note = `DuckDuckGo gave no results to a program right now, so ${b.label} was used.`; return r }
+      } catch {}
+    }
+    const r = await openSources(q, opt).catch(() => [])
+    if (!r.length) return null
+    label = OPEN_LABEL
+    note = `The general web search is not available right now (${clipText(e.message, 90)}). These results are only from a few open sites, not the whole web. For another page, open its address with webfetch or the browser.`
+    return r
+  }
   try {
     results = await ENGINES[backend](q, opt)
   } catch (e) {
-    if (backend === DEFAULT_BACKEND || (signal && signal.aborted)) throw new Error(`Web search failed: ${e.message}${e.code === "EVIBESEARCHCHECK" ? "" : " Try again, or fetch a page directly with webfetch."}`)
-    note = `${BACKENDS[backend].label} failed (${e.message}), so ${BACKENDS[DEFAULT_BACKEND].label} was used.`
-    backend = DEFAULT_BACKEND
-    results = await ENGINES[backend](q, opt).catch((e2) => {
-      throw new Error(`Web search failed: ${note} ${e2.message}`)
-    })
+    results = backend === DEFAULT_BACKEND ? await second(e) : null
+    if (!results && (backend === DEFAULT_BACKEND || (signal && signal.aborted))) throw new Error(`Web search failed: ${e.message}${e.code === "EVIBESEARCHCHECK" ? "" : " Try again, or fetch a page directly with webfetch."}`)
+    if (!results) {
+      note = `${BACKENDS[backend].label} failed (${e.message}), so ${BACKENDS[DEFAULT_BACKEND].label} was used.`
+      backend = DEFAULT_BACKEND
+      const first = note
+      results = await ENGINES[backend](q, opt).catch(async (e2) => {
+        const r = await second(e2)
+        if (r) return r
+        throw new Error(`Web search failed: ${first} ${e2.message}`)
+      })
+    }
   }
   results = results
     .filter((r) => r && r.url && /^https?:/i.test(r.url))
     .map((r) => ({ title: clipText(r.title, 160) || r.url, url: r.url, snippet: clipText(r.snippet, 300) }))
     .slice(0, q.count)
-  return { backend, label: BACKENDS[backend].label, query: q, results, ...(note ? { note } : {}) }
+  return { backend, label: label || BACKENDS[backend].label, query: q, results, ...(note ? { note } : {}) }
 }
 
 /** The short numbered list the model reads. */
@@ -376,6 +444,7 @@ module.exports = {
   BACKENDS,
   DEFAULT_BACKEND,
   MAX_COUNT,
+  OPEN_LABEL,
   search,
   format,
   status,

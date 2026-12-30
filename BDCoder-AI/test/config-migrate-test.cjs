@@ -41,13 +41,19 @@ function legacyRead(file) {
 
 const tests = []
 const test = (name, fn) => tests.push([name, fn])
+// softLimit is newer than the old reader: checked apart, the rest must be the same
+const known = (home) => {
+  const { softLimit, ...rest } = config.readConfig(home).compaction
+  assert.strictEqual(softLimit, 160000)
+  return { compaction: rest }
+}
 
 test("old fixtures load exactly as older releases read them", () => {
   for (const fixture of ["empty.json", "pre-version.json", "broken.json", "bad-values.json"]) {
     const expected = legacyRead(path.join(FIXTURES, fixture))
-    assert.deepStrictEqual(config.readConfig(homeWith(fixture)), expected, fixture)
+    assert.deepStrictEqual(known(homeWith(fixture)), expected, fixture)
   }
-  assert.deepStrictEqual(config.readConfig(homeWith(null)), legacyRead(path.join(tmpRoot, "missing.json")))
+  assert.deepStrictEqual(known(homeWith(null)), legacyRead(path.join(tmpRoot, "missing.json")))
 })
 
 test("missing and empty files: defaults, no warning, nothing written", () => {
@@ -151,7 +157,7 @@ test("bad values are reported clearly and replaced by defaults", () => {
   assert.strictEqual(byPath["compaction.maxRuns"], undefined)
   assert.strictEqual(report.problems.length, 4)
   const c = config.readConfig(home).compaction
-  assert.deepStrictEqual(c, { auto: true, keep: { tokens: 0 }, buffer: 0, maxRuns: 2, model: null, background: false })
+  assert.deepStrictEqual(c, { auto: true, keep: { tokens: 0 }, buffer: 0, softLimit: 160000, maxRuns: 2, model: null, background: false })
   assert.deepStrictEqual(files(home), ["config.json"], "a current-version file is not rewritten")
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(home, "config.json"), "utf8")).extra, 42)
 })
@@ -163,7 +169,7 @@ test("wrong shapes never throw", () => {
     fs.writeFileSync(path.join(home, "config.json"), JSON.stringify(doc))
     const report = config.checkConfig(home)
     assert.ok(Array.isArray(report.messages))
-    assert.deepStrictEqual(config.readConfig(home), legacyRead(path.join(home, "config.json.bak-v0")), JSON.stringify(doc))
+    assert.deepStrictEqual(known(home), legacyRead(path.join(home, "config.json.bak-v0")), JSON.stringify(doc))
   }
   const home = homeWith(null)
   fs.writeFileSync(path.join(home, "config.json"), JSON.stringify({ configVersion: "two", keepMe: true }))

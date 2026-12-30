@@ -19,6 +19,8 @@ const todoGuard = require("./todo-guard")
 const midrun = require("./midrun")
 const speechGuard = require("./speech-guard")
 const cutoff = require("./cutoff")
+const { leanHistory } = require("./lean-history")
+const focus = require("./focus")
 const designGuard = require("./design-guard")
 const { killHint } = require("./kill-help")
 const { stillRunningNote } = require("../tools/shell")
@@ -680,6 +682,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
     return result
   }
 
+  let focusAt = 0 // step from which a heavy chat may be shortened for the model (again)
   let consecutiveGuardHits = 0 // identical-call guard trips; 2 = the model is stuck
   let stuck = false
   let finalized = false // V-06: true when the final step produced a closing summary
@@ -757,7 +760,20 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
 
     // V-18: `compaction.auto: false` disables the pre-request checkpoint only.
     // Explicit /compact and overflow recovery still run.
-    if (compactionConfig?.auto !== false && compaction.needsCompaction({ system, messages: session.messages, toolSpecs, lastInput: session.usage.lastInput, profile, config: compactionConfig })) await doCompact("auto")
+    if (compactionConfig?.auto !== false && compaction.needsCompaction({ system, messages: leanHistory(focus.view(session), { limit: profile.contextLimit }), toolSpecs, lastInput: session.usage.lastInput, profile, config: { ...(compactionConfig || {}), softLimit: 0 } })) await doCompact("auto")
+    // Far below the model's own limit, but already heavy: see focus.js.
+    else if (step >= focusAt && focus.wanted({ session, system, toolSpecs, profile, config: compactionConfig })) {
+      focusAt = step + focus.RETRY_STEPS
+      emit({ type: "notice", text: "This chat is long: preparing a short version of the older part for the model. Your chat stays complete." })
+      try {
+        const key = profile?.group && typeof engine?._profileKey === "function" ? (engine._profileKey(profile) || apiKey) : apiKey
+        if (await focus.shorten({ session, profile, apiKey: key, signal, system, toolSpecs, config: compactionConfig, summaryProfile, summaryApiKey })) {
+          focusAt = 0
+          store.save(session)
+        }
+      } catch {} // there is still room: the run goes on with the whole chat
+      if (signal.aborted) return emit({ type: "done", reason: "interrupted" })
+    }
 
     // V-06: on the final step the model is asked for a closing summary in plain
     // text, instead of ending with a silent max_steps. The note goes at the END
@@ -793,7 +809,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
     }
     const draftShown = new Map() // tool call id -> last live update time
     try {
-      const history = clipLoopedReplies(recentScreenshotsOnly(session.messages))
+      const history = leanHistory(clipLoopedReplies(recentScreenshotsOnly(focus.view(session))), { limit: profile.contextLimit })
       // No tool_choice on the final step: measured on real providers, changing
       // tool_choice drops the prompt cache on some of them (Anthropic documents
       // it too). The note at the end is what asks for the closing summary.
@@ -804,7 +820,11 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
         text += delta
         held += delta
         if (textShown || held.length >= 24) showText()
-        else if (!heldTimer) heldTimer = setTimeout(showText, 300)
+        else {
+          // one to three letters are hardly ever a whole word: wait longer for the rest
+          clearTimeout(heldTimer)
+          heldTimer = setTimeout(showText, held.trim().length < 4 ? 2500 : 300)
+        }
       }
       let dropped = null // the error that cut the reply, if there was one
       for (let part = 0; ; part++) {

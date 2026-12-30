@@ -92,7 +92,7 @@ test("empty HTML page falls back to the lite page", async () => {
 test("DuckDuckGo's human check is reported (never bypassed) with what to do", async () => {
   mock(() => response(202, '<form id="challenge-form"><div class="anomaly-modal">bots use DuckDuckGo too</div></form>'))
   await assert.rejects(ws.search({ query: "anything" }, { home }), /DuckDuckGo did not give results to an automated search right now \(it showed a human check\)\. Add a key for Brave Search/)
-  assert.equal(calls.length, 2, "html then lite, nothing more")
+  assert.equal(calls.filter((c) => /duckduckgo/.test(c.url)).length, 2, "DuckDuckGo: html then lite, nothing more")
   assert.ok(calls.every((c) => !c.init.method || c.init.method === "GET"))
 })
 

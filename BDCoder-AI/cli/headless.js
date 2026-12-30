@@ -143,6 +143,7 @@ async function applyEnvProvider(vibe, flags, env = process.env) {
  * output: "text" | "json" | "stream-json" | "none" (caller prints).
  */
 async function runPrompt({ vibe, session, prompt, flags, output, files }) {
+  if (vibe.engine) vibe.engine.oneShot = true // ends with its answer: long waits stay in the foreground (core/tools/shell.js)
   const needed = []
   const errors = []
   let all = "", segment = "", doneReason = null, stopping = null

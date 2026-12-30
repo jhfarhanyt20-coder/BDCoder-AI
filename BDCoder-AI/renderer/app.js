@@ -1065,7 +1065,7 @@ function updateUsageRing() {
   $("ctx-cost").title = tot.unknownCost ? "Some requests have no reported cost or reliable pricing. This is not your provider account balance." : tot.estimated ? "Estimated USD cost from model pricing, not a provider account debit." : "USD request cost reported by the provider."
 
   // When auto-compaction will kick in for the picked model.
-  const ceiling = limit ? U.autoCompactAt(limit) : 0
+  const ceiling = limit ? U.autoCompactAt(limit, state.compactSoftLimit) : 0
   const atEl = $("ctx-auto-at")
   if (atEl) {
     atEl.textContent =
@@ -1117,6 +1117,7 @@ let liveCompactEl = null
 function applyCompactionSettings(value) {
   if (!value || typeof value !== "object") return
   state.autoCompact = value.auto !== false
+  if (value.softLimit !== undefined) state.compactSoftLimit = Number(value.softLimit) || 0
   state.compactionModel = value.model ? String(value.model) : null
   try { localStorage.setItem(AUTO_COMPACT_KEY, state.autoCompact ? "1" : "0") } catch {}
   renderAutoCompact()

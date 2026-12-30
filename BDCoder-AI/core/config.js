@@ -8,6 +8,7 @@
  *     "auto": true,             // false = no automatic compaction; /compact and overflow recovery still work
  *     "keep": { "tokens": 0 },  // recent history to keep after a checkpoint; 0 = automatic (today's min(20000, 20%))
  *     "buffer": 0,              // tokens reserved for the reply; 0 = today's maxOutput reserve
+ *     "softLimit": 160000,    // past this size the model gets a summary of the older part (the chat stays complete); 0 = only near the model's own limit
  *     "maxRuns": 0,             // automatic compactions allowed per session; 0 = unlimited
  *     "model": null,            // profile id that writes the checkpoint summary; null = the session's own model
  *     "background": false       // prepare the next checkpoint before the threshold is crossed
@@ -30,6 +31,7 @@ const DEFAULTS = {
     auto: true,
     keep: { tokens: 0 },
     buffer: 0,
+    softLimit: 160000,
     maxRuns: 0,
     model: null,
     background: false,
@@ -49,6 +51,7 @@ function normalizeCompaction(raw) {
     auto: bool(value.auto, DEFAULTS.compaction.auto),
     keep: { tokens: count(keep.tokens) },
     buffer: count(value.buffer),
+    softLimit: value.softLimit === undefined || value.softLimit === null ? DEFAULTS.compaction.softLimit : count(value.softLimit),
     maxRuns: count(value.maxRuns),
     model: value.model ? String(value.model).trim() || null : null,
     background: bool(value.background, DEFAULTS.compaction.background),

@@ -107,6 +107,16 @@ function scratchDeleteConflict(command, sessionID) {
   return busy.length ? busy : null
 }
 
+const WAIT_FRONT_MS = 45000
+/** Sleeps for a minute or more, or loops with a sleep until something happens. */
+function isLongWait(command) {
+  const cmd = String(command || "")
+  if (/\b(?:while|until|for|do)\b[\s\S]{0,400}?\b(?:Start-Sleep|sleep)\b/i.test(cmd)) return true
+  let total = 0
+  for (const m of cmd.matchAll(/\b(?:Start-Sleep|sleep)\s+(-(?:Milliseconds|m|ms)\s+)?(?:-(?:Seconds|s)\s+)?(\d+(?:\.\d+)?)/gi)) total += Number(m[2]) / (m[1] ? 1000 : 1)
+  return total >= 60
+}
+
 const bash = {
   name: "bash",
   description:
@@ -197,7 +207,12 @@ const bash = {
         ? (info, output) => c.engine.recordShellProgress(c.session?.id, info, output)
         : null,
     })
-    const ms = a.timeout === 0 ? 0 : Math.min(a.timeout || 120000, 600000)
+    let ms = a.timeout === 0 ? 0 : Math.min(a.timeout || 120000, 600000)
+    // A command that only sleeps or watches for something must not hold the agent
+    // for minutes: it goes on in the background and wakes the agent when it ends.
+    // (A helper's chat and a one-shot command line run have nobody to wake them: the usual limit stays.)
+    const waits = !background && durableCompletion && !c.session?.parentId && !c.engine.oneShot && isLongWait(a.command)
+    if (waits) ms = ms > 0 ? Math.min(ms, WAIT_FRONT_MS) : WAIT_FRONT_MS
     // Every shell is announced when it starts (background or blocking), so the
     // UI can show it and offer "Move to background" while it runs.
     if (c.emit) c.emit({ type: "shell.started", shell: { ...h.info(), background } })
@@ -291,7 +306,7 @@ const bash = {
       if (ms > 0) {
         timer = setTimeout(() => {
           if (settled) return
-          note = `[still running after ${ms} ms - moved to the background]`
+          note = `[still running after ${ms} ms - moved to the background]${waits ? "\n[This command waits. Do not start another wait for the same thing: go on with other work, or end your reply in one line; its end wakes you.]" : ""}`
           h.background()
         }, ms)
         if (timer.unref) timer.unref()
@@ -474,4 +489,4 @@ ${live.slice(0, 5).map((shell) => "  " + describeShell(shell).slice(0, 220)).joi
 If you meant to stop one of these, call shellStop with its ID. Do not tell the user it is stopped before that.)`
 }
 
-module.exports = { bash, shellList, shellOutput, shellInput, shellStop, stillRunningNote, inlineScript, redirectTargets, redirectNote, fileTail, shellHint, scratchDeleteConflict }
+module.exports = { isLongWait, WAIT_FRONT_MS, bash, shellList, shellOutput, shellInput, shellStop, stillRunningNote, inlineScript, redirectTargets, redirectNote, fileTail, shellHint, scratchDeleteConflict }

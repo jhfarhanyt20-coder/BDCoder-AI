@@ -113,6 +113,7 @@ function validateConfig(doc, problems = []) {
     checkCount(problems, "compaction.keep.tokens", comp.keep.tokens)
   }
   checkCount(problems, "compaction.buffer", comp.buffer)
+  checkCount(problems, "compaction.softLimit", comp.softLimit)
   checkCount(problems, "compaction.maxRuns", comp.maxRuns)
   if (comp.model !== undefined && comp.model !== null && typeof comp.model !== "string") {
     problems.push({ level: "warning", path: "compaction.model", message: `compaction.model must be a profile id text or null (got ${show(comp.model)}); it is read as text.` })

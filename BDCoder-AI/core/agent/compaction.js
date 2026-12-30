@@ -145,7 +145,10 @@ function limits(profile, config) {
   const desiredReserve = customBuffer > 0 ? customBuffer : Math.max(2048, normalized.maxOutput)
   const reserve = Math.min(desiredReserve, Math.floor(limit * 0.25), limit - 1)
   const usable = Math.max(1, limit - reserve)
-  return { limit, reserve, usable, threshold: usable }
+  // Big windows (1M) used to fill up completely: slow, costly and confusing for
+  // the model. Past this size the chat is shortened although it would still fit.
+  const soft = config ? Math.floor(Number(config.softLimit) || 0) : 0
+  return { limit, reserve, usable, threshold: soft > 0 ? Math.min(usable, Math.max(soft, 32000)) : usable }
 }
 
 function usableForMessages(profile, system, toolSpecs, config) {
@@ -720,14 +723,26 @@ async function compact({
   const keepTokens = configuredKeep > 0
     ? Math.min(configuredKeep, Math.max(1, budgetLimit - 1))
     : Math.min(20000, Math.floor(budgetLimit * 0.2))
-  const cut = pickSummaryCut(candidateMessages, keepTokens)
+  let cut = pickSummaryCut(candidateMessages, keepTokens)
+  // Only for focus.js: one request can keep the agent busy for hundreds of
+  // steps. Keep that request itself and only its newest steps.
+  let currentRequest = null
+  if (reason === "focus" && cut > 0 && messagesTokens(candidateMessages.slice(cut)) > keepTokens * 1.5) {
+    const later = pickSafeCut(candidateMessages, keepTokens)
+    let asked = candidateMessages.length - 1
+    while (asked >= 0 && !(candidateMessages[asked]?.role === "user" && !candidateMessages[asked].summary && (candidateMessages[asked].parts || []).some((p) => p?.type === "text" && !p.agentOnly))) asked--
+    if (later > cut) {
+      cut = later
+      if (asked >= 0 && asked < cut) currentRequest = candidateMessages[asked]
+    }
+  }
 
   if (cut <= 0) {
     return { before, after: before, summarized: false, committed: false, fitsBudget: before <= budgetLimit, budgetLimit, reason, error: "Cannot compact safely: no valid split boundary preserves the known tool-call/result relationships." }
   }
 
   const head = candidateMessages.slice(0, cut)
-  const tail = candidateMessages.slice(cut)
+  const tail = [...(currentRequest ? [currentRequest] : []), ...candidateMessages.slice(cut)]
   if (!head.length) {
     return { before, after: before, summarized: false, committed: false, fitsBudget: before <= budgetLimit, budgetLimit, reason, error: "Cannot compact because a safe split produced an empty head." }
   }
@@ -883,6 +898,7 @@ async function compact({
     prunedTokens,
     summary,
     summarySource: generated.source || "llm",
+    keptNewest: effectiveTail === tail ? candidateMessages.length - cut : effectiveTail.length,
     reason,
   }
   result.summaryModel = summaryModel

@@ -286,6 +286,13 @@
             "markdownDescription": "Tokens kept free for the reply. 0 = automatic. Shared with the BDCoder app and CLI.",
             "scope": "application"
           },
+          "bdcoder.models.compaction.softLimit": {
+            "type": "integer",
+            "default": 160000,
+            "minimum": 0,
+            "markdownDescription": "Past this size the model gets a summary of the older part plus the newest steps, even when it could take more. Your chat itself stays complete. Less = faster and fewer free limits used. 0 = only near the model's own limit. Shared with the BDCoder app and CLI.",
+            "scope": "application"
+          },
           "bdcoder.models.compaction.maxRuns": {
             "type": "integer",
             "default": 0,

@@ -1474,3 +1474,14 @@ Found by reading all saved chats of the owner (443 final answers), 2026-12-30.
 - core/agent/cutoff.js + loop.js: on `length`, on `cut` with an open sentence, on a connection error after the first words, or when a "finished" text clearly breaks off (open Bangla letter, open bracket), the rest is asked for in the same step, up to 4 parts, joined without the words the model repeats. One bubble on every screen, one saved message.
 - If the rest cannot be fetched, the text stays and a notice says so. A tool call cut in the middle is never completed by guesswork.
 - Tests: test/cutoff-test.cjs (real HTTP, all three formats). Not seen yet with a real provider.
+
+## 67. Long chats stay light, waits do not block, search has a second way (not released yet)
+
+Measured over the owner's chats: 180,000 tokens per step on average, up to 870,000; 101 waiting commands (1 h 40 min); 5 of 14 web searches failed.
+
+- core/agent/lean-history.js: tool results far back are sent with their start and end only (newest ~24,000 tokens whole; the border moves in 24,000 steps because of the prompt cache). Request only, the saved chat never changes. Calls, the user's words, skills and guides stay whole.
+- core/agent/focus.js: past `compaction.softLimit` (160,000; 0 = off; VS Code settings or config.json) the model gets a summary of the older part + the current request + the newest steps. **The saved chat stays complete**, unlike a checkpoint (compaction.js), which still runs only near the model's own limit. After a rewind the summary no longer fits (fingerprint) and is ignored. If no good summary comes, the run goes on and tries again 25 steps later.
+- A command that only waits (sleep loop, or 60 s and more of sleep) moves to the background after 45 s and wakes the agent when it ends. Not for helpers and one-shot `bdcoder run`: nobody would wake them.
+- websearch: when DuckDuckGo refuses (its human check is never bypassed), a backend with a saved key is used, else the public search services of Stack Overflow, GitHub, Wikipedia and Hacker News, with a note that this is not the whole web.
+- One to three letters at the start of an answer wait up to 2.5 s for the rest (seen: "এ" / "কটাই").
+- Tests: test/long-chat-test.cjs. Simulated on the saved chats; not measured with a real free model yet.

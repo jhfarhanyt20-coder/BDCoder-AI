@@ -1317,6 +1317,7 @@ const handlers = {
       patch.model = model
     }
     if (Object.prototype.hasOwnProperty.call(source, "buffer")) patch.buffer = source.buffer
+    if (Object.prototype.hasOwnProperty.call(source, "softLimit")) patch.softLimit = source.softLimit
     if (Object.prototype.hasOwnProperty.call(source, "maxRuns")) patch.maxRuns = source.maxRuns
     if (Object.prototype.hasOwnProperty.call(source, "background")) patch.background = !!source.background
     if (source.keep && typeof source.keep === "object") patch.keep = { tokens: source.keep.tokens }

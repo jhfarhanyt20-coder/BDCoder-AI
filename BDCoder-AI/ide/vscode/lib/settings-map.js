@@ -32,6 +32,7 @@ const ENTRIES = [
   { key: "bdcoder.models.compaction.background", id: "compaction.background", group: "models", type: "boolean", default: false, description: "Prepare the next summary before the limit is reached." + SHARED },
   { key: "bdcoder.models.compaction.keepTokens", id: "compaction.keep.tokens", group: "models", type: "integer", minimum: 0, default: 0, description: "Recent history kept after a summary, in tokens. 0 = automatic." + SHARED },
   { key: "bdcoder.models.compaction.replyReserve", id: "compaction.buffer", group: "models", type: "integer", minimum: 0, default: 0, description: "Tokens kept free for the reply. 0 = automatic." + SHARED },
+  { key: "bdcoder.models.compaction.softLimit", id: "compaction.softLimit", group: "models", type: "integer", minimum: 0, default: 160000, description: "Past this size the model gets a summary of the older part plus the newest steps, even when it could take more. Your chat itself stays complete. Less = faster and fewer free limits used. 0 = only near the model's own limit." + SHARED },
   { key: "bdcoder.models.compaction.maxRuns", id: "compaction.maxRuns", group: "models", type: "integer", minimum: 0, default: 0, description: "Automatic summaries allowed per chat. 0 = no limit." + SHARED },
   { key: "bdcoder.models.compaction.summaryModel", id: "compaction.model", group: "models", type: "string", default: "", description: "Provider that writes the summary. Empty = the chat's own model." + SHARED },
   // Permissions
