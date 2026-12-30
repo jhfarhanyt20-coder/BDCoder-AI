@@ -80,7 +80,7 @@ const subagentStop = {
       throw new Error("Subagents are not available in this context (no engine on the tool context).")
     }
     const ok = engine.stopSubagent(a.subagentId)
-    if (!ok) throw new Error(`No running subagent found with id: ${a.subagentId}.`)
+    if (!ok) throw new Error(`No running subagent found with id: ${a.subagentId}.${/^sh_/.test(String(a.subagentId)) ? " That is a shell: use shellStop." : ""}`)
     return `Stopped subagent "${a.subagentId}".`
   },
 }

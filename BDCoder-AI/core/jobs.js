@@ -51,6 +51,7 @@ const { spawn } = require("child_process")
 const { StringDecoder } = require("string_decoder")
 const { newId, homeDir } = require("./util")
 const platform = require("./platform")
+const { separateTables, quietEnd } = require("./ps-output")
 
 // PowerShell 5.1 serializes its own error/warning records as CLIXML when the
 // script arrives through -EncodedCommand. Native tool output stays plain text.
@@ -81,6 +82,7 @@ const LIVE_OUTPUT_DELAY = 40 // coalesce noisy processes without making output f
 const INPUT_LIMIT = 64 * 1024 // one stdin write; prevents accidental unbounded IPC payloads
 const PROGRESS_INTERVAL = 90 * 1000 // long-running jobs report progress at most this often
 const PROMPT_QUIET = 1500 // a blocking job is moved to the background only after its prompt stays put
+const LEFT_QUIET = 4000 // the command ended but a program it started keeps the output open: silent this long = done
 const ENCODED_LIMIT = 28000 // Windows caps one process command line at 32767 chars
 const jobs = new Map()
 
@@ -174,6 +176,9 @@ function createShell({ sessionID, command, cwd, background = false, env, emit, t
     waitingDurableSignature: "",
     stdin: null,
     stdinEnded: false,
+    exited: false, // the command's own process has ended
+    leftRunning: false, // ...but a program it started still runs on its own
+    lastOutput: 0,
   }
 
   let doneResolve
@@ -299,11 +304,13 @@ function createShell({ sessionID, command, cwd, background = false, env, emit, t
           "$OutputEncoding = [Console]::OutputEncoding",
           "$global:LASTEXITCODE = $null",
           "& {",
-          psChain(String(command || "")),
+          psChain(separateTables(command)),
           "$global:BDCODER_SUCCESS = $?",
           "}",
           // "node x 2>&1" marks a good run as failed as soon as the program writes to stderr.
           "if (-not $global:BDCODER_SUCCESS -and $LASTEXITCODE -eq 0 -and $Error.Count -and $Error[0].FullyQualifiedErrorId -like 'NativeCommandError*') { $global:BDCODER_SUCCESS = $true }",
+          // A quiet lookup that found nothing (-ErrorAction SilentlyContinue) did not fail.
+          ...(quietEnd(command) ? ["if (-not $LASTEXITCODE) { $global:BDCODER_SUCCESS = $true }"] : []),
           // Not "exit": that ends PowerShell before a table (Select-Object, Get-Item) is printed.
           "$host.SetShouldExit($(if ($global:BDCODER_SUCCESS) { 0 } elseif ($LASTEXITCODE) { $LASTEXITCODE } else { 1 }))",
         ].join("\n")
@@ -412,7 +419,9 @@ function createShell({ sessionID, command, cwd, background = false, env, emit, t
   }
 
   const add = (text) => {
+    if (settled) return // a program left behind may go on writing: read, not kept
     text = String(text || "")
+    job.lastOutput = Date.now()
     job.output = clipTail(job.output + text, KEEP_OUTPUT)
     job.size += Buffer.byteLength(text)
     try {
@@ -442,7 +451,8 @@ function createShell({ sessionID, command, cwd, background = false, env, emit, t
     job.output = clipTail(job.output + `\nFailed to start shell: ${e.message}`, KEEP_OUTPUT)
     settle("error")
   })
-  child.on("close", (code, signal) => {
+  const finishUp = (code, signal) => {
+    if (settled) return
     // Flush incomplete trailing sequences before the final output is persisted
     // or delivered to the model.
     add(stdoutDecoder.end())
@@ -451,6 +461,25 @@ function createShell({ sessionID, command, cwd, background = false, env, emit, t
     // A user cancel already recorded "cancelled"; keep that status.
     if (job.cancelled) settle("cancelled", code, signal)
     else settle(code === 0 ? "completed" : "error", code, signal)
+  }
+  child.on("close", finishUp)
+  // "close" comes only when nobody holds the output any more. A server the
+  // command started (adb, a build daemon) holds it for ever, so the shell looked
+  // busy although it was over, and could not be stopped. Its pipes stay open and
+  // are read to the end: closing them would break that server.
+  child.on("exit", (code, signal) => {
+    job.exited = true
+    job.lastOutput = Date.now()
+    const check = () => {
+      if (settled) return
+      const quiet = Date.now() - job.lastOutput
+      if (quiet < (job.cancelled ? 500 : LEFT_QUIET) && !(job.cancelled && Date.now() - job.cancelledAt > 3000)) return void setTimeout(check, 250)
+      job.leftRunning = true
+      add("\n[The command itself has ended. A program it started, such as a server, still runs on its own.]\n")
+      finishUp(code, signal)
+      for (const pipe of [child.stdout, child.stderr]) if (pipe && typeof pipe.unref === "function") pipe.unref()
+    }
+    setTimeout(check, 250)
   })
 
   jobs.set(id, job)
@@ -478,7 +507,8 @@ function createShell({ sessionID, command, cwd, background = false, env, emit, t
       /** Stop this job (and its child tree). */
       cancel() {
         job.cancelled = true
-        if (job.status === "running") killTree(child)
+        job.cancelledAt = Date.now()
+        if (job.status === "running" && !job.exited) killTree(child)
         return info()
       },
       /** Send input to a process that is waiting on stdin. */
@@ -530,6 +560,7 @@ function jobInfo(job) {
     ...(job.exit !== undefined ? { exit: job.exit } : {}),
     ...(job.signal !== undefined ? { signal: job.signal } : {}),
     backgrounded: job.backgrounded,
+    ...(job.leftRunning ? { leftRunning: true } : {}),
     size: job.size,
     writable: job.status === "running" && !job.stdinEnded && !!job.stdin && !job.stdin.destroyed,
     waitingForInput: !!job.waitingForInput,
@@ -604,7 +635,10 @@ function readOutput(id, { max = 12000, since = null } = {}) {
 function input(id, text = "", { newline = true, eof = false } = {}) {
   const job = jobs.get(id)
   if (!job) throw new Error("This shell no longer exists.")
-  if (job.status !== "running") throw new Error("This shell is no longer running.")
+  if (job.status !== "running") {
+    const tail = clipTail(job.output.trimEnd(), 1500)
+    throw new Error(`Not sent: ${id} is no longer running. It has ended (${job.status}${job.exit !== undefined ? `, exit ${job.exit}` : ""}), so it needs no input. Do not send to it again.${tail ? ` Its last output:\n${tail}` : ""}`)
+  }
   if (!job.stdin || job.stdinEnded || job.stdin.destroyed || !job.stdin.writable) {
     throw new Error("This shell is not accepting input.")
   }
@@ -637,7 +671,8 @@ function cancel(id) {
   const job = jobs.get(id)
   if (!job) return undefined
   job.cancelled = true
-  if (job.status === "running" && job.pid) {
+  job.cancelledAt = Date.now()
+  if (job.status === "running" && job.pid && !job.exited) { // an ended process's number may belong to another program by now
     try {
       if (process.platform === "win32") spawn("taskkill", ["/PID", String(job.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true })
       else process.kill(-job.pid, "SIGKILL")

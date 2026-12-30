@@ -35,7 +35,7 @@ function stripFences(s) {
 }
 
 /** Try hard to read tool arguments sent as text. Returns an object or throws a helpful error. */
-function repairJson(raw) {
+function repairJson(raw, { cut = false } = {}) {
   let text = stripFences(raw == null ? "" : raw)
   if (!text) return {}
   const attempts = []
@@ -44,13 +44,15 @@ function repairJson(raw) {
   const last = text.lastIndexOf("}")
   if (first >= 0 && last > first) attempts.push(text.slice(first, last + 1))
   for (const t of [...attempts]) attempts.push(t.replace(/,\s*([}\]])/g, "$1"))
+  // Free models often forget just the very last "}". A call cut off by the output limit is never completed.
+  if (!cut && first >= 0 && /[\]}"]$/.test(text)) attempts.push(text.slice(first) + "}")
   let lastError = null
   for (const t of attempts) {
     try {
       let v = JSON.parse(t)
       if (typeof v === "string") { try { v = JSON.parse(stripFences(v)) } catch {} } // double-encoded
       if (v && typeof v === "object" && !Array.isArray(v)) return v
-    } catch (e) { lastError = e }
+    } catch (e) { lastError = lastError || e }
   }
   const err = new Error(lastError ? lastError.message : "not a JSON object")
   err.parse = true
@@ -115,7 +117,7 @@ function prepareArgs(tool, rawArgs, { finish } = {}) {
   let args = rawArgs
   const notes = []
   if (args && typeof args === "object" && args.__parseError) {
-    try { args = repairJson(args.raw) }
+    try { args = repairJson(args.raw, { cut: finish === "length" || finish === "max_tokens" }) }
     catch (e) {
       const raw = String(args.raw || "")
       const cut = finish === "length" || finish === "max_tokens"

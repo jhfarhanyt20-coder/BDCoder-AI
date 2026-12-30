@@ -1443,3 +1443,16 @@ P2: bigger settings gear / open settings from the avatar row; message actions on
 ## 63. The tray icon shows what is going on (shipped in 0.3.51)
 
 - electron/tray-look.cjs: in colour while the window is open, light grey when hidden and idle, in colour with an orange dot while the agent works hidden. Chosen by the owner from a demo. Windows, macOS and Linux. Tests: test/tray-look-test.cjs.
+
+## 64. Small agent faults found in real chats (not released yet)
+
+Found by reading the failed steps in the owner's own chats, 2026-12-30.
+
+- A command that leaves a server behind (`adb start-server`) looked busy for ever and shellStop failed: `close` only comes when nobody holds the output. core/jobs.js now also listens to `exit`; after 4 s of silence (0.5 s after a stop) the shell is over (`leftRunning`). The server's pipes stay open and are read on, so it does not break.
+- PowerShell prints one table layout per run, so the second list of a command came out as blank lines and the agent believed there was nothing. core/ps-output.js prints each such list by itself; anything it does not clearly understand stays untouched.
+- A quiet lookup (`-ErrorAction SilentlyContinue`) that finds nothing at the end of a command is exit 0, not 1. Not with `&&`, where an earlier step may have failed.
+- Tool arguments that miss only the last `}` are repaired, never when the output limit cut the call.
+- Changing an unread file is still refused, but the refusal brings the file (up to 24,000 bytes, read permission asked, never key files), so the next try works.
+- Input to an ended shell says how it ended and shows its last output. subagentStop with a shell id points to shellStop.
+- The first letters of an answer wait up to 0.3 s, so a thought in between no longer cuts it ("H" / "oudini").
+- Tests: test/shell-left-running-test.cjs, test/ps-output-test.cjs.

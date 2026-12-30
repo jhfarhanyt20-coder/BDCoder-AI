@@ -775,6 +775,18 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
     let stepUsage = null // last usage event of THIS request -> stored on the message
     let looped = false
     const loopWatch = repeatGuard.createWatch()
+    // Some models send one letter of the answer, think again, then the rest: the
+    // answer stood on screen cut in two. Its first characters wait a moment.
+    let held = "", heldTimer = null, textShown = false
+    const showText = () => {
+      clearTimeout(heldTimer)
+      heldTimer = null
+      if (!held) return
+      const delta = held
+      held = ""
+      textShown = true
+      emit({ type: "text.delta", delta })
+    }
     const draftShown = new Map() // tool call id -> last live update time
     try {
       const history = clipLoopedReplies(recentScreenshotsOnly(session.messages))
@@ -789,15 +801,20 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
       for await (const ev of stream) {
         if (ev.type === "text") {
           text += ev.delta
-          emit({ type: "text.delta", delta: ev.delta })
+          held += ev.delta
+          if (textShown || held.length >= 24) showText()
+          else if (!heldTimer) heldTimer = setTimeout(showText, 300)
           // the model fell into a word loop: stop reading this reply now
           if (loopWatch(text)) { looped = true; break }
         } else if (ev.type === "reasoning") {
           sawReasoning = true
+          clearTimeout(heldTimer)
+          heldTimer = null
           emit({ type: "reasoning.delta", delta: ev.delta })
         }
-        else if (ev.type === "tool_call") calls.push(ev)
+        else if (ev.type === "tool_call") { showText(); calls.push(ev) }
         else if (ev.type === "tool_progress") {
+          showText()
           // throttled: at most ~4 updates a second per call
           const now = Date.now()
           if (now - (draftShown.get(ev.id) || 0) >= 250) {
@@ -820,7 +837,9 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
           emit({ type: "usage", ...stepUsage, step: step + 1, model: usageModel })
         } else if (ev.type === "finish") { finish = ev.reason; lastFinish = finish }
       }
+      showText()
     } catch (e) {
+      showText()
       if (signal.aborted) {
         if (text) session.messages.push({ role: "assistant", parts: [{ type: "text", text }], at: Date.now() })
         store.save(session)

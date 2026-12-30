@@ -112,7 +112,7 @@ const bash = {
   description:
     "Execute a shell command and return its output. " +
     (process.platform === "win32"
-      ? "Commands run on Windows using PowerShell with UTF-8 output. Use `;` as a command separator (`&&` is supported at top level; avoid `||`, `<<EOF` and other bash-only syntax). For CMD-only built-ins or batch syntax, explicitly use `cmd.exe /d /s /c \"your command\"`. For anything multi-step or script-like, write the script to a file in `./.vibe-scratch/` with the write tool and run it (`python file.py`) instead of chaining shell commands. Avoid `python -c \"...\"` and `node -e` when the code has quotes or backslashes: PowerShell changes them. Do not redirect a background command's output to a file (`*>`, `>`); let it stream so shellOutput can show it. " +
+      ? "Commands run on Windows using PowerShell with UTF-8 output. Use `;` as a command separator (`&&` is supported at top level; avoid `||`, `<<EOF` and other bash-only syntax). For CMD-only built-ins or batch syntax, explicitly use `cmd.exe /d /s /c \"your command\"`. For anything multi-step or script-like, write the script to a file in `./.vibe-scratch/` with the write tool and run it (`python file.py`) instead of chaining shell commands. Avoid `python -c \"...\"` and `node -e` when the code has quotes or backslashes: PowerShell changes them. Do not redirect a background command's output to a file (`*>`, `>`); let it stream so shellOutput can show it. stderr is captured already: do not add `2>&1`, least of all to a command that leaves a server behind (adb start-server), because PowerShell then waits for that server for ever. " +
         "PowerShell aliases: `curl` = Invoke-WebRequest, `ls` = Get-ChildItem, `cat` = Get-Content, `rm` = Remove-Item. " +
         "Use the full cmdlet names when you need certainty. The result includes stdout, stderr, and the real process exit status; inspect all of them before deciding a build or command succeeded. "
       : "") +
@@ -262,7 +262,7 @@ const bash = {
           fs.appendFileSync(f, `[${new Date().toISOString()}] ${c.cwd} :: ${redactText(String(a.command).replace(/\s+/g, " ").slice(0, 300))} :: exit ${code}${note ? " (killed)" : ""}\n`, { encoding: "utf8", mode: 0o600 })
         } catch {}
         const statusLine =
-          info.status === "completed" ? "" : info.exit != null && info.exit !== 0 ? `\n[exit code ${info.exit}. Not always an error: some programs use non-zero codes for warnings or partial results, so read the output above before deciding]` : note ? "" : info.signal ? `\n[process ended by signal ${info.signal}]` : "\n[the command did not finish normally]"
+          info.status === "completed" || (note && info.status === "cancelled") ? "" : info.exit != null && info.exit !== 0 ? `\n[exit code ${info.exit}. Not always an error: some programs use non-zero codes for warnings or partial results, so read the output above before deciding]` : note ? "" : info.signal ? `\n[process ended by signal ${info.signal}]` : "\n[the command did not finish normally]"
         let text = jobs.output(h.id) || ""
         // jobs keeps the last 30k chars: say so, and where the full log is.
         let head = ""
@@ -454,6 +454,7 @@ const shellStop = {
     let now = before
     for (const end = Date.now() + 8000; Date.now() < end; ) {
       now = find()
+      if (now && now.leftRunning) return `Stopped ${a.shellId}: the shell has ended. But a program it had started on its own (a server or daemon) still runs; end that one with its own command (for example "adb kill-server") only if it is not needed.\nCommand: ${before.command || "(unknown)"}`
       if (!now || now.status !== "running") return `Stopped ${a.shellId} and the programs it started. Checked: it is no longer running.\nCommand: ${before.command || "(unknown)"}`
       await new Promise((r) => setTimeout(r, 100))
     }

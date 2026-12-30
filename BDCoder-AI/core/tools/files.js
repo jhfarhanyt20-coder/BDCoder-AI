@@ -632,4 +632,32 @@ const apply_patch = {
   },
 }
 
+/**
+ * A change to a file the model has not read (or that changed meanwhile) is
+ * refused, as before. The refusal now brings the file along when it is small,
+ * so the next try can be right: one wasted step less for every such slip.
+ * Reading keeps its own permission; key files are never shown this way.
+ */
+const UNREAD_MAX = 24000
+async function withUnreadFile(error, c) {
+  const abs = error && error.unread
+  if (!abs || !c || typeof c.askPermission !== "function" || isSecretFile(abs)) return error
+  try {
+    if (fs.statSync(abs).size > UNREAD_MAX) return error
+    if (!(await c.askPermission({ tool: "read", subject: abs }))) return error
+    const buf = fs.readFileSync(abs)
+    if (looksBinary(buf)) return error
+    fileGuard.noteRead(c, abs)
+    const rows = buf.toString("utf8").split(/\r?\n/).map((l, i) => `${i + 1}\t${l}`).join("\n")
+    return new Error(`${error.message}\nNothing was changed. To save you a step, here is the file as it is now; it counts as read. Check your change against it, then send it again:\n${rows}`)
+  } catch { return error }
+}
+for (const tool of [write, edit, multiedit, apply_patch]) {
+  const run = tool.run
+  tool.run = async function (a, c) {
+    try { return await run.call(this, a, c) }
+    catch (e) { throw await withUnreadFile(e, c) }
+  }
+}
+
 module.exports = { read, write, edit, multiedit, apply_patch, list, grep, glob, diagnostics, similarPaths, missingPathMessage, parsePatch }

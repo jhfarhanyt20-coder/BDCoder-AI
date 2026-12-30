@@ -297,8 +297,9 @@ const fileGuard = {
     try { st = fs.statSync(abs) } catch { return } // new file: nothing to protect
     if (!st.isFile()) return
     const at = seen.get(id)?.get(abs)
-    if (at == null) throw new Error(`You must read ${abs} before modifying it. Call the read tool on it first.`)
-    if (st.mtimeMs - at > 2) throw new Error(`${abs} changed on disk since you last read it. Read it again before modifying it.`)
+    const refuse = (text) => { throw Object.assign(new Error(text), { unread: abs }) }
+    if (at == null) refuse(`You must read ${abs} before modifying it. Call the read tool on it first.`)
+    if (st.mtimeMs - at > 2) refuse(`${abs} changed on disk since you last read it. Read it again before modifying it.`)
   },
   /** Call before ANY modification: read guard + undo snapshot of the original. */
   beforeModify(c, abs) {
