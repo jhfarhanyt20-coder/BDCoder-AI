@@ -17,6 +17,8 @@ const repeatGuard = require("./repeat-guard")
 const verifyGuard = require("./verify-guard")
 const todoGuard = require("./todo-guard")
 const midrun = require("./midrun")
+const speechGuard = require("./speech-guard")
+const cutoff = require("./cutoff")
 const designGuard = require("./design-guard")
 const { killHint } = require("./kill-help")
 const { stillRunningNote } = require("../tools/shell")
@@ -687,6 +689,8 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
   const designWatch = designGuard.createDesignWatch()
   // Keep the task list alive: start it, add mid-run requests, tick it off (see todo-guard.js).
   const todoWatch = todoGuard.createTodoWatch()
+  // Do what was announced, and do not work for minutes without a word (see speech-guard.js).
+  const speechWatch = speechGuard.createSpeechWatch()
   for (let step = 0; step < maxSteps; step++) {
     if (signal.aborted) return emit({ type: "done", reason: "interrupted" })
     // a still-connecting MCP server must not make its tools "Unknown" this step
@@ -794,49 +798,90 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
       // tool_choice drops the prompt cache on some of them (Anthropic documents
       // it too). The note at the end is what asks for the closing summary.
       // cwd: a video / audio model picked in the composer saves its file in the project
-      const request = { apiKey, system: reqSystem, messages: finalStep ? withFinalNote(history, finalNote) : history, tools: reqTools, signal, cwd: session.dir }
-      const stream = profile.group
-        ? streamWithFallback(profile, request, { home: engine?.home, signal })
-        : llm.stream(profile, request)
-      for await (const ev of stream) {
-        if (ev.type === "text") {
-          text += ev.delta
-          held += ev.delta
-          if (textShown || held.length >= 24) showText()
-          else if (!heldTimer) heldTimer = setTimeout(showText, 300)
-          // the model fell into a word loop: stop reading this reply now
-          if (loopWatch(text)) { looped = true; break }
-        } else if (ev.type === "reasoning") {
-          sawReasoning = true
-          clearTimeout(heldTimer)
-          heldTimer = null
-          emit({ type: "reasoning.delta", delta: ev.delta })
-        }
-        else if (ev.type === "tool_call") { showText(); calls.push(ev) }
-        else if (ev.type === "tool_progress") {
-          showText()
-          // throttled: at most ~4 updates a second per call
-          const now = Date.now()
-          if (now - (draftShown.get(ev.id) || 0) >= 250) {
-            draftShown.set(ev.id, now)
-            emit({ type: "tool.draft", id: ev.id, name: ev.name, ...draftInfo(ev.raw) })
-          }
-        }
-        else if (ev.type === "notice") emit({ type: "notice", text: ev.text })
-        else if (ev.type === "usage") {
-          const previous = stepUsage || canonicalUsage({})
-          const usageModel = ev.model || { providerID: String(profile.id).split("/")[0], id: profile.model }
-          const usageProfile = { ...profile, id: usageModel.providerID, model: usageModel.id }
-          stepUsage = estimateCost(canonicalUsage(ev), require("../llm/provider-meta").modelPricing(usageProfile, engine?.home))
-          const fullInput = inputTotal(stepUsage)
-          const fullOutput = outputTotal(stepUsage)
-          if (fullInput) session.usage.lastInput = fullInput
-          session.usage.totalInput += fullInput - inputTotal(previous)
-          session.usage.totalOutput += fullOutput - outputTotal(previous)
-          if (stepUsage.cost !== undefined) session.usage.totalCost = (session.usage.totalCost || 0) + stepUsage.cost - (previous.cost || 0)
-          emit({ type: "usage", ...stepUsage, step: step + 1, model: usageModel })
-        } else if (ev.type === "finish") { finish = ev.reason; lastFinish = finish }
+      const history0 = finalStep ? withFinalNote(history, finalNote) : history
+      const addText = (delta) => {
+        if (!delta) return
+        text += delta
+        held += delta
+        if (textShown || held.length >= 24) showText()
+        else if (!heldTimer) heldTimer = setTimeout(showText, 300)
       }
+      let dropped = null // the error that cut the reply, if there was one
+      for (let part = 0; ; part++) {
+        let joining = part > 0 ? "" : null // start of a continued reply, until its overlap is known
+        const joinNow = () => { if (joining === null) return; const rest = cutoff.joinRest(text, joining); joining = null; addText(rest) }
+        const lengthBefore = text.length
+        const request = { apiKey, system: reqSystem, messages: part ? [...history0, { role: "assistant", parts: [{ type: "text", text }] }, { role: "user", parts: [{ type: "text", text: cutoff.NOTE, agentOnly: true }] }] : history0, tools: reqTools, signal, cwd: session.dir }
+        if (part) { finish = "stop"; stepUsage = null } // its own request, counted on its own
+        try {
+          const stream = profile.group
+            ? streamWithFallback(profile, request, { home: engine?.home, signal })
+            : llm.stream(profile, request)
+          for await (const ev of stream) {
+            if (ev.type === "text") {
+              if (joining !== null) {
+                joining += ev.delta
+                if (joining.length >= cutoff.JOIN_HOLD) joinNow()
+              } else addText(ev.delta)
+              // the model fell into a word loop: stop reading this reply now
+              if (loopWatch(text)) { looped = true; break }
+            } else if (ev.type === "reasoning") {
+              sawReasoning = true
+              clearTimeout(heldTimer)
+              heldTimer = null
+              emit({ type: "reasoning.delta", delta: ev.delta })
+            }
+            else if (ev.type === "tool_call") { joinNow(); showText(); calls.push(ev) }
+            else if (ev.type === "tool_progress") {
+              showText()
+              // throttled: at most ~4 updates a second per call
+              const now = Date.now()
+              if (now - (draftShown.get(ev.id) || 0) >= 250) {
+                draftShown.set(ev.id, now)
+                emit({ type: "tool.draft", id: ev.id, name: ev.name, ...draftInfo(ev.raw) })
+              }
+            }
+            else if (ev.type === "notice") emit({ type: "notice", text: ev.text })
+            else if (ev.type === "usage") {
+              const previous = stepUsage || canonicalUsage({})
+              const usageModel = ev.model || { providerID: String(profile.id).split("/")[0], id: profile.model }
+              const usageProfile = { ...profile, id: usageModel.providerID, model: usageModel.id }
+              stepUsage = estimateCost(canonicalUsage(ev), require("../llm/provider-meta").modelPricing(usageProfile, engine?.home))
+              const fullInput = inputTotal(stepUsage)
+              const fullOutput = outputTotal(stepUsage)
+              if (fullInput) session.usage.lastInput = fullInput
+              session.usage.totalInput += fullInput - inputTotal(previous)
+              session.usage.totalOutput += fullOutput - outputTotal(previous)
+              if (stepUsage.cost !== undefined) session.usage.totalCost = (session.usage.totalCost || 0) + stepUsage.cost - (previous.cost || 0)
+              emit({ type: "usage", ...stepUsage, step: step + 1, model: usageModel })
+            } else if (ev.type === "finish") { finish = ev.reason; lastFinish = finish }
+          }
+          joinNow()
+        } catch (e) {
+          joinNow()
+          // Nothing usable yet, stopped by the user, or a tool call was under way: as before.
+          if (signal.aborted || e.overflow || Number(e.inputTokenBudget) || !text.trim() || calls.length || draftShown.size) throw e
+          // The rest cannot be fetched: keep what is there and say so, or report the first error.
+          if (part && text.length === lengthBefore) {
+            if (dropped) throw dropped
+            finish = "length"
+            emit({ type: "notice", text: "The provider cut this answer off and the rest could not be fetched. Write \"continue\" or pick another model." })
+            break
+          }
+          dropped = dropped || e
+          finish = "cut"
+        }
+        if (looped || calls.length || signal.aborted || repeatGuard.sentenceLoop(text) >= 0) break
+        const more = finish === "cut" && dropped ? true : cutoff.isCut(text, finish)
+        if (!more || (part && text.length === lengthBefore)) break
+        if (part + 1 >= cutoff.MAX_PARTS) {
+          emit({ type: "notice", text: "This answer was cut off several times by the provider. Write \"continue\" or pick another model." })
+          break
+        }
+        dropped = finish === "cut" ? dropped : null
+        if (!part) emit({ type: "notice", text: "The provider cut the answer off, so the agent is fetching the rest." })
+      }
+      if (finish === "cut") finish = calls.length ? "tool_calls" : "stop"
       showText()
     } catch (e) {
       showText()
@@ -856,6 +901,8 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
     }
 
     if (isOrphan()) return // this run was force-replaced while it was stuck: touch nothing
+    const sameSentences = !calls.length && repeatGuard.sentenceLoop(text) >= 0
+    if (sameSentences) looped = true
     if (looped) {
       // Never save the loop (it would be sent back and make the next reply loop
       // too). Ask again once; a second loop keeps the useful start and stops.
@@ -864,10 +911,17 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
         loopRetries++
         emit({ type: "notice", text: "The model got stuck repeating the same words, so that reply was dropped. Asking it again." })
         emit({ type: "text.reset" })
+        const before = session.messages[session.messages.length - 1]
+        if (sameSentences && before?.role === "user") {
+          before.parts.push({ type: "text", agentOnly: true, text: "(Your last reply repeated the same sentence again and again, so it was dropped. Do not announce the next step: call the tool for it now. If you have what you need, give the answer in a few different sentences.)" })
+          store.save(session)
+        }
         step--
         continue
       }
       text = repeatGuard.clipLoop(text)
+      const cut = repeatGuard.sentenceLoop(text)
+      if (cut >= 0) text = text.slice(0, cut)
       emit({ type: "notice", text: "The model got stuck repeating itself again. Try another model for this task (Model menu)." })
       finish = "loop"
     }
@@ -921,6 +975,13 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
       if (engine?.runs.get(session.id)?.userPrompts?.length) continue
       // The model wants to finish: if it changed files and checked nothing since,
       // send it back once to check (agent-only note, hidden in the chat).
+      const doNote = !finalStep && !signal.aborted && finish !== "loop" ? speechWatch.beforeDone(text) : null
+      if (doNote) {
+        session.messages.push({ role: "user", parts: [{ type: "text", text: doNote, agentOnly: true }] })
+        store.save(session)
+        emit({ type: "notice", text: "The agent only said what it will do, so it is asked to do it now." })
+        continue
+      }
       const lookNote = !finalStep && !signal.aborted && finish !== "loop" ? designWatch.beforeDone() : null
       if (lookNote) {
         session.messages.push({ role: "user", parts: [{ type: "text", text: lookNote, agentOnly: true }] })
@@ -935,6 +996,11 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
         emit({ type: "notice", text: /^# Check failed/.test(checkNote) ? "The last check failed, so the agent is fixing it before finishing." : "The agent changed files without checking them, so it is checking its work before finishing." })
         continue
       }
+      // Its own background command still runs and it says so: the result wakes it
+      // again. Reminding it now only costs a whole extra request.
+      let waiting = false
+      try { waiting = speechGuard.waits(text) && !!engine?.listShells && engine.listShells(session.id).some((s) => s.status === "running" && s.backgrounded) } catch {}
+      if (waiting && !finalStep) return emit({ type: "done", reason: finish })
       // Items still open on the task list: tick them off or say what is left.
       const listNote = !finalStep && !signal.aborted && finish !== "loop" ? todoWatch.beforeDone(session) : null
       if (listNote) {
@@ -961,6 +1027,8 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
         for (const r of batch) r.output = `${r.output}
 (You have made these exact reads 3 times in a row; the files did not change. Use what you already read and move on to the next step.)`
       }
+      const quietNote = speechWatch.afterStep(text)
+      if (quietNote && batch.length) batch[batch.length - 1].output = `${batch[batch.length - 1].output}\n\n${quietNote}`
       session.messages.push({ role: "user", parts: batch, step: step + 1 })
       store.save(session)
       continue
@@ -1081,6 +1149,8 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
     }
     if (isOrphan()) return
     const startNote = results.length ? todoWatch.afterStep(session) : null
+    const quietNote = results.length ? speechWatch.afterStep(text) : null
+    if (quietNote) results[results.length - 1].output = `${results[results.length - 1].output}\n\n${quietNote}`
     if (startNote) results[results.length - 1].output = `${results[results.length - 1].output}\n\n${startNote}`
     session.messages.push({ role: "user", parts: results, step: step + 1 })
     store.save(session)

@@ -199,7 +199,8 @@ async function* stream({ profile, apiKey, system, messages, tools, signal, toolC
   if (droppedMarks) promptCache.rememberRejected(profile)
 
   const calls = new Map()
-  let finish = "stop"
+  let finish = ""
+  let ended = false // the provider said that the reply is over
   const reasoningKeys = [q.reasoningField, "reasoning_content", "reasoning"].filter(Boolean)
   for await (const ev of parseSSE(res.body)) {
     if (ev.event === "raw") {
@@ -207,7 +208,7 @@ async function* stream({ profile, apiKey, system, messages, tools, signal, toolC
       yield* fromJson(parseRawBody(ev.data))
       return
     }
-    if (ev.data === "[DONE]") break
+    if (ev.data === "[DONE]") { ended = true; break }
     let j
     try {
       j = JSON.parse(ev.data)
@@ -260,8 +261,16 @@ async function* stream({ profile, apiKey, system, messages, tools, signal, toolC
     }
     if (ch.finish_reason) finish = ch.finish_reason
   }
-  for (const c of calls.values()) if (c.name) yield { type: "tool_call", id: c.id, name: c.name, args: parseArgs(c.args), ...(c.extra ? { extra: c.extra } : {}) }
-  yield { type: "finish", reason: calls.size ? "tool_calls" : finish }
+  // Closed without any ending: the reply was dropped on the way ("cut").
+  const reason = finish || (ended ? "stop" : "cut")
+  let broken = false
+  for (const c of calls.values()) if (c.name) {
+    const args = parseArgs(c.args)
+    if (args && args.__parseError) broken = true
+    yield { type: "tool_call", id: c.id, name: c.name, args, ...(c.extra ? { extra: c.extra } : {}) }
+  }
+  // a call cut in the middle is reported as such, so it is never completed by guesswork
+  yield { type: "finish", reason: !calls.size ? reason : broken && (reason === "length" || reason === "cut") ? "length" : "tool_calls" }
 }
 
 /** A non-streamed chat.completion object -> the same canonical events. */

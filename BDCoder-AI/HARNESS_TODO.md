@@ -1456,3 +1456,21 @@ Found by reading the failed steps in the owner's own chats, 2026-12-30.
 - Input to an ended shell says how it ended and shows its last output. subagentStop with a shell id points to shellStop.
 - The first letters of an answer wait up to 0.3 s, so a thought in between no longer cuts it ("H" / "oudini").
 - Tests: test/shell-left-running-test.cjs, test/ps-output-test.cjs.
+
+## 65. Where the agent lost the thread in real chats (not released yet)
+
+Found by reading all saved chats of the owner (443 final answers), 2026-12-30.
+
+- A shortened chat could lose the goal: the fallback summary took the app's own reminder ("# Task list still open") as the user's objective, and listed "[Old tool output cleared ...]" as blockers. App notes are now skipped, an older checkpoint's goal is carried on, and the last 8 wishes are kept. For the summary model, app notes are marked as such.
+- The summary model got 30 s of silence and then the rule-made summary was used. On a very long chat it is now asked once more with 24,000 tokens first.
+- core/agent/speech-guard.js: a reply that only announces work ("now I am looking at ...") without a tool call is sent back once per run; 10 silent steps, or 4 minutes, bring a reminder to say one short line (seen: 69 steps, 23 minutes, no word). Off: BDCODER_SPEECH_GUARD=off.
+- The open-list reminder is not sent while the agent's own background command runs and it says it waits (about half of 45 reminders in one chat, each a whole request).
+- repeat-guard.js also sees the same one or two long sentences repeated (sentenceLoop): asked again once with a hint, then cut.
+- Not measured with a real free model yet. Tests: test/speech-guard-test.cjs.
+
+## 66. A reply cut off by the provider goes on by itself (not released yet)
+
+- Seen in the owner's chats with several providers: the reply stops in the middle of a word and the run counts as finished. The adapters said "stop" even when the stream just closed. They now say `cut` when no ending came (no finish_reason/[DONE], message_stop/stop_reason, response.completed), and /responses reports `length` for response.incomplete.
+- core/agent/cutoff.js + loop.js: on `length`, on `cut` with an open sentence, on a connection error after the first words, or when a "finished" text clearly breaks off (open Bangla letter, open bracket), the rest is asked for in the same step, up to 4 parts, joined without the words the model repeats. One bubble on every screen, one saved message.
+- If the rest cannot be fetched, the text stays and a notice says so. A tool call cut in the middle is never completed by guesswork.
+- Tests: test/cutoff-test.cjs (real HTTP, all three formats). Not seen yet with a real provider.

@@ -53,6 +53,32 @@ function clipLoop(text, note = "\n\n[The model repeated itself here; the rest wa
 }
 
 /**
+ * The same one or two long sentences again and again ("Now I will look where the
+ * driver goes. ..."): index behind their first round, or -1. Code blocks and
+ * table rows may repeat, so they are not looked at.
+ */
+const SAME_SENTENCES = 6
+function sentenceLoop(text) {
+  const s = String(text || "").replace(/```[\s\S]*?(?:```|$)/g, (code) => " ".repeat(code.length))
+  const list = []
+  const re = /[^.!?।\n]+/g
+  let m
+  while ((m = re.exec(s))) {
+    if (/^\s*\|/.test(m[0])) continue
+    const key = m[0].toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim()
+    if (key.length >= 25) list.push({ key, end: re.lastIndex })
+  }
+  // the output limit cuts the last sentence anywhere
+  if (list.length > 1 && list.slice(0, -1).some((x) => x.key !== list.at(-1).key && x.key.startsWith(list.at(-1).key))) list.pop()
+  if (list.length < SAME_SENTENCES) return -1
+  const same = new Set(list.slice(-SAME_SENTENCES).map((x) => x.key))
+  if (same.size > 2) return -1
+  let first = list.length - SAME_SENTENCES
+  while (first > 0 && same.has(list[first - 1].key)) first--
+  return Math.min(s.length, list[first + same.size - 1].end + 1)
+}
+
+/**
  * Live check while text streams in. Returns true once the tail has become a
  * loop; checks at most every `every` characters so it stays cheap.
  */
@@ -61,8 +87,8 @@ function createWatch({ every = 1200 } = {}) {
   return (text) => {
     if (text.length - checkedAt < every) return false
     checkedAt = text.length
-    return loopStart(text.slice(-20000)) >= 0
+    return loopStart(text.slice(-20000)) >= 0 || sentenceLoop(text.slice(-20000)) >= 0
   }
 }
 
-module.exports = { loopStart, firstLoop, clipLoop, createWatch, WINDOW, MAX_DISTINCT }
+module.exports = { sentenceLoop, loopStart, firstLoop, clipLoop, createWatch, WINDOW, MAX_DISTINCT }

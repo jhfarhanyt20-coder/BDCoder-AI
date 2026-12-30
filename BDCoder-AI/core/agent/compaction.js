@@ -24,6 +24,7 @@ const MESSAGE_OVERHEAD = 4
 // the model sends an event, so a healthy long summary can finish while a dead
 // provider cannot leave manual/auto compaction spinning for minutes.
 const SUMMARY_SILENCE_TIMEOUT_MS = 30000
+const SHORT_SUMMARY_TOKENS = 24000
 const SUMMARY_SYSTEM =
   "You write checkpoint summaries so another agent can continue without the original messages. Be factual, evidence-aware, dense and exact. Never invent details or turn a suspicion into a confirmed finding."
 const TEMPLATE = `Summarize only what the user and the assistant said and did. Leave out instructions and setup the assistant was given rather than told by the user: repository conventions, instruction files such as AGENTS.md, and environment details like the session ID. The next agent receives current versions of all of these separately.
@@ -237,7 +238,8 @@ function renderMessage(message) {
   const rendered = []
   for (const part of parts) {
     if (!part || typeof part !== "object") continue
-    if (part.type === "text") rendered.push(`[${role}] ${clipStr(part.text, 8000)}`)
+    if (part.type === "text" && part.agentOnly) rendered.push(`[note from the app, not from the user] ${clipStr(part.text, 700)}`)
+    else if (part.type === "text") rendered.push(`[${role}] ${clipStr(part.text, 8000)}`)
     else if (part.type === "tool_call") rendered.push(`[assistant tool call] ${String(part.name || "unknown")} ${clipStr(safeStringify(part.args || {}), 1500)}`)
     else if (part.type === "tool_result") {
       rendered.push(`[tool result ${String(part.name || "")}${part.isError ? " ERROR" : ""}] ${clipStr(part.output, 1500)}`)
@@ -346,18 +348,26 @@ function mechanicalSummary(messages) {
   const assistant = []
   const files = new Set()
   const errors = []
+  let earlier = "" // the goal of an older checkpoint
   for (const message of messages) {
     const parts = Array.isArray(message?.parts) ? message.parts : []
     for (const part of parts) {
+      // Reminders and shell results are the app's words: they were once saved as the user's goal.
+      if (part?.type === "text" && part.agentOnly) continue
+      if (part?.type === "text" && message.summary) {
+        const goal = /##\s+(?:Goal|Objective)\s*\n([\s\S]*?)(?=\n##\s|$)/i.exec(String(part.text || ""))
+        if (goal && !/# Task list|\[Background shell/.test(goal[1])) earlier = clipStr(goal[1].trim(), 700)
+        continue
+      }
       if (part?.type === "text" && message.role === "user") users.push(`- ${clipStr(String(part.text || "").replace(/\s+/g, " "), 500)}`)
       if (part?.type === "text" && message.role === "assistant") assistant.push(`- ${clipStr(String(part.text || "").replace(/\s+/g, " "), 300)}`)
       if (part?.type === "tool_call" && part.args && typeof part.args.path === "string") files.add(part.args.path)
-      if (part?.type === "tool_result" && part.isError) errors.push(`- ${clipStr(part.output, 300)}`)
+      if (part?.type === "tool_result" && part.isError && part.output !== PRUNED) errors.push(`- ${clipStr(part.output, 300)}`)
     }
   }
   return [
-    "## Objective", users.at(-1) || users[0] || "- Continue the user's current task.",
-    "## Requirements", users.slice(-5).join("\n") || "- (none)",
+    "## Objective", users.at(-1) || earlier || "- Continue the user's current task.",
+    "## Requirements", [earlier && users.length ? earlier : "", ...users.slice(-8)].filter(Boolean).join("\n") || "- (none)",
     "## Decisions", "- (none)",
     "## Work State", "### Completed", assistant.slice(-8).join("\n") || "- (none)", "### Active", users.at(-1) || "- (none)", "### Blocked", errors.slice(-8).join("\n") || "- (none)",
     "## Next Move", "1. Continue from the latest retained user request.",
@@ -640,6 +650,12 @@ async function generateSummary(options) {
     return await generateSummaryWithin({ ...options, signal: ctl.signal, onActivity: arm })
   } catch (error) {
     if (!timedOut) throw error
+    // A slow model may need longer than that just to read a very long chat:
+    // ask once more with a much shorter one before writing the summary by rule.
+    const size = Number(options.targetTokens) > 0 ? Number(options.targetTokens) : limits(options.profile).usable
+    if (!options.shorter && size > SHORT_SUMMARY_TOKENS && messagesTokens(options.head) > SHORT_SUMMARY_TOKENS && !parentSignal?.aborted) {
+      return await generateSummary({ ...options, targetTokens: SHORT_SUMMARY_TOKENS, shorter: true })
+    }
     const fallback = mechanicalSummary(options.head)
     if (fallback.length < 80) throw error
     return {

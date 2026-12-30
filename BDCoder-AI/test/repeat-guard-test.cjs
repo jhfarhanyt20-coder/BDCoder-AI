@@ -36,7 +36,7 @@ assert.equal([prose.slice(0, 2000), prose.slice(0, 4000), prose].some((t) => wat
 const loopSrc = fs.readFileSync(path.join(__dirname, "../core/agent/loop.js"), "utf8")
 assert.ok(loopSrc.includes("if (loopWatch(text)) { looped = true; break }"))
 assert.ok(loopSrc.includes("clipLoopedReplies(recentScreenshotsOnly(session.messages))"))
-assert.ok(/if \(looped\) \{[\s\S]{0,600}loopRetries < 1[\s\S]{0,300}step--/.test(loopSrc))
+assert.ok(/if \(looped\) \{[\s\S]{0,600}loopRetries < 1[\s\S]{0,900}step--/.test(loopSrc))
 assert.ok(fs.readFileSync(path.join(__dirname, "../electron/backend.cjs"), "utf8").includes('case "text.reset"'))
 assert.ok(fs.readFileSync(path.join(__dirname, "../renderer/app/live-events.js"), "utf8").includes('type === "session.text.reset"'))
 console.log("PASS repeat guard: word loops stopped mid-reply, never saved or sent back; normal text untouched")

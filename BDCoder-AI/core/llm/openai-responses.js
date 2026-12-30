@@ -76,6 +76,7 @@ async function* stream({ profile, apiKey, system, messages, tools, signal, toolC
   }
 
   let sawCall = false
+  let end = "cut" // closed without any ending = dropped on the way
   for await (const ev of parseSSE(res.body)) {
     if (ev.event === "raw") {
       yield* fromJson(parseRawBody(ev.data))
@@ -107,7 +108,9 @@ async function* stream({ profile, apiKey, system, messages, tools, signal, toolC
           yield { type: "tool_call", id: j.item.call_id || newId("call"), name: j.item.name, args }
         }
         break
+      case "response.incomplete":
       case "response.completed": {
+        end = j.type === "response.completed" ? "stop" : (j.response?.incomplete_details?.reason === "content_filter" ? "content_filter" : "length")
         const u = (j.response && j.response.usage) || {}
         yield { type: "usage", ...openAIUsage(u) }
         break
@@ -119,7 +122,7 @@ async function* stream({ profile, apiKey, system, messages, tools, signal, toolC
       }
     }
   }
-  yield { type: "finish", reason: sawCall ? "tool_calls" : "stop" }
+  yield { type: "finish", reason: sawCall ? "tool_calls" : end }
 }
 
 /** A non-streamed response object -> canonical events. */

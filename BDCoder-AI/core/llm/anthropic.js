@@ -146,7 +146,7 @@ async function* stream({ profile, apiKey, system, messages, tools, signal, toolC
   if (droppedMarks) promptCache.rememberRejected(profile)
 
   const blocks = new Map()
-  let finish = "stop"
+  let finish = "cut" // closed without any ending = dropped on the way
   let usage = {}
   for await (const ev of parseSSE(res.body)) {
     if (ev.event === "raw") {
@@ -206,6 +206,9 @@ async function* stream({ profile, apiKey, system, messages, tools, signal, toolC
           usage = { ...usage, ...j.usage }
           yield { type: "usage", ...anthropicUsage(usage) }
         }
+        break
+      case "message_stop":
+        if (finish === "cut") finish = "stop"
         break
       case "error":
         throw streamError((j.error && j.error.message) || JSON.stringify(j))
