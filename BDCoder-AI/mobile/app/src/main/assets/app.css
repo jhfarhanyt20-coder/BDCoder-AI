@@ -82,6 +82,7 @@ input:not([type=radio], [type=checkbox], [type=file]) { display: block; width: 1
 .think .s-name { color: var(--soft); }
 .s-sub { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .step.error .s-mark { color: var(--bad); }
+.step.done .s-mark { display: none; }
 .step.running .s-mark { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); animation: breathe .8s ease-in-out infinite alternate; }
 .s-more { max-height: 300px; margin: 2px 0 8px; padding: 10px 12px; border-radius: 10px; background: var(--card); font-size: 14px; color: var(--soft); white-space: pre-wrap; overflow: auto; overflow-wrap: anywhere; }
 .mono { font: 12.5px/1.5 ui-monospace, monospace; }

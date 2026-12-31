@@ -440,3 +440,43 @@ body[data-mode=settings] .top, body[data-mode=settings] #banner { display: none;
 .s-qr { gap: 16px; flex-wrap: wrap; }
 .s-qr img { border-radius: 8px; background: #fff; }
 .s-qr .s-label { font-size: 20px; letter-spacing: .1em; font-family: var(--vscode-editor-font-family, monospace); }
+
+/* ---------- steps that blend into the chat (renderer/polish.css has the same block) ---------- */
+#items { --step-text: var(--vscode-descriptionForeground, var(--muted)); --bg-main: var(--vscode-sideBar-background, var(--vscode-editor-background)); --border-strong: color-mix(in srgb, var(--text) 26%, transparent); }
+.timeline-group > button.used-head { width: auto; max-width: 100%; gap: 6px; padding: 3px 6px; margin-left: -6px; font-size: 13px; }
+.timeline-group > button.used-head:hover { background: var(--hover); }
+.timeline-group.solo:not(.collapsed) > button.used-head { display: none; }
+.timeline-group .used-names { flex: 0 1 auto; color: var(--step-text); font-weight: 400; }
+.timeline-group .used-part + .used-part::before { content: " · "; white-space: pre; }
+.timeline-group .used-part b { font-weight: 500; color: var(--text-strong); }
+.timeline-group .used-chev { margin-left: 0; }
+.timeline-group > .used-list { gap: 0; margin: 2px 0 4px 2px; padding: 0 0 0 14px; }
+.timeline-group .steps-more { margin-left: 9px; font-size: 12.5px; }
+.timeline-group .act > .act-head { width: fit-content; max-width: calc(100% + 6px); gap: 8px; padding: 2px 6px; margin-left: -6px; min-height: 26px; font-size: 13px; }
+.timeline-group .act-title, .timeline-group .act.failed .act-title { flex: none; color: var(--step-text); font-weight: 400; }
+.timeline-group .act-sub, .act.shell .act-sub { flex: 0 1 auto; color: var(--text-strong); font-size: 12px; }
+.act-dim, .act-time { color: var(--step-text); }
+.act-time { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; }
+.timeline-group .act-state { margin-left: 0; white-space: nowrap; }
+.timeline-group .act.failed .act-state, .timeline-group .act.has-exit .act-state { padding: 0 6px; border-radius: 5px; color: var(--danger); background: color-mix(in srgb, var(--danger) 16%, transparent); }
+.timeline-group .thought::before { content: none; }
+.timeline-group .thought-head { min-height: 26px; padding: 2px 6px; margin-left: -6px; }
+.timeline-group .thought-head:hover { background: var(--hover); }
+.timeline-group .thought:not(.live) .th-label { font-weight: 400; color: var(--step-text); }
+.timeline-group .thought:not(.live):not(.open) .thought-head:not(:hover) .th-chev { opacity: 0; }
+/* older messages were summarised: a thin line with one word; a click shows the summary */
+.ctxd-card { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.ctxd-head { display: flex; align-items: center; gap: 14px; width: 100%; padding: 6px 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.ctxd-head::before, .ctxd-head::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--text) 24%, transparent) 40%); }
+.ctxd-head::after { transform: scaleX(-1); }
+.ctxd-card .ctxd-title { padding: 2px 8px; border-radius: 7px; font-size: 13px; }
+.ctxd-card:not(.failed):not(.overbudget) .ctxd-title { color: color-mix(in srgb, var(--text) 62%, var(--bg-main)); }
+.ctxd-head:hover .ctxd-title { background: var(--hover); color: var(--text-strong); }
+.ctxd-head:focus-visible { outline: none; }
+.ctxd-head:focus-visible .ctxd-title { outline: 2px solid var(--accent); }
+.ctxd-card.running .ctxd-title { animation: vc-run-dot 1.6s ease-in-out infinite; }
+.ctxd-card .ctxd-meta { display: none; margin: 4px 0 0; padding: 0; border: 0; text-align: center; text-transform: none; letter-spacing: 0; font-size: calc(12px * var(--fs-scale, 1)); }
+.ctxd-card.open .ctxd-meta { display: block; }
+.ctxd-card .ctxd-sum { margin-top: 8px; white-space: normal; padding: 4px 0 4px 14px; border: 0; border-left: 1px solid var(--border); font-size: calc(13px * var(--fs-scale, 1)); line-height: 1.6; color: color-mix(in srgb, var(--text) 78%, var(--bg-main)); }
+.ctxd-sum :is(ul, ol) { padding-left: 20px; }
+@media (prefers-reduced-motion: reduce) { .ctxd-card.running .ctxd-title { animation: none; } }

@@ -820,6 +820,7 @@ function applyFinalShellOutput(shell, output) {
       row.classList.add(final.status === "completed" ? "done" : "failed")
       const state = row.querySelector(".act-state")
       if (state) state.textContent = final.status === "completed" ? "✓" : "✕"
+      paintStepOutcome(row)
     }
     shellToolOutputs.delete(toolCallId)
   } else {
@@ -1234,18 +1235,21 @@ function updateRunBadge() {
   b.textContent = ""
 }
 
+/** The summary under a "Compacted" line stays out of the way until it is clicked. */
+function openCompaction(el, on = !el.classList.contains("open")) {
+  el.classList.toggle("open", on)
+  el.querySelector(".ctxd-head").setAttribute("aria-expanded", String(on))
+}
+
 function compactionStatusEl() {
   if (liveCompactEl && liveCompactEl.isConnected) return liveCompactEl
   const el = document.createElement("div")
   el.className = "ctxd-card running"
   el.innerHTML = `
-    <div class="ctxd-head">
-      <span class="ctxd-ic">⌁</span>
-      <span class="ctxd-title">Compacting context…</span>
-      <span class="ctxd-meta"></span>
-    </div>
+    <button type="button" class="ctxd-head" aria-expanded="false"><span class="ctxd-title">Compacting…</span></button>
+    <div class="ctxd-meta"></div>
     <div class="ctxd-sum"></div>`
-  el.querySelector(".ctxd-head").onclick = () => el.classList.toggle("open")
+  el.querySelector(".ctxd-head").onclick = () => openCompaction(el)
   $("messages").appendChild(el)
   scrollChat()
   liveCompactEl = el
@@ -1260,17 +1264,16 @@ function showCompaction(status, opts = {}) {
   const sum = el.querySelector(".ctxd-sum")
   sum.hidden = true
   sum.classList.remove("waiting")
-  el.classList.remove("open")
+  openCompaction(el, false)
   if (status === "running") {
-    title.textContent = opts.reason === "manual" ? "Compacting context…" : "Context almost full — compacting…"
+    title.textContent = "Compacting…"
     const model = opts.summaryModel || "current session model"
     meta.textContent = `${opts.reason || ""} · ${model}`
     sum.textContent = `Waiting for ${model} to write the checkpoint summary…`
     sum.classList.add("waiting")
     sum.hidden = false
-    el.classList.add("open")
   } else if (status === "done" || status === "overbudget") {
-    title.textContent = status === "overbudget" ? "Checkpoint created — still over context budget" : "Context compacted"
+    title.textContent = status === "overbudget" ? "Checkpoint created — still over context budget" : "Compacted"
     const source = opts.summarySource ? ` · ${opts.summarySource === "fallback" ? "fallback summary" : "AI summary"}` : ""
     const model = opts.summaryModel && opts.summarySource !== "fallback" ? ` · ${opts.summaryModel}` : ""
     const tokens = Number.isFinite(opts.before) && Number.isFinite(opts.after) ? ` · ${opts.before.toLocaleString()} → ${opts.after.toLocaleString()} tokens` : ""
@@ -1280,15 +1283,14 @@ function showCompaction(status, opts = {}) {
     if (window.renderMarkdownInto) window.renderMarkdownInto(sum, complete)
     else sum.textContent = complete
     sum.hidden = !complete
-    // Keep the newly generated checkpoint visible immediately; users can still
-    // collapse it with the header if they prefer a compact transcript.
-    if (complete) el.classList.add("open")
+    // One quiet line; a click opens the summary. Only trouble opens by itself.
+    if (complete && status === "overbudget") openCompaction(el, true)
   } else {
     title.textContent = "Context compaction failed"
     meta.textContent = opts.reason || ""
     sum.textContent = String(opts.error || "unknown error")
     sum.hidden = false
-    el.classList.add("open")
+    openCompaction(el, true)
   }
   scrollChat()
 }

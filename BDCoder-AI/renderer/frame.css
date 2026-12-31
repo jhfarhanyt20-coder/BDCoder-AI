@@ -64,3 +64,16 @@ html[data-theme] .session-list li.active, html[data-theme] .sg-chat.active { bac
 /* buttons and fields use the app's font too (browsers give them Arial unless told) */
 :where(button, input, select, textarea) { font-family: inherit; }
 html[data-theme] :is(.side-item, .nav-item, .back-row) { font-family: var(--font-ui); }
+
+/* ---- the black themes, easy on the eyes for a whole day (owner's wish, 2026-12-31) ----
+   White on black glares when everything is white. So: thinner letters, a soft white
+   for reading, and grey for what is only there to be found (sidebar, labels). */
+html[data-theme="amoled"], html[data-theme="jet"] { --text: #cfcfcf; --text-strong: #e4e4e4; --muted: #868686; }
+html[data-theme="amoled"] .sidebar, html[data-theme="jet"] .sidebar { --text: #a2a2a2; --text-strong: #dedede; --muted: #7d7d7d; }
+html[data-theme="amoled"] .composer-foot, html[data-theme="jet"] .composer-foot { --text: #a2a2a2; --text-strong: #c6c6c6; }
+html[data-theme="amoled"] body, html[data-theme="jet"] body,
+html:is([data-theme="amoled"], [data-theme="jet"]) .msg .bubble,
+html:is([data-theme="amoled"], [data-theme="jet"]) .msg .bubble :is(p, li),
+html:is([data-theme="amoled"], [data-theme="jet"]) #input { font-weight: 400; }
+html:is([data-theme="amoled"], [data-theme="jet"]) .msg .bubble,
+html:is([data-theme="amoled"], [data-theme="jet"]) .msg .bubble :is(p, li) { color: #dadada; }

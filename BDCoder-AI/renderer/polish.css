@@ -1428,6 +1428,82 @@ html[data-theme] .timeline-group.steps-visible .thought:not(.live) .th-label, ht
 html[data-theme] .timeline-group.steps-visible .act-title { font-size: calc(14px * var(--fs-scale, 1)); }
 html[data-theme] .timeline-group.steps-visible .act-sub { font-size: calc(12.5px * var(--fs-scale, 1)); color: var(--step-text); }
 html[data-theme] .timeline-group.steps-visible .act-state { font-size: calc(13px * var(--fs-scale, 1)); }
+/* ---------- steps that blend into the chat ---------- */
+/* Everything is still there, in two quiet tones: the kind of step is dim, what
+   it worked on is clear. No icon, tick or box repeats on every row; only a step
+   that did not go well speaks up. */
+html[data-theme] .msg .who:empty { display: none; }
+html[data-theme] .timeline-group.steps-visible { --step-text: color-mix(in srgb, var(--text) 62%, var(--bg-main)); }
+html[data-theme] .timeline-group.steps-visible > button.used-head { width: auto; max-width: 100%; gap: 6px; padding: 4px 6px; margin-left: -6px; border-radius: 7px; }
+html[data-theme] .timeline-group.steps-visible > button.used-head:hover { background: var(--hover); }
+html[data-theme] .timeline-group.steps-visible.solo:not(.collapsed) > button.used-head { display: none; }
+html[data-theme] .timeline-group.steps-visible .used-n { display: none; }
+html[data-theme] .timeline-group.steps-visible .used-names { flex: 0 1 auto; font-family: inherit; font-size: calc(14px * var(--fs-scale, 1)); color: var(--step-text); }
+html[data-theme] .timeline-group .used-part + .used-part::before { content: " · "; white-space: pre; }
+html[data-theme] .timeline-group .used-part b { font-weight: 500; color: var(--text-strong); }
+html[data-theme] .timeline-group .used-part.bad b { color: var(--danger-soft, var(--danger)); }
+body.agent-running .timeline-group.is-running .used-part b { color: inherit; }
+html[data-theme] .timeline-group.steps-visible .used-chev { margin-left: 0; color: var(--step-text); font-size: 10px; }
+
+/* the thin line belongs to the steps, so the agent's own words start at the edge */
+html[data-theme] .timeline-group.steps-visible > .used-list { margin: 2px 0 4px; padding: 0; border-left: 0; gap: 0; }
+html[data-theme] .timeline-group.steps-visible > .used-list > :not(.msg) { margin: 0 0 0 2px; padding-left: 14px; border: 0; border-left: 1px solid var(--border); border-radius: 0; box-shadow: none; background: none; }
+html[data-theme] .timeline-group.steps-visible > .used-list > .msg { padding: 10px 0; }
+html[data-theme] .timeline-group.steps-visible > .used-list > .msg:first-child { padding-top: 0; }
+html[data-theme] .timeline-group.steps-visible > .used-list > .msg::before { content: none; }
+html[data-theme] .timeline-group .steps-more { margin-left: 9px; font-size: calc(13px * var(--fs-scale, 1)); color: var(--step-text); }
+
+html[data-theme] .timeline-group.steps-visible .act:not(.file-tool) > .act-head { width: fit-content; max-width: calc(100% + 6px); gap: 8px; padding: 3px 6px; margin-left: -6px; min-height: 30px; }
+html[data-theme] .timeline-group.steps-visible .act:not(.file-tool) > .act-head .act-ic { display: none !important; }
+html[data-theme] .timeline-group.steps-visible .act-title { flex: none; color: var(--step-text); font-weight: 400; }
+html[data-theme] .timeline-group.steps-visible .act-sub { flex: 0 1 auto; color: var(--text-strong); font-weight: 400; }
+html[data-theme] .timeline-group.steps-visible .act.subagent-tool .act-sub { font-family: inherit; }
+.act-dim { color: var(--step-text, var(--muted)); }
+.act-time { flex: none; color: var(--step-text, var(--muted)); font-size: calc(12.5px * var(--fs-scale, 1)); font-variant-numeric: tabular-nums; }
+.act-time:empty { display: none; }
+html[data-theme] .timeline-group.steps-visible .act-state { flex: none; margin-left: 0; }
+html[data-theme] .timeline-group.steps-visible .act.done:not(.has-exit):not(.subagent-tool) .act-state { display: none; }
+html[data-theme] .timeline-group.steps-visible .act.failed:not(.subagent-tool) .act-state,
+html[data-theme] .timeline-group.steps-visible .act.has-exit .act-state { padding: 1px 7px; border-radius: 5px; color: var(--danger-soft, var(--danger)); background: color-mix(in srgb, var(--danger) 16%, transparent); font-size: calc(12px * var(--fs-scale, 1)); white-space: nowrap; }
+html[data-theme] .timeline-group.steps-visible .act.failed .act-title { color: var(--step-text); }
+html[data-theme] .timeline-group.steps-visible .act.open > .act-head .act-sub { white-space: nowrap; }
+html[data-theme] .timeline-group.steps-visible .act.tool:not(.subagent-tool).open > .act-body,
+html[data-theme] .timeline-group.steps-visible .act.tool:not(.subagent-tool).open > .act-out { margin: 2px 0 6px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--code-bg); color: var(--text); font-size: calc(12.5px * var(--fs-scale, 1)); line-height: 1.55; }
+.act .act-body:empty, .act .act-out:empty { display: none !important; }
+
+html[data-theme] .timeline-group.steps-visible .thought-head { display: flex; align-items: center; width: fit-content; max-width: 100%; min-height: 30px; padding: 3px 6px; margin-left: -6px; border-radius: 7px; }
+html[data-theme] .timeline-group.steps-visible .thought-head:hover { background: var(--hover); }
+html[data-theme] .timeline-group.steps-visible .thought:not(.live) .th-label { font-weight: 400; }
+html[data-theme] .timeline-group.steps-visible .thought:not(.live):not(.open) .th-chev { opacity: 0; transition: opacity .12s ease; }
+html[data-theme] .timeline-group.steps-visible .thought:not(.live) .thought-head:hover .th-chev { opacity: 1; }
+
+/* a changed file keeps its card, with the same two tones */
+html[data-theme] .timeline-group .file-rows { padding: 4px 0; gap: 4px; }
+html[data-theme] .timeline-group .file-row { gap: 9px; padding: 6px 12px; border-radius: 8px; background: transparent; }
+html[data-theme] .timeline-group .file-row:hover { background: var(--hover); }
+html[data-theme] .timeline-group .fr-kind { padding: 0; border: 0; color: var(--step-text); font-size: calc(14px * var(--fs-scale, 1)); font-weight: 400; letter-spacing: 0; }
+html[data-theme] .timeline-group .fr-ic { border: 0; width: auto; font-size: calc(11px * var(--fs-scale, 1)); }
+html[data-theme] .timeline-group .fr-name { flex: 0 1 auto; color: var(--text-strong); font-family: var(--font-mono); font-size: calc(12.5px * var(--fs-scale, 1)); }
+html[data-theme] .timeline-group .fr-stats { flex: 1; font-family: var(--font-mono); font-weight: 500; }
+@media (prefers-reduced-motion: reduce) { html[data-theme] .timeline-group.steps-visible .thought .th-chev { transition: none; } }
+
+/* older messages were summarised: a thin line with one word; a click shows the summary */
+html[data-theme] .ctxd-card { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+html[data-theme] .ctxd-head { display: flex; align-items: center; gap: 14px; width: 100%; padding: 6px 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+html[data-theme] .ctxd-head::before, html[data-theme] .ctxd-head::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--text) 24%, transparent) 40%); }
+html[data-theme] .ctxd-head::after { transform: scaleX(-1); }
+html[data-theme] .ctxd-card .ctxd-title { padding: 2px 8px; border-radius: 7px; font-size: calc(13.5px * var(--fs-scale, 1)); }
+html[data-theme] .ctxd-card:not(.failed):not(.overbudget) .ctxd-title { color: color-mix(in srgb, var(--text) 62%, var(--bg-main)); }
+html[data-theme] .ctxd-head:hover .ctxd-title { background: var(--hover); color: var(--text-strong); }
+html[data-theme] .ctxd-head:focus-visible { outline: none; }
+html[data-theme] .ctxd-head:focus-visible .ctxd-title { outline: 2px solid var(--accent); }
+html[data-theme] .ctxd-card.running .ctxd-title { animation: pulse 1.6s ease-in-out infinite; }
+html[data-theme] .ctxd-card .ctxd-meta { display: none; margin: 4px 0 0; padding: 0; border: 0; text-align: center; text-transform: none; letter-spacing: 0; font-size: calc(12px * var(--fs-scale, 1)); }
+html[data-theme] .ctxd-card.open .ctxd-meta { display: block; }
+html[data-theme] .ctxd-card .ctxd-sum { margin-top: 8px; white-space: normal; padding: 4px 0 4px 14px; border: 0; border-left: 1px solid var(--border); font-size: calc(13px * var(--fs-scale, 1)); line-height: 1.6; color: color-mix(in srgb, var(--text) 78%, var(--bg-main)); }
+html[data-theme] .ctxd-sum :is(ul, ol) { padding-left: 20px; }
+@media (prefers-reduced-motion: reduce) { html[data-theme] .ctxd-card.running .ctxd-title { animation: none; } }
+
 /* less empty space under your message: its time and buttons sit in the gap itself */
 html[data-theme] .msg.user:not(:last-child) { margin-bottom: -33px; z-index: 1; }
 

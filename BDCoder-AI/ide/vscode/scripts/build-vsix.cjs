@@ -21,7 +21,7 @@ for (const name of ["frames.js", "peer.js"]) {
 // The desktop app's own chat helpers, used unchanged in the panel: line icons,
 // safe markdown, and the marked / DOMPurify copies the app ships in renderer/vendor.
 const renderer = path.resolve(ext, "..", "..", "renderer")
-const APP_FILES = [["icons.js", "icons.js"], ["markdown.js", "markdown.js"], ["long-text.js", "long-text.js"], ["thought-line.js", "thought-line.js"], ["visual-card.js", "visual-card.js"], ["vendor/marked.min.js", "marked.min.js"], ["vendor/purify.min.js", "purify.min.js"]]
+const APP_FILES = [["icons.js", "icons.js"], ["markdown.js", "markdown.js"], ["long-text.js", "long-text.js"], ["thought-line.js", "thought-line.js"], ["step-words.js", "step-words.js"], ["visual-card.js", "visual-card.js"], ["vendor/marked.min.js", "marked.min.js"], ["vendor/purify.min.js", "purify.min.js"]]
 fs.mkdirSync(path.join(ext, "media", "app"), { recursive: true })
 for (const [from, to] of APP_FILES) {
   fs.copyFileSync(path.join(renderer, from), path.join(ext, "media", "app", to))

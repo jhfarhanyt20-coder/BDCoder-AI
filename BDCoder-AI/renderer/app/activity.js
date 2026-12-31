@@ -528,6 +528,7 @@ function addAct(key, icon, title, kind = "", subtitle = "") {
       <span class="act-ic"></span>
       <span class="act-title"></span>
       <span class="act-sub"></span>
+      <span class="act-time"></span>
       <span class="act-state">●</span>
     </div>
     <pre class="act-body"></pre>
@@ -543,10 +544,42 @@ function addAct(key, icon, title, kind = "", subtitle = "") {
   return el
 }
 
+/** What a step works on: the part that matters stands out, the full text is in the tooltip. */
+function paintStepSub(el, name, input = {}, durationMs) {
+  const sub = el.querySelector(".act-sub")
+  const full = toolSubtitle(name, input)
+  const file = ["read", "edit", "write", "patch"].includes(name) ? relPath(input.filePath ?? input.path ?? "") : ""
+  sub.replaceChildren()
+  if (file) {
+    const [dir, base] = StepWords.pathParts(file)
+    const dim = (text) => { const s = document.createElement("span"); s.className = "act-dim"; s.textContent = text; return s }
+    if (dir) sub.append(dim(dir))
+    sub.append(base)
+    if (name === "read" && readRange(input)) sub.append(dim(` · ${readRange(input)}`))
+  } else sub.textContent = StepWords.isShell(name) ? StepWords.shortCommand(full) : full
+  sub.title = full
+  el.dataset.stepName = name
+  if (file) el.dataset.stepFile = file
+  const time = el.querySelector(".act-time")
+  if (time) time.textContent = StepWords.stepTime(durationMs)
+}
+
+/** A step that went well says nothing; one that did not says so in words. */
+function paintStepOutcome(el) {
+  const st = el.querySelector(".act-state")
+  if (!st || el.classList.contains("subagent-tool")) return
+  const code = StepWords.isShell(el.dataset.stepName) ? StepWords.exitCode(el.querySelector(".act-out")?.textContent) ?? (Number(el.querySelector(".act-out")?.dataset.exitCode) || null) : null
+  el.classList.toggle("has-exit", code !== null)
+  if (code !== null) st.textContent = `Exit ${code}`
+  else if (el.classList.contains("failed")) st.textContent = "Failed"
+  else if (el.classList.contains("done")) st.textContent = "✓"
+}
+
 function toolAct(key, name, input = {}) {
   const meta = TOOL_META[name] ?? { icon: "🔧", label: name }
   const el = addAct(key, window.VcIcons ? { vc: window.VcIcons.toolIcon(name), text: meta.icon } : meta.icon, toolRowLabel(name, input), "tool", toolSubtitle(name, input))
   const category = timelineCategory(name)
+  paintStepSub(el, name, input)
   el.dataset.timelineTool = toolRowLabel(name, input)
   if (!el.dataset.timelineItem) {
     el.classList.toggle("open", !timelinePreferences[category].collapse)
@@ -586,6 +619,7 @@ function actDone(key, ok = true) {
   if (!el) return
   el.classList.add(ok ? "done" : "failed")
   el.querySelector(".act-state").textContent = ok ? "✓" : "✕"
+  paintStepOutcome(el)
   const group = el.closest(".timeline-group")
   if (group) updateTimelineGroup(group)
 }

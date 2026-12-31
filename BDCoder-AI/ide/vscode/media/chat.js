@@ -86,17 +86,17 @@
       const secs = it.live ? Math.max(0, Math.round((Date.now() - (it.startedAt || Date.now())) / 1000)) : 0
       return `<div class="thought${it.live ? " live" : ""}${open ? " open" : ""}" data-i="${i}"><div class="thought-head" data-think="${i}">${it.live ? window.thoughtLineHtml(esc(R.thoughtLabel(it))) : `<span class="th-label">${esc(R.thoughtLabel(it))}</span>`}<span class="th-dur" data-since="${it.live ? it.startedAt || "" : ""}">${it.live ? secs + "s" : ""}</span>${it.live ? window.thoughtLineRun : ""}<span class="th-chev">▸</span></div><div class="th-body">${it.live ? "" : esc(it.text)}</div></div>`
     }
+    if (it.kind === "compaction") return `<div class="ctxd-card${it.live ? " running" : ""}${it.open ? " open" : ""}"><button type="button" class="ctxd-head" data-compacted="${i}" aria-expanded="${!!it.open}"><span class="ctxd-title">${esc(it.text)}</span></button>${it.open && it.summary ? `<div class="ctxd-sum md">${md(it.summary)}</div>` : ""}</div>`
     if (it.kind === "notice") return `<div class="msg notice">${esc(it.text)}</div>`
     if (it.kind === "error") return `<div class="msg error">${esc(it.text)}</div>`
     if (it.kind === "tool") {
-      // The app's step row: rail icon, plain name, what it works on · duration, ✓ / ✕.
+      // The app's step row: plain name, what it works on, its time; only trouble gets a mark.
       const label = R.rowLabel(it.name, it.args)
-      const subj = R.rowSubtitle(it.name, it.args, composer.folder, it.durationMs)
+      const p = R.rowParts(it, composer.folder)
       const cls = it.status === "running" ? "running" : it.status === "error" ? "failed" : "done"
       const open = it.open === undefined ? composer.showDetails && it.status !== "running" : it.open
-      const ic = icon(window.VcIcons ? window.VcIcons.toolIcon(it.name) : "tool") || "🔧"
-      const mark = it.status === "running" ? "●" : it.status === "error" ? "✕" : it.status === "stopped" ? "■" : "✓"
-      return `<div class="act tool ${cls}${open ? " open" : ""}${/^(bash|shell)$/.test(it.name) ? " shell" : ""}" data-i="${i}"><div class="act-head" data-acti="${i}"><span class="act-ic has-vc-icon">${ic}</span><span class="act-title">${esc(label)}</span><span class="act-sub" title="${esc(subj)}">${esc(subj)}</span>${it.autoApproved ? `<span class="act-auto">auto-approved</span>` : ""}<span class="act-state">${esc(mark)}</span></div>${it.output && !(it.name === "show_visual" && it.status !== "error") ? `<pre class="act-body">${esc(it.output)}</pre>` : ""}</div>`
+      const mark = it.status === "running" ? "●" : p.exit !== null ? `Exit ${p.exit}` : it.status === "error" ? "Failed" : it.status === "stopped" ? "Stopped" : ""
+      return `<div class="act tool ${cls}${p.exit !== null ? " has-exit" : ""}${open ? " open" : ""}${/^(bash|shell)$/.test(it.name) ? " shell" : ""}" data-i="${i}"><div class="act-head" data-acti="${i}"><span class="act-title">${esc(label)}</span><span class="act-sub" title="${esc(p.full)}">${p.dim ? `<span class="act-dim">${esc(p.dim)}</span>` : ""}${esc(p.main)}${p.tail ? `<span class="act-dim">${esc(p.tail)}</span>` : ""}</span>${p.time ? `<span class="act-time">${esc(p.time)}</span>` : ""}${it.autoApproved ? `<span class="act-auto">auto-approved</span>` : ""}${mark ? `<span class="act-state">${esc(mark)}</span>` : ""}</div>${p.command ? `<pre class="act-body">${esc(p.command)}</pre>` : ""}${it.output && !(it.name === "show_visual" && it.status !== "error") ? `<pre class="act-body">${esc(it.output)}</pre>` : ""}</div>`
     }
     return ""
   }
@@ -109,7 +109,7 @@
     const hidden = b.indexes.length - 6
     const trim = hidden > 2 && !gv.showAll
     const rows = b.indexes.map((i, n) => (trim && n < hidden ? "" : itemHtml(state.items[i], i))).join("")
-    return `<div class="used-group timeline-group steps-visible${b.running ? " is-running" : ""}${b.failed ? " has-failed" : ""}${gv.collapsed ? " collapsed" : ""}" data-group="${key}"><button type="button" class="used-head" data-grouphead="${key}" aria-expanded="${!gv.collapsed}"><span class="used-n">${b.steps} step${b.steps === 1 ? "" : "s"}</span><span class="used-names">${esc(b.labels.join(" · "))}</span><span class="used-chev">▾</span></button>${trim && !gv.collapsed ? `<button type="button" class="steps-more" data-showall="${key}">Show ${hidden} earlier step${hidden === 1 ? "" : "s"}</button>` : ""}<div class="used-list">${rows}</div></div>`
+    return `<div class="used-group timeline-group steps-visible${b.running ? " is-running" : ""}${b.failed ? " has-failed" : ""}${gv.collapsed ? " collapsed" : ""}${b.tools < 2 ? " solo" : ""}" data-group="${key}"><button type="button" class="used-head" data-grouphead="${key}" aria-expanded="${!gv.collapsed}"><span class="used-names">${b.words.map(([verb, what]) => `<span class="used-part">${esc(verb)} <b>${esc(what)}</b></span>`).join("")}</span><span class="used-chev">▾</span></button>${trim && !gv.collapsed ? `<button type="button" class="steps-more" data-showall="${key}">Show ${hidden} earlier step${hidden === 1 ? "" : "s"}</button>` : ""}<div class="used-list">${rows}</div></div>`
   }
   /** What a block needs beyond its markup: a live preview, and folding of long text (renderer/long-text.js). */
   function finish(wrap, it) {
@@ -530,6 +530,8 @@
       groupView.set(key, gv)
       return schedule()
     }
+    const folded = e.target.closest("[data-compacted]")
+    if (folded) return toggleItem(Number(folded.dataset.compacted))
     const head = e.target.closest("[data-think], [data-acti]")
     if (head && !e.target.closest("a, button")) return toggleItem(Number(head.dataset.think !== undefined ? head.dataset.think : head.dataset.acti))
     const out = e.target.closest("[data-export]")

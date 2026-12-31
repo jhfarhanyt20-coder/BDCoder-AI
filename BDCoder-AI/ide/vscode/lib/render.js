@@ -9,6 +9,8 @@
   else root.BDRender = api
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict"
+  // the words of a step (renderer/step-words.js, copied here by scripts/build-vsix.cjs)
+  const W = typeof StepWords !== "undefined" ? StepWords : require("../media/app/step-words.js")
 
   const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }
   const escapeHtml = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ESC[c])
@@ -151,7 +153,7 @@
       case "read": sub = [relPath(a.filePath || a.path, folder), readRange(a)].filter(Boolean).join(" · "); break
       case "list": case "glob": sub = relPath(a.path, folder) || a.pattern || "project folder"; break
       case "grep": sub = `${a.pattern || ""} ${relPath(a.path, folder)}`.trim(); break
-      case "shell": case "bash": case "terminal": case "exec": case "command": sub = a.command || a.cmd || ""; break
+      case "shell": case "bash": case "terminal": case "exec": case "command": sub = W.shortCommand(a.command || a.cmd || ""); break
       case "edit": case "write": case "patch": case "multiedit": sub = relPath(a.filePath || a.path, folder); break
       case "webfetch": sub = a.url || ""; break
       case "websearch": sub = a.query || a.url || ""; break
@@ -166,6 +168,15 @@
     sub = String(sub).replace(/\s+/g, " ").trim()
     if (sub.length > 160) sub = sub.slice(0, 157) + "…"
     return [sub, duration(durationMs)].filter(Boolean).join(" · ")
+  }
+  /** A step's subject in parts: { dim, main, tail, full, time, exit }, the way the app paints it. */
+  function rowParts(it, folder) {
+    const a = it.args && typeof it.args === "object" ? it.args : {}
+    const file = ["read", "edit", "write", "patch", "multiedit"].includes(it.name) ? relPath(a.filePath || a.path, folder) : ""
+    const range = it.name === "read" ? readRange(a) : ""
+    const [dim, main] = file ? W.pathParts(file) : ["", rowSubtitle(it.name, a, folder)]
+    const command = W.isShell(it.name) ? String(a.command || a.cmd || "") : ""
+    return { dim, main, tail: file && range ? ` · ${range}` : "", full: command || (file ? file : main), command, time: W.stepTime(it.durationMs), exit: W.isShell(it.name) ? W.exitCode(it.output) : null }
   }
   /**
    * The app's timeline: runs of steps (tools and thoughts) become one group,
@@ -191,6 +202,8 @@
       const tools = rows.filter((r) => r.kind === "tool")
       b.steps = tools.length || rows.length
       b.labels = [...new Set((tools.length ? tools : rows).map((r) => (r.kind === "tool" ? rowLabel(r.name, r.args) : "Thinking")))]
+      b.words = W.summary(tools.map((r) => ({ name: r.name, file: r.args && (r.args.filePath || r.args.path), label: rowLabel(r.name, r.args) })))
+      b.tools = tools.length
       b.failed = tools.some((r) => r.status === "error")
       b.running = !!busy && b === out[out.length - 1] && rows.some((r) => (r.kind === "tool" && r.status === "running") || (r.kind === "thinking" && r.live))
       for (const i of b.indexes) if (isVisual(items[i])) all.push({ kind: "visual", index: i })
@@ -292,7 +305,12 @@
     }
     else if (t === "plan.mode") state.planMode = ev.on === true || ev.planMode === true
     else if (t === "style.changed") state.style = ev.style
-    else if (t === "compaction.start") state.items.push({ kind: "notice", text: "Summarizing older messages…" })
+    else if (t === "compaction.start") state.items.push({ kind: "compaction", text: "Compacting…", live: true })
+    else if (t === "compaction.end") {
+      const at = state.items.filter((i) => i.kind === "compaction" && i.live).pop()
+      const failed = ev.committed === false || !!ev.error
+      if (at) Object.assign(at, { live: false, text: failed ? "Not compacted" : "Compacted", summary: String(ev.summary || ev.text || ev.error || "") })
+    }
     else if (t === "error") { state.error = String(ev.message || "Something went wrong."); state.items.push({ kind: "error", text: state.error }) }
     else if (t === "done") {
       state.busy = false; state.current = null
@@ -319,7 +337,7 @@
   /** "Thinking" while live, then "Thought for 12s" (or "Thought" when the time is unknown). */
   function thoughtLabel(item) {
     if (item.live) return "Thinking"
-    return item.secs ? `Thought for ${item.secs}s` : "Thought"
+    return item.secs ? `Thought ${W.seconds(item.secs)}` : "Thought"
   }
 
   /** A thought is one line until the user clicks it: "Thought for Ns", or the moving line while it is live. */
@@ -342,5 +360,5 @@
     return out
   }
 
-  return { escapeHtml, markdown, inline, thoughtLabel, thoughtOpen, rowLabel, rowSubtitle, readRange, timelineBlocks, toolLabel, toolSubject, permissionView, formView, todoRows, emptyState, applyEvent, stateFromSession, modeLabel, mentions, TOOL_LABELS }
+  return { escapeHtml, markdown, inline, thoughtLabel, thoughtOpen, rowLabel, rowSubtitle, rowParts, readRange, timelineBlocks, toolLabel, toolSubject, permissionView, formView, todoRows, emptyState, applyEvent, stateFromSession, modeLabel, mentions, TOOL_LABELS }
 })

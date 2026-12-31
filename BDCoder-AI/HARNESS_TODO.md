@@ -1506,3 +1506,11 @@ Measured on the owner's chats (mostly DeepSeek and Agnes): DeepSeek fails 6% of 
 - compaction.percent (20-95, 0 = automatic): buttons in the app's and the VS Code panel's context box, VS Code setting, `bdcoder config set compaction.percent 60`. It goes before softLimit. The ring's tooltip says how much is left until then. The saved chat stays complete.
 - VS Code extension 0.3.5 is built (ide/vscode/bdcoder-tether-0.3.5.vsix, not in git); goes out with the next release.
 - Not measured with a real free model yet, and the new buttons were not looked at inside a real VS Code. Tests: test/weak-model-test.cjs, long-chat-test.cjs, vscode-context-ring-test.cjs.
+
+## 70. Steps that blend into the chat, soft black themes (2026-12-31, shown to the owner, waiting for the word)
+
+- `renderer/step-words.js` (app, VS Code panel, phone): the part of a command that does the work (`cd …;` and `$py="…"` in front are left out of the row, the full command is the tooltip and the first thing a click opens), short times, exit codes, one summary line "Edited a.js · Ran 3 commands · Read 2 files".
+- Rows: no icon, tick or box per step; kind and folder dim, file or command clear; only "Exit 1" / "Failed" is coloured. No "BDCoder" above the agent's words (a subagent's name still shows).
+- Compaction is a thin line with "Compacted"; a click opens the summary. Failure or over budget still opens by itself. The VS Code panel now shows it too, from `compaction.end`.
+- AMOLED and Jet: softer white, grey sidebar, weight 400 instead of 450. Other themes keep their colours.
+- Checked in a separate copy of the app (AMOLED, Jet, light; finished and running turn) and on the panel's own page outside VS Code. Not tried inside a real VS Code or on the phone.

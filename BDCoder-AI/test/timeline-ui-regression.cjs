@@ -11,7 +11,9 @@ const start = source.indexOf("const TIMELINE_KEY =")
 const end = source.indexOf("function timelineGroup(", start)
 assert(start > 0 && end > start)
 const saved = new Map()
-const context = vm.createContext({ localStorage: { getItem: (key) => saved.get(key) || null } })
+const StepWords = require("../renderer/step-words.js")
+const element = () => ({ parts: [], append(...x) { this.parts.push(...x) }, appendChild(c) { this.parts.push(c); return c }, get text() { return this.textContent ?? this.parts.map((p) => typeof p === "string" ? p : p.text).join("") } })
+const context = vm.createContext({ StepWords, document: { createElement: element }, localStorage: { getItem: (key) => saved.get(key) || null } })
 vm.runInContext(source.slice(start, end), context)
 const prefs = () => JSON.parse(vm.runInContext("JSON.stringify(loadTimelinePreferences())", context))
 for (const row of Object.values(prefs())) assert.deepEqual(row, { group: true, collapse: true })
@@ -34,9 +36,10 @@ const summary = (items, manual = false, initiallyCollapsed = true) => {
     dataset: manual ? { manualExpansion: "1" } : {},
     querySelector: (selector) => selector === ".used-list" ? { children: items.map((dataset) => ({ dataset })) } : {
       set textContent(value) { values[selector] = value },
+      replaceChildren: (...parts) => { values[selector] = parts.map((p) => p.text).join(" · ") },
       setAttribute: (name, value) => { values[name] = value },
     },
-    classList: { contains: () => collapsed, toggle: (_, value) => { collapsed = value } },
+    classList: { contains: () => collapsed, toggle: (name, value) => { values[name] = value; if (name === "collapsed") collapsed = value } },
   }
   context.group = group
   vm.runInContext("updateTimelineGroup(group)", context)
@@ -44,23 +47,24 @@ const summary = (items, manual = false, initiallyCollapsed = true) => {
 }
 const mixed = [
   { timelineItem: "thinking" },
-  { timelineItem: "edits", timelineTool: "Edit" },
-  { timelineItem: "shell", timelineTool: "Shell" },
+  { timelineItem: "edits", timelineTool: "Edit", stepName: "edit", stepFile: "src/a.js" },
+  { timelineItem: "shell", timelineTool: "Shell", stepName: "bash" },
   { timelineItem: "thinking" },
-  { timelineItem: "tools", timelineTool: "Read" },
-  { timelineItem: "edits", timelineTool: "Edit" },
+  { timelineItem: "tools", timelineTool: "Read", stepName: "read", stepFile: "src/b.js" },
+  { timelineItem: "edits", timelineTool: "Edit", stepName: "edit", stepFile: "src/a.js" },
 ]
 let result = summary(mixed)
 // Steps stay visible (user-approved design): the group header counts steps and
 // never auto-collapses; category "collapse" only closes each row's details.
 assert.equal(result.values[".used-n"], "4 steps", "count tool calls, not thinking or duplicate labels")
-assert.equal(result.values[".used-names"], "Edit · Shell · Read", "deduplicate labels in first-use order")
+assert.equal(result.values[".used-names"], "Edited a.js · Ran 1 command · Read b.js", "says what was done; the same file counts once")
+assert.equal(result.values.solo, false)
 assert.equal(summary(mixed, false, false).collapsed, false, "steps are not hidden automatically")
 result = summary(mixed, true, false)
 assert.equal(result.collapsed, false, "new activity must not collapse a manually opened group")
 vm.runInContext("timelinePreferences.shell.collapse = false", context)
-assert.equal(summary(mixed).collapsed, false, "mixed group respects expanded category preference")
-assert.equal(summary([{ timelineItem: "thinking" }]).values[".used-names"], "Thinking")
+assert.equal(summary(mixed).values.collapsed, undefined, "a new step never folds or opens the group by itself")
+assert.equal(summary([{ timelineItem: "thinking" }]).values.solo, true, "a single step needs no summary line")
 assert(html.includes('id="timeline-preferences"'))
 assert(source.includes("localStorage.setItem(TIMELINE_KEY, JSON.stringify(timelinePreferences))"))
 assert(source.includes('appendTimeline(el, "thinking")'))
@@ -80,7 +84,7 @@ console.log("PASS unified timeline: mixed tool/thinking summary, unique tool lab
   const thEnd = source.indexOf("function addThought(", thStart)
   assert(thStart > 0 && thEnd > thStart, "thinking helpers exist")
   const timers = []
-  const ctx2 = vm.createContext({ setInterval: (fn) => { timers.push(fn); return timers.length }, clearInterval: () => {}, Date, document: { createElement: () => node() } })
+  const ctx2 = vm.createContext({ StepWords, setInterval: (fn) => { timers.push(fn); return timers.length }, clearInterval: () => {}, Date, document: { createElement: () => node() } })
   vm.runInContext(source.slice(thStart, thEnd), ctx2)
   function node() { return { textContent: "", setAttribute() {}, appendChild: (c) => c, after() {}, remove() {} } }
   const parts = { ".th-label": node(), ".th-dur": node() }
@@ -92,7 +96,7 @@ console.log("PASS unified timeline: mixed tool/thinking summary, unique tool lab
   assert.equal(parts[".th-dur"].textContent, "3s", "live counter")
   assert(classes.has("live"))
   vm.runInContext("finishThought(el, 7)", ctx2)
-  assert.equal(parts[".th-label"].textContent, "Thought for 7s")
+  assert.equal(parts[".th-label"].textContent, "Thought 7s")
   assert.equal(parts[".th-dur"].textContent, "")
   assert(!classes.has("live"))
   const body = { scrollHeight: 900, scrollTop: 100, clientHeight: 320, dataset: {} }
@@ -103,4 +107,30 @@ console.log("PASS unified timeline: mixed tool/thinking summary, unique tool lab
   vm.runInContext("followThought(body)", ctx2)
   assert.equal(body.scrollTop, 0, "does not jump while the user reads above")
   console.log("PASS thinking: live counter, 'Thought for Ns' label and auto-follow")
+}
+
+// The words of a step: the part of a command that does the work, short times, exit codes.
+{
+  const w = StepWords
+  for (const [command, shown] of [
+    ["cd D:\\BDPlayer; python a.py", "python a.py"],
+    ['cd "D:\\my folder" && npm test', "npm test"],
+    ['$py="C:\\Program Files\\Python\\python.exe"; & $py a.py', "python a.py"],
+    ['& "C:\\Program Files\\Git\\git.exe" status', "git status"],
+    ['$env:A="1"; node a.js', "node a.js"],
+    ["$x = Get-Date; $x", "$x = Get-Date; $x"],
+    ["cd D:\\only", "cd D:\\only"],
+    ["Remove-Item a.txt; cd b", "Remove-Item a.txt; cd b"],
+    ["", ""],
+  ]) assert.equal(w.shortCommand(command), shown, command)
+  assert.deepEqual([w.stepTime(76), w.stepTime(2300), w.stepTime(101900), w.stepTime(undefined), w.seconds(3700)], ["", "2.3s", "1m 42s", "", "1h 1m"])
+  assert.equal(w.exitCode("boom\n[exit code 1. Not always an error]"), 1)
+  assert.equal(w.exitCode("all good"), null)
+  assert.deepEqual(w.summary([{ name: "grep" }, { name: "todowrite", label: "Plan" }, { name: "read", file: "a" }, { name: "read", file: "b" }]), [["Read", "2 files"], ["Searched", "1 time"], ["Used", "Plan"]])
+  // the full command is never lost: it is the tooltip, and the row opens with it
+  assert(source.includes("sub.title = full") && source.includes("body.textContent = String(input.command ?? input.cmd)"))
+  // no name above the agent's words, and "Compacted" stays closed until it is clicked
+  assert(source.includes('role === "user" ? "You" : ""'))
+  assert(source.includes('<span class="ctxd-title">Compacted</span>') && !source.includes('if (complete) el.classList.add("open")'))
+  console.log("PASS step words: short commands, times, exit codes, summary line, quiet compaction")
 }

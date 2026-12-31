@@ -169,7 +169,7 @@ function addMsg(role, text, cls = "", images = []) {
   const el = document.createElement("div")
   el.className = `msg ${role}`
   el.innerHTML = `<span class="who"></span><div class="bubble ${cls}"></div>`
-  el.querySelector(".who").textContent = role === "user" ? "You" : "BDCoder"
+  el.querySelector(".who").textContent = role === "user" ? "You" : "" // the agent's words need no name above them
   const bubble = el.querySelector(".bubble")
   if (role === "assistant" && cls !== "thinking") {
     // Render markdown for assistant messages (not for "Thinking..." placeholder)
@@ -455,9 +455,16 @@ function fileRowEl(f, input = {}, toolName = "") {
   ic.textContent = badge.t
   ic.style.color = badge.c
   ic.style.borderColor = `color-mix(in srgb, ${badge.c} 34%, transparent)`
-  row.querySelector(".fr-name").textContent = relPath(full)
-  row.querySelector(".fr-add").textContent = `+${add}`
-  row.querySelector(".fr-del").textContent = `-${del}`
+  const [dir, base] = StepWords.pathParts(relPath(full))
+  if (dir) {
+    const dim = document.createElement("span")
+    dim.className = "act-dim"
+    dim.textContent = dir
+    row.querySelector(".fr-name").append(dim)
+  }
+  row.querySelector(".fr-name").append(base)
+  row.querySelector(".fr-add").textContent = add ? `+${add}` : ""
+  row.querySelector(".fr-del").textContent = del ? `−${del}` : ""
 
   const pre = row.querySelector(".fr-diff")
   const patch = String(f.patch ?? "")
@@ -628,11 +635,8 @@ function syncSubagentCard(el, info) {
 }
 
 function renderToolDetails(el, name, input = {}, state = {}, toolCallId = "") {
-  // subtitle (file path / command)
-  const sub = toolSubtitle(name, input)
-  const durationMs = Number(state?.metadata?.durationMs)
-  const duration = Number.isFinite(durationMs) && durationMs >= 0 ? (durationMs < 1000 ? `${Math.round(durationMs)}ms` : `${(durationMs / 1000).toFixed(1)}s`) : ""
-  if (sub || duration) el.querySelector(".act-sub").textContent = [sub, duration].filter(Boolean).join(" · ")
+  // what it works on (file path / command) and how long it took
+  paintStepSub(el, name, input, state?.metadata?.durationMs)
 
   const files = toolFiles(state, input)
   const body = el.querySelector(".act-body")
@@ -725,10 +729,15 @@ function renderToolDetails(el, name, input = {}, state = {}, toolCallId = "") {
   }
 
   el.classList.remove("file-tool")
+  // a command opens in full, with what it printed under it
+  if (StepWords.isShell(name) && (input.command ?? input.cmd)) body.textContent = String(input.command ?? input.cmd).slice(0, 4000)
+  const exit = StepWords.isShell(name) ? StepWords.exitCode(output) : null
+  if (exit !== null) out.dataset.exitCode = String(exit)
   if (output) out.textContent = output.slice(0, 4000)
   else if (!body.textContent && Object.keys(input).length) {
     body.textContent = JSON.stringify(input, null, 2).slice(0, 1500)
   }
+  paintStepOutcome(el)
 }
 
 const TIMELINE_KEY = "vibecoder.timelinePreferences"
@@ -777,10 +786,20 @@ function timelineGroup() {
 function updateTimelineGroup(group) {
   const rows = [...group.querySelector(".used-list").children]
   const tools = rows.filter((row) => row.dataset.timelineTool)
-  const labels = [...new Set((tools.length ? tools : rows).map((row) => row.dataset.timelineTool || TIMELINE_CATEGORIES[row.dataset.timelineItem]))]
-  group.querySelector(".used-n").textContent = `${tools.length || rows.length} step${(tools.length || rows.length) === 1 ? "" : "s"}`
-  group.querySelector(".used-names").textContent = labels.join(" · ")
   const failed = rows.filter((row) => row.classList?.contains("failed")).length
+  // "Edited a.js · Ran 3 commands · Read 2 files": what these steps did, in one line
+  const parts = StepWords.summary(tools.map((row) => ({ name: row.dataset.stepName, file: row.dataset.stepFile, label: row.dataset.timelineTool })))
+  if (failed) parts.push(["", `${failed} failed`])
+  group.querySelector(".used-n").textContent = `${tools.length} step${tools.length === 1 ? "" : "s"}`
+  group.querySelector(".used-names").replaceChildren(...parts.map(([verb, what]) => {
+    const part = document.createElement("span")
+    part.className = verb ? "used-part" : "used-part bad"
+    if (verb) part.append(`${verb} `)
+    part.appendChild(document.createElement("b")).textContent = what
+    return part
+  }))
+  // one step says it all by itself; the line above is for more than one
+  group.classList.toggle("solo", tools.length < 2)
   group.classList.toggle("has-failed", failed > 0)
   // "Working" only for the latest group of a run that is still going.
   group.classList.toggle("is-running", typeof state !== "undefined" && !!state.running && group === $("messages").lastElementChild && rows.some((row) => row.classList?.contains("act") && !row.classList.contains("done") && !row.classList.contains("failed")))
@@ -853,7 +872,7 @@ function finishThought(el, secs) {
   if (el._thinkTimer) { clearInterval(el._thinkTimer); el._thinkTimer = null }
   el.classList.remove("live")
   const label = el.querySelector(".th-label")
-  if (label) label.textContent = secs ? `Thought for ${secs}s` : "Thought"
+  if (label) label.textContent = secs ? `Thought ${StepWords.seconds(secs)}` : "Thought"
   const dur = el.querySelector(".th-dur")
   if (dur) dur.textContent = ""
   el.querySelector(".th-line")?.remove()
@@ -987,22 +1006,25 @@ function renderAssistantMessage(m) {
 function compactionHistoryEl(m) {
   const el = document.createElement("div")
   el.className = "ctxd-card done history"
-  const head = document.createElement("div")
+  const head = document.createElement("button")
+  head.type = "button"
   head.className = "ctxd-head"
-  head.innerHTML = `<span class="ctxd-ic">⌁</span><span class="ctxd-title">Context checkpoint</span><span class="ctxd-meta"></span>`
+  head.setAttribute("aria-expanded", "false")
+  head.innerHTML = '<span class="ctxd-title">Compacted</span>'
+  const meta = document.createElement("div")
+  meta.className = "ctxd-meta"
   const reason = m.reason || "checkpoint"
   const source = m.summarySource === "fallback" ? "fallback summary" : "AI summary"
   const model = m.summaryModel && m.summarySource !== "fallback" ? ` · ${m.summaryModel}` : ""
-  head.querySelector(".ctxd-meta").textContent = `${reason} · ${source}${model}`
+  meta.textContent = `${reason} · ${source}${model}`
   const sum = document.createElement("div")
   sum.className = "ctxd-sum"
   const complete = [String(m.summary || "").trim(), String(m.projectContext || "").trim()].filter(Boolean).join("\n\n")
   if (window.renderMarkdownInto) window.renderMarkdownInto(sum, complete)
   else sum.textContent = complete
   sum.hidden = !complete
-  head.onclick = () => el.classList.toggle("open")
-  el.append(head, sum)
-  if (complete) el.classList.add("open")
+  head.onclick = () => openCompaction(el)
+  el.append(head, meta, sum)
   return el
 }
 

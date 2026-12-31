@@ -775,8 +775,7 @@ vibe.onEvent(async (event) => {
       actEls.delete(`draft:${data.id}`)
       if (!actEls.has(`tool:${data.id}`)) {
         actEls.set(`tool:${data.id}`, draftEl)
-        const sub = draftEl.querySelector(".act-sub")
-        if (sub) sub.textContent = toolSubtitle(data.name || "tool", data.input || {})
+        paintStepSub(draftEl, data.name || "tool", data.input || {})
       } else draftEl.remove()
     }
     const preceding = $("messages").lastElementChild
@@ -866,6 +865,7 @@ vibe.onEvent(async (event) => {
       if (out) {
         out.textContent = finalShell.text || (finalShell.status === "completed" ? "Process completed with no output." : `Process ${finalShell.status}.`)
         if (finalShell.exit !== undefined) out.dataset.exitCode = String(finalShell.exit)
+        if (el) paintStepOutcome(el)
       }
       shellToolOutputs.delete(data.id)
     }
