@@ -1444,7 +1444,7 @@ P2: bigger settings gear / open settings from the avatar row; message actions on
 
 - electron/tray-look.cjs: in colour while the window is open, light grey when hidden and idle, in colour with an orange dot while the agent works hidden. Chosen by the owner from a demo. Windows, macOS and Linux. Tests: test/tray-look-test.cjs.
 
-## 64. Small agent faults found in real chats (not released yet)
+## 64. Small agent faults found in real chats (shipped in 0.3.52)
 
 Found by reading the failed steps in the owner's own chats, 2026-12-30.
 
@@ -1457,7 +1457,7 @@ Found by reading the failed steps in the owner's own chats, 2026-12-30.
 - The first letters of an answer wait up to 0.3 s, so a thought in between no longer cuts it ("H" / "oudini").
 - Tests: test/shell-left-running-test.cjs, test/ps-output-test.cjs.
 
-## 65. Where the agent lost the thread in real chats (not released yet)
+## 65. Where the agent lost the thread in real chats (shipped in 0.3.52)
 
 Found by reading all saved chats of the owner (443 final answers), 2026-12-30.
 
@@ -1468,14 +1468,14 @@ Found by reading all saved chats of the owner (443 final answers), 2026-12-30.
 - repeat-guard.js also sees the same one or two long sentences repeated (sentenceLoop): asked again once with a hint, then cut.
 - Not measured with a real free model yet. Tests: test/speech-guard-test.cjs.
 
-## 66. A reply cut off by the provider goes on by itself (not released yet)
+## 66. A reply cut off by the provider goes on by itself (shipped in 0.3.52)
 
 - Seen in the owner's chats with several providers: the reply stops in the middle of a word and the run counts as finished. The adapters said "stop" even when the stream just closed. They now say `cut` when no ending came (no finish_reason/[DONE], message_stop/stop_reason, response.completed), and /responses reports `length` for response.incomplete.
 - core/agent/cutoff.js + loop.js: on `length`, on `cut` with an open sentence, on a connection error after the first words, or when a "finished" text clearly breaks off (open Bangla letter, open bracket), the rest is asked for in the same step, up to 4 parts, joined without the words the model repeats. One bubble on every screen, one saved message.
 - If the rest cannot be fetched, the text stays and a notice says so. A tool call cut in the middle is never completed by guesswork.
 - Tests: test/cutoff-test.cjs (real HTTP, all three formats). Not seen yet with a real provider.
 
-## 67. Long chats stay light, waits do not block, search has a second way (not released yet)
+## 67. Long chats stay light, waits do not block, search has a second way (shipped in 0.3.52)
 
 Measured over the owner's chats: 180,000 tokens per step on average, up to 870,000; 101 waiting commands (1 h 40 min); 5 of 14 web searches failed.
 
