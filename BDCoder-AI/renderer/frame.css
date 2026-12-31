@@ -68,12 +68,19 @@ html[data-theme] :is(.side-item, .nav-item, .back-row) { font-family: var(--font
 /* ---- the black themes, easy on the eyes for a whole day (owner's wish, 2026-12-31) ----
    White on black glares when everything is white. So: thinner letters, a soft white
    for reading, and grey for what is only there to be found (sidebar, labels). */
-html[data-theme="amoled"], html[data-theme="jet"] { --text: #cfcfcf; --text-strong: #e4e4e4; --muted: #868686; }
-html[data-theme="amoled"] .sidebar, html[data-theme="jet"] .sidebar { --text: #a2a2a2; --text-strong: #dedede; --muted: #7d7d7d; }
-html[data-theme="amoled"] .composer-foot, html[data-theme="jet"] .composer-foot { --text: #a2a2a2; --text-strong: #c6c6c6; }
+html[data-theme="amoled"], html[data-theme="jet"] { --text: #b9b9b9; --text-strong: #d0d0d0; --muted: #868686; }
+html[data-theme="amoled"] .sidebar, html[data-theme="jet"] .sidebar { --text: #949494; --text-strong: #c8c8c8; --muted: #7d7d7d; }
+html[data-theme="amoled"] .composer-foot, html[data-theme="jet"] .composer-foot { --text: #949494; --text-strong: #b0b0b0; }
 html[data-theme="amoled"] body, html[data-theme="jet"] body,
 html:is([data-theme="amoled"], [data-theme="jet"]) .msg .bubble,
 html:is([data-theme="amoled"], [data-theme="jet"]) .msg .bubble :is(p, li),
 html:is([data-theme="amoled"], [data-theme="jet"]) #input { font-weight: 400; }
 html:is([data-theme="amoled"], [data-theme="jet"]) .msg .bubble,
-html:is([data-theme="amoled"], [data-theme="jet"]) .msg .bubble :is(p, li) { color: #dadada; }
+html:is([data-theme="amoled"], [data-theme="jet"]) .msg .bubble :is(p, li) { color: #c2c2c2; }
+/* AMOLED is black all the way through; the panel shows by its thin line alone */
+html[data-theme="amoled"] { --stage: #000; --stage-line: #1f1f1f; --border: #1f1f1f; --text: #b3b3b3; --text-strong: #cbcbcb; --muted: #808080; }
+html[data-theme="amoled"] .shell > .main { background-image: none; }
+html[data-theme="amoled"] .timeline-group.steps-visible { --step-text: #7e7e7e; }
+html[data-theme="amoled"] .sidebar { --text: #828282; --text-strong: #c4c4c4; --muted: #6e6e6e; }
+html[data-theme="amoled"] #composer.vc-split > .composer-box { background: #0e0e0e; border-color: #1f1f1f; }
+html[data-theme="amoled"] .msg .bubble, html[data-theme="amoled"] .msg .bubble :is(p, li) { color: #bcbcbc; }
