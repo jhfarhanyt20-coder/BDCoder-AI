@@ -17,6 +17,8 @@ const { buildSystem } = require("./agent/prompt")
 const snapshots = require("./store/snapshots")
 const tools = require("./tools")
 const jobs = require("./jobs")
+const recall = require("./agent/recall")
+const { quietNote: shellQuietNote } = require("./tools/shell")
 const { McpManager } = require("./mcp")
 const { SubAgentManager } = require("./subagents")
 const forms = require("./forms")
@@ -1208,6 +1210,8 @@ class Engine {
       command: String(shell.command || "").slice(0, 4000),
       status: shell.status || "error",
       exit: shell.exit,
+      ...(shell.started ? { started: shell.started } : {}),
+      ...(shell.cwd ? { cwd: shell.cwd } : {}),
       completed: shell.completed || Date.now(),
       output: String(output || "").slice(-30000),
     }
@@ -1318,10 +1322,11 @@ class Engine {
           `Status: running${shell.backgrounded ? ", background" : ""}${elapsed ? `, ${Math.floor(elapsed / 60)}m ${elapsed % 60}s` : ""}${shell.waitingForInput ? ", waiting for input" : ""}`,
           "Recent terminal output:",
           (read && read.text) || "(no output yet)",
+          shellQuietNote({ cwd: session.dir, ...shell }, read && read.text),
           shell.waitingForInput
             ? "This process is waiting for input. Use shellInput with this shell ID; never enter secrets."
             : "Use shellOutput with this shell ID for more, or wait for the completion notice.",
-        ].join("\n"),
+        ].filter(Boolean).join("\n"),
       }
     })
   }
@@ -1360,8 +1365,10 @@ class Engine {
           `Status: ${status}`,
           "Output:",
           item.output || "(no output)",
+          shellQuietNote({ cwd: session.dir, ...item }, item.output),
+          item.status === "cancelled" ? "" : recall.noteFor({ name: "bash", args: { command: item.command }, output: item.output, isError: item.status !== "completed", messages: session.messages }).trim(),
           "Use this result before starting dependent work. Do not rerun the command unless the result shows it is necessary.",
-        ].join("\n"),
+        ].filter(Boolean).join("\n"),
       }
     })
     return [...prompts, ...results]

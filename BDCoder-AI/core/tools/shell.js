@@ -83,6 +83,35 @@ function fileTail(file, max = 4000) {
   return { size: st.size, mtime: st.mtimeMs, text: text.length > max ? text.slice(-max) : text }
 }
 
+/**
+ * Log files a command only names (boot.ps1 -Log boot.log): the script writes
+ * them itself, so the live stream stays empty. Only inside the work folder and
+ * only when written since the command started.
+ */
+function namedLogs(shell) {
+  const cwd = path.resolve(shell.cwd || process.cwd()), out = []
+  for (const m of String(shell.command || "").matchAll(/"([^"\r\n]+\.log)"|'([^'\r\n]+\.log)'|([^\s"'=;|&()<>]+\.log)(?![\w.])/gi)) {
+    try {
+      const file = path.resolve(cwd, m[1] || m[2] || m[3]), rel = path.relative(cwd, file)
+      if (rel.startsWith("..") || path.isAbsolute(rel) || out.includes(file)) continue
+      const st = fs.statSync(file)
+      if (st.isFile() && (!shell.started || st.mtimeMs >= shell.started - 1000)) out.push(file)
+    } catch {}
+  }
+  return out
+}
+
+/** For a shell whose own output is empty: the file it really writes to, with its latest lines. */
+function quietNote(shell, output) {
+  if (String(output || "").trim()) return ""
+  const direct = redirectNote(shell)
+  if (direct || !shell) return direct
+  return namedLogs(shell).slice(0, 2).map((file) => {
+    const t = fileTail(file, 3000), ago = Math.max(0, Math.round((Date.now() - t.mtime) / 1000))
+    return `Nothing is printed here because the script writes to ${file} (${t.size} bytes, last written ${ago}s ago). Latest lines of that file:\n${t.text.trimEnd().split("\n").slice(-15).map((l) => l.slice(0, 300)).join("\n")}`
+  }).join("\n\n")
+}
+
 /** Where a command's redirected output really goes, with that file's latest lines. */
 function redirectNote(shell) {
   if (!shell || !shell.command) return ""
@@ -442,7 +471,7 @@ const shellOutput = {
     ].filter(Boolean).join("\n")
     const body = result.text ? result.text : "(no new output)"
     const truncated = result.truncated ? "\n[... more output available; call again with the Next offset]" : ""
-    const redirected = redirectNote(result.shell)
+    const redirected = redirectNote(result.shell) || (a.sinceBytes == null ? quietNote(result.shell, result.text) : "")
     return `${header}\n\n${body}${truncated}${redirected ? `\n\n${redirected}` : ""}`
   },
 }
@@ -491,4 +520,4 @@ ${live.slice(0, 5).map((shell) => "  " + describeShell(shell).slice(0, 220)).joi
 If you meant to stop one of these, call shellStop with its ID. Do not tell the user it is stopped before that.)`
 }
 
-module.exports = { isLongWait, WAIT_FRONT_MS, bash, shellList, shellOutput, shellInput, shellStop, stillRunningNote, inlineScript, redirectTargets, redirectNote, fileTail, shellHint, scratchDeleteConflict }
+module.exports = { isLongWait, WAIT_FRONT_MS, bash, shellList, shellOutput, shellInput, shellStop, stillRunningNote, inlineScript, redirectTargets, redirectNote, quietNote, fileTail, shellHint, scratchDeleteConflict }

@@ -132,6 +132,8 @@ function modelHints(model) {
       "- A program that is needed for more than one line of code: write it to a file and run the file.",
       "- Facts come from tool results. A path, name, function or version you have not seen in one is a guess: look it up first.",
       "- Before a fix, name the cause in one line and the output or code line that proves it. No proof yet: get it first.",
+      "- A program or test crashed: first recall what files and comments you read here say about it. A test that broke gave no answer: fix it and run it again, or say that it is open.",
+      "- When you write Bangla, use only Bangla letters, and Latin letters for names and code. No Arabic, Hindi or Chinese letters inside a word.",
       "- Finish the whole request: before you end, read the user's message once more and check every wish in it.",
     ].join("\n")
 }

@@ -17,6 +17,7 @@ const repeatGuard = require("./repeat-guard")
 const verifyGuard = require("./verify-guard")
 const claimGuard = require("./claim-guard")
 const understand = require("./understand")
+const recall = require("./recall")
 const todoGuard = require("./todo-guard")
 const midrun = require("./midrun")
 const speechGuard = require("./speech-guard")
@@ -697,6 +698,8 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
   if (fromUser) wishWatch.onPrompt(newWish, session.messages)
   // Do not promise what nobody has seen (see claim-guard.js). A background build reports in a new run: what was open stays open.
   const claimWatch = claimGuard.createClaimWatch({ carry: fromUser ? null : session.unproven })
+  // A test that crashed and never ran through is not passed over in silence (see recall.js).
+  const attemptWatch = recall.createAttemptWatch()
   // Changed an interface: it must be looked at before the run ends (see design-guard.js).
   const designWatch = designGuard.createDesignWatch()
   // Keep the task list alive: start it, add mid-run requests, tick it off (see todo-guard.js).
@@ -1039,6 +1042,13 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
         emit({ type: "notice", text: "The agent says it works but has not seen it work, so it is trying it or correcting its answer." })
         continue
       }
+      const brokenNote = !finalStep && !signal.aborted && finish !== "loop" ? attemptWatch.beforeDone(text) : null
+      if (brokenNote) {
+        session.messages.push({ role: "user", parts: [{ type: "text", text: brokenNote, agentOnly: true }] })
+        store.save(session)
+        emit({ type: "notice", text: "A test crashed and gave no answer, so the agent is finishing it or saying so." })
+        continue
+      }
       // Items still open on the task list: tick them off or say what is left.
       const listNote = !finalStep && !signal.aborted && finish !== "loop" ? todoWatch.beforeDone(session) : null
       if (listNote) {
@@ -1172,6 +1182,9 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
       try { out += stillRunningNote(shown, c.args, ctx.engine && ctx.engine.listShells ? ctx.engine.listShells(session.id) : []) } catch {}
       verifyWatch.note(shown, c.args, isError, out)
       claimWatch.note(shown, c.args, isError, out)
+      attemptWatch.note(shown, c.args, isError, out)
+      // it broke: what the agent already read here about that program (see recall.js)
+      try { out += recall.noteFor({ name: shown, args: c.args, output: out, isError, messages: session.messages }) } catch {}
       const open = claimWatch.state()
       if (open) session.unproven = open
       else delete session.unproven

@@ -1514,3 +1514,13 @@ Measured on the owner's chats (mostly DeepSeek and Agnes): DeepSeek fails 6% of 
 - Compaction is a thin line with "Compacted"; a click opens the summary. Failure or over budget still opens by itself. The VS Code panel now shows it too, from `compaction.end`.
 - AMOLED is pure black including the chat panel (`frame.css`, owner's choice from two pictures); Jet keeps the slightly raised panel. Both: softer white, grey sidebar, weight 400 instead of 450. Other themes keep their colours.
 - Checked in a separate copy of the app (AMOLED, Jet, light; finished and running turn) and on the panel's own page outside VS Code. Not tried inside a real VS Code or on the phone.
+
+## 71. What was read is not forgotten, quiet shells show their log (on master, not released)
+
+Seen in the owner's chat, 2027-01-01: make_ext4fs crashed; "empty dirs crash make_ext4fs" stood in a script the agent had read twice. It searched elsewhere, dropped the test and did not say so.
+
+- core/agent/recall.js noteFor: when a command breaks, comments in files read in this chat and the user's own words that name the broken program next to a reason or rule are added to the result (up to 3, with file and line; not again for 60 messages). Never the agent's own guesses, never plain code. Also for a background shell that failed. Off: BDCODER_RECALL=off.
+- createAttemptWatch: a test that crashed and never ran through, and the final answer is silent about it: asked once to finish it or say it. Only real crashes; "any exit code" gave 3 false alarms out of 3 on the saved chats.
+- shell.js quietNote: a shell whose output is empty because its script writes a log (boot.ps1 -Log boot.log) now shows that log's last lines in shellOutput, in the live snapshot and in the result. Only inside the work folder, only when written since the command started.
+- prompt.js notes for weaker models: recall what was read about a program that crashed; only Bangla and Latin letters in Bangla text (seen: Arabic letters inside a Bangla word).
+- On the saved chats: 285 broken commands, the note appears on 3, including the case above: rare, but right when it comes. A first, looser rule matched 25 with mostly useless lines. Not measured with a real free model. Tests: test/recall-test.cjs.
