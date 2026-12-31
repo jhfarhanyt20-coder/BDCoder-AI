@@ -425,6 +425,10 @@ body[data-mode=settings] .top, body[data-mode=settings] #banner { display: none;
 .ctx-row span { color: var(--muted); }
 .ctx-row b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .ctx-sep { height: 1px; background: var(--border); margin: 6px 0; }
+.ctx-at { display: flex; gap: 2px; padding: 2px; border-radius: 7px; background: var(--hover); }
+.ctx-at button { flex: 1; padding: 3px 0; border: 0; border-radius: 5px; background: none; color: var(--muted); font: inherit; font-size: 11px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.ctx-at button:hover { color: var(--text); }
+.ctx-at button[aria-pressed="true"] { background: var(--vscode-menu-background, var(--panel)); color: var(--ok); font-weight: 600; }
 .ctx-note { color: var(--muted); font-size: 11px; margin-top: 8px; line-height: 1.4; }
 @media (prefers-reduced-motion: reduce) { .ctx-arc { transition: none; } }
 

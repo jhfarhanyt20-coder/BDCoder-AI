@@ -2,7 +2,7 @@
   "name": "bdcoder-tether",
   "displayName": "BDCoder",
   "description": "BDCoder AI inside VS Code: a chat panel on the same BDCoder engine as the app and the CLI (models, modes, permissions, plans), plus your selection as context and agent edits in the diff view.",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "publisher": "jhfarhanyt20-coder",
   "license": "UNLICENSED",
   "author": {
@@ -284,6 +284,14 @@
             "default": 0,
             "minimum": 0,
             "markdownDescription": "Tokens kept free for the reply. 0 = automatic. Shared with the BDCoder app and CLI.",
+            "scope": "application"
+          },
+          "bdcoder.models.compaction.percent": {
+            "type": "integer",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 95,
+            "markdownDescription": "Share of the model's context window (20-95) at which older messages are summarized for the model. Less = fewer tokens per step. Your chat itself stays complete. 0 = automatic. Shared with the BDCoder app and CLI.",
             "scope": "application"
           },
           "bdcoder.models.compaction.softLimit": {

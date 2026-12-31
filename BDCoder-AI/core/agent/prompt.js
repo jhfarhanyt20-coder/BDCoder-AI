@@ -119,16 +119,21 @@ function modelHints(model) {
       "- Before editing, study the surrounding code and its conventions (imports, naming, formatting, tests) and follow them.",
       "- Never assume a library is available: check package.json / imports first.",
     ].join("\n")
-  if (/deepseek|grok|qwen|kimi|llama|mistral|glm|minimax/.test(m))
-    return [
+  // DeepSeek, Agnes, GLM, Qwen, free gateways and every model not named above
+  return [
       "# Model notes",
       "- Call tools through the native tool-calling interface. Never print a tool call as JSON/XML text in your answer.",
       "- One logical change per edit call. Copy oldString exactly from a fresh read of the file, including indentation.",
       "- Do not repeat a failing call unchanged: read the error, change the approach.",
       "- Keep answers short; do not restate file contents you just read.",
       "- Do not refuse because a topic is niche or outside your training emphasis: attempt it, mark doubt in one word.",
+      "- Need several things (files, searches, checks)? Send all those calls in one reply, not one per reply.",
+      "- To search code use grep and glob, to look into a file use read. They give line numbers and need no quoting; the shell is for running programs.",
+      "- A program that is needed for more than one line of code: write it to a file and run the file.",
+      "- Facts come from tool results. A path, name, function or version you have not seen in one is a guess: look it up first.",
+      "- Before a fix, name the cause in one line and the output or code line that proves it. No proof yet: get it first.",
+      "- Finish the whole request: before you end, read the user's message once more and check every wish in it.",
     ].join("\n")
-  return ""
 }
 
 function buildSystem({

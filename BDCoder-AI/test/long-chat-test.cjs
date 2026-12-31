@@ -45,6 +45,17 @@ assert.equal(config.readConfig(home).compaction.softLimit, 160000)
 assert.equal(config.updateCompaction(home, { softLimit: 0 }).softLimit, 0)
 assert.equal(config.readConfig(home).compaction.softLimit, 0)
 assert.equal(usage.autoCompactAt(1048576), 160000)
+// the user's own share of the window; the app's number and the engine's agree
+assert.equal(config.updateCompaction(home, { percent: 60 }).percent, 60)
+assert.equal(config.updateCompaction(home, { percent: 5 }).percent, 20)
+assert.equal(config.updateCompaction(home, { percent: 0 }).percent, 0)
+{
+  const { needsCompaction } = require("../core/agent/compaction")
+  const at = (used, cfg) => needsCompaction({ system: "", messages: [{ role: "user", parts: [{ type: "text", text: "word ".repeat(60000) }] }], toolSpecs: [], lastInput: used, profile: { contextLimit: 200000, maxOutput: 8000 }, config: cfg })
+  assert.ok(!at(110000, { percent: 60, softLimit: 160000 }) && at(121000, { percent: 60, softLimit: 160000 }), "at 60% of 200,000")
+  assert.ok(!at(121000, { percent: 0, softLimit: 160000 }), "automatic stays as it was")
+  assert.equal(usage.autoCompactAt(200000, 160000, 60), 120000)
+}
 assert.ok(usage.autoCompactAt(1048576, 0) > 800000)
 assert.ok(!usage.shouldAutoCompact(300000, 1048576), "opening an old long chat never replaces it")
 assert.ok(usage.autoCompactAt(128000) < 128000)

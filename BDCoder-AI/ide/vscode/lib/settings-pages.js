@@ -114,6 +114,7 @@ function buildPage(id, data = {}, vs = {}) {
           toggle("Prepare compaction early", "Prepare the next summary before the limit is reached.", "compaction.background", s["compaction.background"]),
           number("History kept after compaction (tokens)", "0 = automatic.", "compaction.keep.tokens", s["compaction.keep.tokens"], { min: 0 }),
           number("Reply reserve (tokens)", "Tokens kept free for the reply. 0 = automatic.", "compaction.buffer", s["compaction.buffer"], { min: 0 }),
+          number("Compact at (% of the window)", "Share of the model's context window (20-95) at which older messages are summarized for the model. Less = fewer tokens per step. Your chat itself stays complete. 0 = automatic.", "compaction.percent", s["compaction.percent"], { min: 0, max: 95 }),
           number("Shorten long chats at (tokens)", "Past this size the model gets a summary of the older part plus the newest steps, even when it could take more. Your chat itself stays complete. Less = faster and fewer free limits used. 0 = only near the model's own limit.", "compaction.softLimit", s["compaction.softLimit"], { min: 0 }),
           number("Compactions per chat", "0 = no limit.", "compaction.maxRuns", s["compaction.maxRuns"], { min: 0 }),
           select("Summary model", "Provider that writes the summary.", "compaction.model", s["compaction.model"] || "", summary),

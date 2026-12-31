@@ -43,8 +43,9 @@ const tests = []
 const test = (name, fn) => tests.push([name, fn])
 // softLimit is newer than the old reader: checked apart, the rest must be the same
 const known = (home) => {
-  const { softLimit, ...rest } = config.readConfig(home).compaction
+  const { softLimit, percent, ...rest } = config.readConfig(home).compaction
   assert.strictEqual(softLimit, 160000)
+  assert.strictEqual(percent, 0)
   return { compaction: rest }
 }
 
@@ -157,7 +158,7 @@ test("bad values are reported clearly and replaced by defaults", () => {
   assert.strictEqual(byPath["compaction.maxRuns"], undefined)
   assert.strictEqual(report.problems.length, 4)
   const c = config.readConfig(home).compaction
-  assert.deepStrictEqual(c, { auto: true, keep: { tokens: 0 }, buffer: 0, softLimit: 160000, maxRuns: 2, model: null, background: false })
+  assert.deepStrictEqual(c, { auto: true, keep: { tokens: 0 }, buffer: 0, softLimit: 160000, percent: 0, maxRuns: 2, model: null, background: false })
   assert.deepStrictEqual(files(home), ["config.json"], "a current-version file is not rewritten")
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(home, "config.json"), "utf8")).extra, 42)
 })

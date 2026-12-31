@@ -100,4 +100,60 @@ function quietEnd(command) {
   return !KEYWORD.test(text) && QUIET.test(text.replace(/'[^']*'|"[^"]*"/g, "''")) && /^\s*(?:Get|Select|Test|Resolve|Find|Stop|Remove)-\w+/i.test(text)
 }
 
-module.exports = { statements, separateTables, quietEnd }
+/**
+ * python - <<'PY' ... PY does not exist in PowerShell, but models write it all
+ * the time. The same thing here is a literal here-string piped to the program.
+ * Only a text that bash would not have changed either is taken over.
+ */
+function hereDocs(command) {
+  const cmd = String(command || "")
+  const m = /<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1([^\n]*)\r?\n([\s\S]*?)\r?\n?^[ \t]*\2[ \t]*$/m.exec(cmd)
+  if (!m) return cmd
+  const body = m[4]
+  if ((!m[1] && /[$`\\]/.test(body)) || /^'@/m.test(body) || /^\s*[|<>&]/.test(m[3]) || cmd.lastIndexOf("@'", m.index) > cmd.lastIndexOf("'@", m.index)) return cmd
+  const head = cmd.slice(0, m.index)
+  const and = head.lastIndexOf("&&")
+  const start = Math.max(head.lastIndexOf(";"), and < 0 ? -1 : and + 1, head.lastIndexOf("\n")) + 1
+  const program = head.slice(start).trim()
+  if (!/^(?:&\s*)?["']?(?:[^"'|<>]*[\\/])?(?:python[\d.]*|py|node|ruby|perl|php|bash|sh|sqlite3|psql|mysql)(?:\.exe)?["']?(?:\s[^|<>]*)?$/i.test(program)) return cmd
+  const after = cmd.slice(m.index + m[0].length)
+  const utf8 = /python|\bpy\b/i.test(program) ? "$env:PYTHONIOENCODING = 'utf-8'\n" : ""
+  // "cd x && python - <<PY": the text has to start on a line of its own
+  const before = head.slice(0, start).replace(/&&\s*$/, ";")
+  return hereDocs(`${before}${before.trim() ? "\n" : ""}${utf8}@'\n${body}\n'@ | ${program}${m[3]}${after}`)
+}
+
+/**
+ * PowerShell wraps the first line a program writes to stderr in six lines of its
+ * own ("At line:6 char:69 ... FullyQualifiedErrorId : NativeCommandError"). That
+ * looks like a fault of the command and hides the real message: only the
+ * program's own words stay.
+ */
+function plainErrors(text) {
+  const s = String(text || "")
+  if (!s.includes("NativeCommandError")) return s
+  const lines = s.split("\n")
+  const out = []
+  for (const line of lines) {
+    if (!/^\s*\+ FullyQualifiedErrorId : NativeCommandError(?:Message)?\s*$/.test(line)) { out.push(line); continue }
+    let from = -1
+    for (let i = out.length - 1; i >= 0 && i >= out.length - 14; i--) if (/^At (?:line|[A-Za-z]:\\.*):\d+ char:\d+\s*$/.test(out[i])) { from = i; break }
+    if (from < 0) { out.push(line); continue }
+    out.length = from
+    // "python.exe : Traceback ..." -> "Traceback ..."
+    for (let i = from - 1; i >= 0 && i >= from - 4; i--) {
+      const own = /^\S[^:\n]{0,200}? : (?=\S)/.exec(out[i])
+      if (own && /^(?:[^\s:]|[A-Za-z]:(?=\\)| )+$/.test(own[0].slice(0, -3))) { out[i] = out[i].slice(own[0].length); break }
+    }
+  }
+  return out.join("\n")
+}
+
+/** The last step only searched ("findstr x f", "a | Select-String b", where.exe): exit 1 without an error means "no match". */
+function onlySearched(command) {
+  const list = statements(String(command || ""))
+  const text = list && list.length ? String(command).slice(list[list.length - 1].start, list[list.length - 1].end) : ""
+  return /^\s*(?:cmd(?:\.exe)?\s+(?:\/\w\s+)*"?\s*)?(?:findstr|grep|rg|where\.exe|git\s+grep)\b[^|&]*$/i.test(text) || /\|\s*(?:findstr|grep|rg)\b[^|&]*$/i.test(text)
+}
+
+module.exports = { statements, separateTables, quietEnd, hereDocs, plainErrors, onlySearched }

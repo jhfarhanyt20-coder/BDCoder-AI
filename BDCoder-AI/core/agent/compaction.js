@@ -147,7 +147,9 @@ function limits(profile, config) {
   const usable = Math.max(1, limit - reserve)
   // Big windows (1M) used to fill up completely: slow, costly and confusing for
   // the model. Past this size the chat is shortened although it would still fit.
-  const soft = config ? Math.floor(Number(config.softLimit) || 0) : 0
+  // The user's own choice ("at 60%") goes before the automatic size.
+  const percent = config ? Number(config.percent) || 0 : 0
+  const soft = percent > 0 ? Math.floor(limit * Math.min(percent, 95) / 100) : config ? Math.floor(Number(config.softLimit) || 0) : 0
   return { limit, reserve, usable, threshold: soft > 0 ? Math.min(usable, Math.max(soft, 32000)) : usable }
 }
 

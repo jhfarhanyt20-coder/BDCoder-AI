@@ -48,6 +48,12 @@ const root = path.join(__dirname, "..")
     engine.store.save(s)
     assert.equal(contextUsage(engine, s.id).used, 0)
 
+    // the share of the window at which it is compacted travels along, and the panel can change it
+    assert.deepEqual(contextUsage(engine, s.id).compact, { auto: true, percent: 0, softLimit: 160000 })
+    require(path.join(root, "core/bridge/settings.js")).writeSetting({ home, engine }, "compaction.percent", 70)
+    assert.equal(contextUsage(engine, s.id).compact.percent, 70)
+    assert.match(fs.readFileSync(path.join(root, "ide/vscode/lib/panel.js"), "utf8"), /id="ctxAt"[\s\S]*case "setCompactAt"[^\n]*compaction\.percent/)
+
     // wiring: open/model carry it, every step pushes it, the panel draws it
     const agent = fs.readFileSync(path.join(root, "core/bridge/agent.js"), "utf8")
     assert.ok(agent.includes("context: contextUsage(engine, s),"), "opening a chat sends the ring")

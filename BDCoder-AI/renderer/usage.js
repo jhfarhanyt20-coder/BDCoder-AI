@@ -65,8 +65,9 @@
 
   const SOFT_LIMIT = 160000 // same as core/config.js compaction.softLimit
 
-  function autoCompactAt(limit, soft = SOFT_LIMIT) {
+  function autoCompactAt(limit, soft = SOFT_LIMIT, percent = 0) {
     const w = num(limit)
+    if (num(percent) > 0) soft = Math.floor(w * Math.min(num(percent), 95) / 100)
     if (w <= 0) return Infinity
     const reserve = Math.max(Math.floor(w * RESERVE_SHARE), w >= 2 * RESERVE_MIN ? RESERVE_MIN : 0)
     const own = Math.max(1, w - reserve)

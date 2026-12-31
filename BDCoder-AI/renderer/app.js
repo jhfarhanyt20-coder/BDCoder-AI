@@ -1065,7 +1065,7 @@ function updateUsageRing() {
   $("ctx-cost").title = tot.unknownCost ? "Some requests have no reported cost or reliable pricing. This is not your provider account balance." : tot.estimated ? "Estimated USD cost from model pricing, not a provider account debit." : "USD request cost reported by the provider."
 
   // When auto-compaction will kick in for the picked model.
-  const ceiling = limit ? U.autoCompactAt(limit, state.compactSoftLimit) : 0
+  const ceiling = limit ? U.autoCompactAt(limit, state.compactSoftLimit, state.compactPercent) : 0
   const atEl = $("ctx-auto-at")
   if (atEl) {
     atEl.textContent =
@@ -1073,6 +1073,7 @@ function updateUsageRing() {
         ? `${fmt(ceiling)} (${Math.round((ceiling / limit) * 100)}%)`
         : "–"
   }
+  if (state.autoCompact && limit && used && Number.isFinite(ceiling)) btn.title += `\nUntil auto-compact: ${Math.max(0, Math.round((1 - used / ceiling) * 100))}% left`
   renderAutoCompact()
 }
 
@@ -1118,10 +1119,19 @@ function applyCompactionSettings(value) {
   if (!value || typeof value !== "object") return
   state.autoCompact = value.auto !== false
   if (value.softLimit !== undefined) state.compactSoftLimit = Number(value.softLimit) || 0
+  if (value.percent !== undefined) state.compactPercent = Number(value.percent) || 0
   state.compactionModel = value.model ? String(value.model) : null
   try { localStorage.setItem(AUTO_COMPACT_KEY, state.autoCompact ? "1" : "0") } catch {}
-  renderAutoCompact()
+  updateUsageRing()
   renderCompactionModels()
+}
+
+async function setCompactPercent(percent) {
+  try {
+    await saveCompactionSettings({ percent, ...(state.autoCompact ? {} : { auto: true }) })
+  } catch (error) {
+    showError("Could not save auto-compaction", String(error?.message || error), { key: "compaction-settings" })
+  }
 }
 
 // config.json problems (bad values, broken JSON, newer file) are shown once per app start.
@@ -1182,6 +1192,7 @@ function renderAutoCompact() {
   const stateEl = $("ctx-auto-state")
   if (stateEl) stateEl.textContent = state.autoCompact ? "On" : "Off"
   $("ctx-auto-toggle")?.classList.toggle("off", !state.autoCompact)
+  document.querySelectorAll("#ctx-at button").forEach((b) => b.setAttribute("aria-pressed", String(state.autoCompact && Number(b.dataset.at) === (state.compactPercent || 0))))
 }
 
 function renderCompactionModels() {

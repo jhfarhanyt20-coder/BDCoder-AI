@@ -7,6 +7,7 @@ const jobs = require("../jobs")
 const { redactText } = require("../harness/guard")
 const { hasDynamicShell } = require("../perm/builtin")
 const { clip } = require("./common")
+const { onlySearched } = require("../ps-output")
 
 
 /**
@@ -287,8 +288,9 @@ const bash = {
           if (size > 30000 && text.length >= 29000) head = `[earlier output omitted; full log: ${logFile}. Use grep or read on that file to see it.]\n`
         } catch {}
         const empty = !text.trim() && !note && info.status === "completed" ? "(no output; the command succeeded with exit code 0)" : ""
-        const hint = info.status !== "completed" && !note ? shellHint(String(a.command || ""), text) : ""
-        finish(head + clip(text) + empty + note + statusLine + hint)
+        const noMatch = info.exit === 1 && !note && !/error|denied|cannot|not recognized|no such/i.test(text) && onlySearched(a.command) ? "\n[the last search found nothing: exit code 1 means \"no match\" here, the command itself worked]" : ""
+        const hint = noMatch ? "" : info.status !== "completed" && !note ? shellHint(String(a.command || ""), text) : ""
+        finish(head + clip(text) + empty + note + (noMatch || statusLine) + hint)
       })
 
       // The job was moved to the background (explicitly or by timeout).

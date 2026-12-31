@@ -756,6 +756,11 @@ $("ctx-auto-toggle").onclick = async (e) => {
   e.stopPropagation()
   await setAutoCompact(!state.autoCompact)
 }
+$("ctx-at").onclick = (e) => {
+  e.stopPropagation()
+  const b = e.target.closest("button")
+  if (b) setCompactPercent(Number(b.dataset.at))
+}
 $("ctx-compact-now").onclick = (e) => {
   e.stopPropagation()
   closeAllMenus()

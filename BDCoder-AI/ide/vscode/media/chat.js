@@ -225,6 +225,7 @@
   }
   /* ---- context ring: the app's ring, fed by the engine (context.usage) ---- */
   let ctx = null
+  let compactAt = null // picked here; the engine's value counts otherwise
   const fmt = (n) => Math.round(Number(n) || 0).toLocaleString("en-US")
   const short = (n) => { n = Number(n) || 0; return n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1).replace(/\.0$/, "") + "k" : String(Math.round(n)) }
   function renderCtx() {
@@ -245,6 +246,8 @@
     $("ctxLeft").textContent = limit ? fmt(Math.max(0, limit - used)) : "–"
     $("ctxIn").textContent = fmt(l.input); $("ctxOut").textContent = fmt(l.output); $("ctxRea").textContent = fmt(l.reasoning); $("ctxCr").textContent = fmt(l.cacheRead)
     $("ctxTotal").textContent = fmt((Number(c.totalInput) || 0) + (Number(c.totalOutput) || 0))
+    const at = compactAt != null ? compactAt : c.compact && c.compact.auto ? c.compact.percent : null
+    for (const b of document.querySelectorAll("#ctxAt button")) b.setAttribute("aria-pressed", String(at != null && Number(b.dataset.at) === at))
     $("ctxCost").textContent = c.cost == null ? "–" : "≈ $" + Number(c.cost).toFixed(4)
   }
 
@@ -557,6 +560,7 @@
     if (d.submit) { formAnswer(d.submit); state.forms = state.forms.filter((f) => f.id !== d.submit); return schedule() }
     if (d.dismiss) { post("dismiss", { formId: d.dismiss }); state.forms = state.forms.filter((f) => f.id !== d.dismiss); return schedule() }
     if (d.unattach !== undefined) { files.splice(Number(d.unattach), 1); return renderComposerState() }
+    if (d.at !== undefined) { compactAt = Number(d.at); renderCtx(); return post("setCompactAt", { percent: compactAt }) }
     if (d.act === "connect") return post("connect")
     if (d.act === "settings") { show("settings"); return window.BDSettings && window.BDSettings.open(null) }
     switch (t.id) {

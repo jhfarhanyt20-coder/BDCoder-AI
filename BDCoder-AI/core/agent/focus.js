@@ -32,7 +32,7 @@ function view(session) {
 
 /** Does the model get so much that it should be shortened, although it would still fit? */
 function wanted({ session, system, toolSpecs, profile, config }) {
-  if (!config || config.auto === false || !(Number(config.softLimit) > 0)) return false
+  if (!config || config.auto === false || !(Number(config.softLimit) > 0 || Number(config.percent) > 0)) return false
   const messages = leanHistory(view(session), { limit: profile.contextLimit })
   return compaction.needsCompaction({ system, messages, toolSpecs, lastInput: session.usage && session.usage.lastInput, profile, config })
 }

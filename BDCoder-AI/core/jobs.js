@@ -51,7 +51,7 @@ const { spawn } = require("child_process")
 const { StringDecoder } = require("string_decoder")
 const { newId, homeDir } = require("./util")
 const platform = require("./platform")
-const { separateTables, quietEnd } = require("./ps-output")
+const { separateTables, quietEnd, hereDocs, plainErrors } = require("./ps-output")
 
 // PowerShell 5.1 serializes its own error/warning records as CLIXML when the
 // script arrives through -EncodedCommand. Native tool output stays plain text.
@@ -202,7 +202,7 @@ function createShell({ sessionID, command, cwd, background = false, env, emit, t
     if (job.backgrounded && job.onWaiting) {
       if (job.waitingDurableSignature === signature) return
       job.waitingDurableSignature = signature
-      try { job.onWaiting(info(), prompt, clipTail(job.output, 30000)) } catch {}
+      try { job.onWaiting(info(), prompt, clipTail(plainErrors(job.output), 30000)) } catch {}
       return
     }
     if (job.waitingUiSignature !== signature && job.emit) {
@@ -287,7 +287,7 @@ function createShell({ sessionID, command, cwd, background = false, env, emit, t
     trimHistory()
     doneResolve(info())
     if (job.onSettled) {
-      try { job.onSettled(info(), clipTail(job.output, 30000)) } catch {}
+      try { job.onSettled(info(), clipTail(plainErrors(job.output), 30000)) } catch {}
     }
   }
 
@@ -304,7 +304,7 @@ function createShell({ sessionID, command, cwd, background = false, env, emit, t
           "$OutputEncoding = [Console]::OutputEncoding",
           "$global:LASTEXITCODE = $null",
           "& {",
-          psChain(separateTables(command)),
+          psChain(separateTables(hereDocs(command))),
           "$global:BDCODER_SUCCESS = $?",
           "}",
           // "node x 2>&1" marks a good run as failed as soon as the program writes to stderr.
@@ -586,7 +586,7 @@ function list(sessionID) {
 function output(id, max = 30000) {
   const job = jobs.get(id)
   if (!job) return undefined
-  return clipTail(job.output, Math.max(1, Number(max) || 30000))
+  return clipTail(plainErrors(job.output), Math.max(1, Number(max) || 30000))
 }
 
 /**
@@ -621,10 +621,10 @@ function readOutput(id, { max = 12000, since = null } = {}) {
     } catch {
       // The file can be briefly unavailable on Windows; the memory tail is
       // still correct for the model, it just loses the byte offset.
-      return { text: clipTail(job.output, limit), bytes: job.size, offset: job.size, truncated: false }
+      return { text: clipTail(plainErrors(job.output), limit), bytes: job.size, offset: job.size, truncated: false }
     }
   }
-  return { text: clipTail(job.output, limit), bytes: job.size, offset: job.size, truncated: false }
+  return { text: clipTail(plainErrors(job.output), limit), bytes: job.size, offset: job.size, truncated: false }
 }
 
 /**

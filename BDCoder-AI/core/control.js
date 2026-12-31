@@ -340,12 +340,13 @@ function createControl(engine) {
         if (sub === "enabled" && typeof a.value !== "boolean") throw new Error("toolIndex.enabled needs true or false.")
         return { toolIndex: engine.setToolIndexConfig({ [sub]: a.value }) }
       }
-      const keys = ["auto", "background", "buffer", "maxRuns", "model", "keep.tokens"]
+      const keys = ["auto", "background", "buffer", "softLimit", "percent", "maxRuns", "model", "keep.tokens"]
       const key = String(a.key || "").replace(/^compaction\./, "")
-      if (!keys.includes(key)) throw new Error("Supported settings: compaction.auto/background/buffer/maxRuns/model/keep.tokens, toolIndex.enabled/threshold")
+      if (!keys.includes(key)) throw new Error("Supported settings: compaction.auto/background/buffer/softLimit/percent/maxRuns/model/keep.tokens, toolIndex.enabled/threshold")
       let value = a.value
       if (["auto", "background"].includes(key) && typeof value !== "boolean") throw new Error("This setting needs true or false.")
-      if (["buffer", "maxRuns", "keep.tokens"].includes(key) && (!Number.isInteger(value) || value < 0)) throw new Error("This setting needs a non-negative integer.")
+      if (key === "percent" && value !== 0 && !(Number.isInteger(value) && value >= 20 && value <= 95)) throw new Error("compaction.percent needs a whole number from 20 to 95, or 0 for automatic.")
+      if (["buffer", "softLimit", "maxRuns", "keep.tokens"].includes(key) && (!Number.isInteger(value) || value < 0)) throw new Error("This setting needs a non-negative integer.")
       if (key === "model" && value != null && value !== "") value = resolveProfile(String(value))
       const patch = key === "keep.tokens" ? { keep: { tokens: value } } : { [key]: value }
       return engine.setCompactionConfig(patch)

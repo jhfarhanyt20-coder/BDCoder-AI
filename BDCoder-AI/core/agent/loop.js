@@ -694,7 +694,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
   const newWish = session.messages[session.messages.length - 1]
   const fromUser = newWish?.role === "user" && (newWish.parts || []).some((p) => p?.type === "text" && !p.agentOnly)
   const wishWatch = understand.createWatch(session.parentId ? { enabled: false } : {})
-  if (fromUser) wishWatch.onPrompt(newWish)
+  if (fromUser) wishWatch.onPrompt(newWish, session.messages)
   // Do not promise what nobody has seen (see claim-guard.js). A background build reports in a new run: what was open stays open.
   const claimWatch = claimGuard.createClaimWatch({ carry: fromUser ? null : session.unproven })
   // Changed an interface: it must be looked at before the run ends (see design-guard.js).
@@ -746,7 +746,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
       const added = session.messages.length - previousLength
       // every mid-run message: read it, do it, and keep the earlier work (midrun.js)
       if (added && lastPrompt?.pendingID) lastPrompt.parts.push({ type: "text", text: midrun.note(session.messages, added), agentOnly: true })
-      if (added && lastPrompt?.pendingID) wishWatch.onPrompt(lastPrompt)
+      if (added && lastPrompt?.pendingID) wishWatch.onPrompt(lastPrompt, session.messages)
       if (listNote && lastPrompt?.role === "user" && lastPrompt.pendingID) lastPrompt.parts.push({ type: "text", text: listNote, agentOnly: true })
       session.pendingPrompts = (session.pendingPrompts || []).filter((prompt) => !ids.has(prompt.id))
       try { store.save(session) } catch (error) {
@@ -770,7 +770,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
 
     // V-18: `compaction.auto: false` disables the pre-request checkpoint only.
     // Explicit /compact and overflow recovery still run.
-    if (compactionConfig?.auto !== false && compaction.needsCompaction({ system, messages: leanHistory(focus.view(session), { limit: profile.contextLimit }), toolSpecs, lastInput: session.usage.lastInput, profile, config: { ...(compactionConfig || {}), softLimit: 0 } })) await doCompact("auto")
+    if (compactionConfig?.auto !== false && compaction.needsCompaction({ system, messages: leanHistory(focus.view(session), { limit: profile.contextLimit }), toolSpecs, lastInput: session.usage.lastInput, profile, config: { ...(compactionConfig || {}), softLimit: 0, percent: 0 } })) await doCompact("auto")
     // Far below the model's own limit, but already heavy: see focus.js.
     else if (step >= focusAt && focus.wanted({ session, system, toolSpecs, profile, config: compactionConfig })) {
       focusAt = step + focus.RETRY_STEPS
