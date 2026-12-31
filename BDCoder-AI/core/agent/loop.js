@@ -15,6 +15,8 @@ const actions = require("../harness/actions")
 const { sleep } = require("../util")
 const repeatGuard = require("./repeat-guard")
 const verifyGuard = require("./verify-guard")
+const claimGuard = require("./claim-guard")
+const understand = require("./understand")
 const todoGuard = require("./todo-guard")
 const midrun = require("./midrun")
 const speechGuard = require("./speech-guard")
@@ -688,6 +690,13 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
   let finalized = false // V-06: true when the final step produced a closing summary
   // Check before done: changed files must be run/tested before the model may finish (see verify-guard.js).
   const verifyWatch = verifyGuard.createWatch()
+  // A new wish: say what was understood before changing files (see understand.js). A helper gets a written brief instead.
+  const newWish = session.messages[session.messages.length - 1]
+  const fromUser = newWish?.role === "user" && (newWish.parts || []).some((p) => p?.type === "text" && !p.agentOnly)
+  const wishWatch = understand.createWatch(session.parentId ? { enabled: false } : {})
+  if (fromUser) wishWatch.onPrompt(newWish)
+  // Do not promise what nobody has seen (see claim-guard.js). A background build reports in a new run: what was open stays open.
+  const claimWatch = claimGuard.createClaimWatch({ carry: fromUser ? null : session.unproven })
   // Changed an interface: it must be looked at before the run ends (see design-guard.js).
   const designWatch = designGuard.createDesignWatch()
   // Keep the task list alive: start it, add mid-run requests, tick it off (see todo-guard.js).
@@ -737,6 +746,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
       const added = session.messages.length - previousLength
       // every mid-run message: read it, do it, and keep the earlier work (midrun.js)
       if (added && lastPrompt?.pendingID) lastPrompt.parts.push({ type: "text", text: midrun.note(session.messages, added), agentOnly: true })
+      if (added && lastPrompt?.pendingID) wishWatch.onPrompt(lastPrompt)
       if (listNote && lastPrompt?.role === "user" && lastPrompt.pendingID) lastPrompt.parts.push({ type: "text", text: listNote, agentOnly: true })
       session.pendingPrompts = (session.pendingPrompts || []).filter((prompt) => !ids.has(prompt.id))
       try { store.save(session) } catch (error) {
@@ -991,6 +1001,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
         write: stepUsage?.cache?.write || 0,
       },
     })
+    wishWatch.said(text)
     if (!calls.length) {
       if (engine?.runs.get(session.id)?.userPrompts?.length) continue
       // The model wants to finish: if it changed files and checked nothing since,
@@ -1021,6 +1032,13 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
       let waiting = false
       try { waiting = speechGuard.waits(text) && !!engine?.listShells && engine.listShells(session.id).some((s) => s.status === "running" && s.backgrounded) } catch {}
       if (waiting && !finalStep) return emit({ type: "done", reason: finish })
+      const claimNote = !finalStep && !signal.aborted && finish !== "loop" ? claimWatch.beforeDone(text) : null
+      if (claimNote) {
+        session.messages.push({ role: "user", parts: [{ type: "text", text: claimNote, agentOnly: true }] })
+        store.save(session)
+        emit({ type: "notice", text: "The agent says it works but has not seen it work, so it is trying it or correcting its answer." })
+        continue
+      }
       // Items still open on the task list: tick them off or say what is left.
       const listNote = !finalStep && !signal.aborted && finish !== "loop" ? todoWatch.beforeDone(session) : null
       if (listNote) {
@@ -1153,6 +1171,11 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
       // it stopped a program, but its own background shell still runs: say so
       try { out += stillRunningNote(shown, c.args, ctx.engine && ctx.engine.listShells ? ctx.engine.listShells(session.id) : []) } catch {}
       verifyWatch.note(shown, c.args, isError, out)
+      claimWatch.note(shown, c.args, isError, out)
+      const open = claimWatch.state()
+      if (open) session.unproven = open
+      else delete session.unproven
+      out += wishWatch.note(shown, c.args, isError)
       designWatch.note(shown, c.args, isError, out)
       todoWatch.note(shown, isError)
       const durationMs = elapsed()

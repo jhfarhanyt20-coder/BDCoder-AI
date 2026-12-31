@@ -1485,3 +1485,13 @@ Measured over the owner's chats: 180,000 tokens per step on average, up to 870,0
 - websearch: when DuckDuckGo refuses (its human check is never bypassed), a backend with a saved key is used, else the public search services of Stack Overflow, GitHub, Wikipedia and Hacker News, with a note that this is not the whole web.
 - One to three letters at the start of an answer wait up to 2.5 s for the rest (seen: "এ" / "কটাই").
 - Tests: test/long-chat-test.cjs. Simulated on the saved chats; not measured with a real free model yet.
+
+## 68. Understand first, and no promise without a look (on master, not released)
+
+Found in the owner's chats, 2026-12-31: an .exe was asked for and a .dll delivered; "it works now" after a mere build was answered with "it does not".
+
+- core/agent/understand.js: a long wish gets an agent-only note (say in one line what you understood, ask only when two readings give different results); "you got it wrong" (Bangla, Latin-letter Bangla, English) gets a stronger one; the first file changed without a word brings a reminder in the tool result. Nothing is blocked. Not for helpers. Off: BDCODER_UNDERSTAND_GUARD=off.
+- core/agent/claim-guard.js: when the answer says it works or is fixed, but since the last change there was only a build, only the agent's own small test program, or nothing, it is sent back once: try it, or say plainly that it was not tried. An answer that says so already is left alone. session.unproven keeps this for the run that a background build wakes. Off: BDCODER_VERIFY_GUARD=off.
+- verify-guard.js: g++ and clang++ now count as a build, Test-Path no longer counts as a check, tools named browser.x count as a look.
+- prompt.js: "# Understand first", and "compiled is not tried".
+- On the saved chats: 6 corrections found, 133 of 605 messages get the first note, 8 of 446 final answers would have been sent back. Not measured with a real free model yet. Tests: test/understand-claim-test.cjs.

@@ -27,7 +27,7 @@ const MAX_NOTES = 2
 const EDIT_TOOLS = new Set(["write", "edit", "multiedit", "apply_patch", "notebook_edit"])
 // Tools whose call is itself a look at the result.
 const CHECK_TOOLS = new Set(["notebook_run", "lsp", "design_check", "http_request"])
-const LOOK_TOOL = /^(browser_(snapshot|screenshot|navigate|open_?tab|click|type)|computer_(screenshot|zoom))/i
+const LOOK_TOOL = /^(browser[._](snapshot|screenshot|navigate|open_?tab|tabs\.open|click|type)|computer_(screenshot|zoom))/i
 
 // A shell command that runs, builds or tests something counts as a check.
 const CHECK_CMD = new RegExp(
@@ -36,7 +36,8 @@ const CHECK_CMD = new RegExp(
     "\\b(build|compile|tsc|lint|eslint|prettier\\s+--check|ruff|flake8|mypy|pyright|clippy|vet|check|analy[sz]e)\\b",
     "\\b(npm|pnpm|yarn|bun|npx|deno)\\s+(run|test|start|exec|x)\\b",
     "\\b(node|python3?|py|ruby|php|java|dotnet|go|cargo|swift|kotlin|dart|flutter|electron|perl|Rscript|lua)\\b\\s+\\S",
-    "\\b(make|cmake|ninja|msbuild|gradle|gradlew|mvn|ant|bazel|meson|g\\+\\+|gcc|clang|cl\\.exe|javac|rustc)\\b",
+    "\\b(make|cmake|ninja|msbuild|gradle|gradlew|mvn|ant|bazel|meson|gcc|clang|cl\\.exe|javac|rustc)\\b",
+    "\\b(g|clang)\\+\\+", // no \\b after a plus sign
     "(^|[\\s;&|(])\\.{1,2}[\\\\/][\\w.\\\\/-]+",
     "\\b(curl|wget|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|Start-Process)\\b",
   ].join("|"),
@@ -77,7 +78,8 @@ function exitCode(output) {
 }
 
 function isCheckCommand(command) {
-  return CHECK_CMD.test(String(command || ""))
+  // Test-Path only looks whether a file is there
+  return CHECK_CMD.test(String(command || "").replace(/\bTest-(?:Path|Connection|NetConnection)\b/gi, ""))
 }
 
 function short(list) {
