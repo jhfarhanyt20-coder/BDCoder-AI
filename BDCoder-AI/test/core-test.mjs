@@ -683,11 +683,15 @@ test("manual compact + summary failure falls back to mechanical summary", async 
 
 test("interrupt kills a running bash command quickly", async () => {
   const { m, vibe, s } = await setup(({ n }) => (n === 0 ? { chunks: [...chat.tool("b", "bash", { command: "sleep 30" }), ...chat.end(1, 1, "tool_calls")] } : { chunks: [...chat.text("x"), ...chat.end()] }))
-  const t0 = Date.now()
-  setTimeout(() => vibe.session.interrupt(s.id), 400)
-  const evs = await collect(vibe.session.prompt(s.id, "sleep"))
+  // counted from the start of the command: a slow machine may need longer than a fixed wait to get there
+  let t0 = 0
+  const evs = []
+  for await (const e of vibe.session.prompt(s.id, "sleep")) {
+    evs.push(e)
+    if (e.type === "tool.start" && !t0) { t0 = Date.now(); setTimeout(() => vibe.session.interrupt(s.id), 400) }
+  }
   m.close()
-  assert.ok(Date.now() - t0 < 5000)
+  assert.ok(t0 && Date.now() - t0 < 5000)
   assert.equal(evs.at(-1).reason, "interrupted")
   // history stays valid for the next turn
   const msgs = vibe.engine.getSession(s.id).messages
