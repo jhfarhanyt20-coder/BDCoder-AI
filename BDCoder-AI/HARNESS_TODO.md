@@ -1486,7 +1486,7 @@ Measured over the owner's chats: 180,000 tokens per step on average, up to 870,0
 - One to three letters at the start of an answer wait up to 2.5 s for the rest (seen: "এ" / "কটাই").
 - Tests: test/long-chat-test.cjs. Simulated on the saved chats; not measured with a real free model yet.
 
-## 68. Understand first, and no promise without a look (on master, not released)
+## 68. Understand first, and no promise without a look (shipped in 0.3.53)
 
 Found in the owner's chats, 2026-12-31: an .exe was asked for and a .dll delivered; "it works now" after a mere build was answered with "it does not".
 
@@ -1496,7 +1496,7 @@ Found in the owner's chats, 2026-12-31: an .exe was asked for and a .dll deliver
 - prompt.js: "# Understand first", and "compiled is not tried".
 - On the saved chats: 6 corrections found, 133 of 605 messages get the first note, 8 of 446 final answers would have been sent back. Not measured with a real free model yet. Tests: test/understand-claim-test.cjs.
 
-## 69. Weaker models work better, and a chat is compacted at a share you choose (on master, not released)
+## 69. Weaker models work better, and a chat is compacted at a share you choose (shipped in 0.3.53)
 
 Measured on the owner's chats (mostly DeepSeek and Agnes): DeepSeek fails 6% of its tool calls, Agnes 12%. The hands are fine; the habits and our own tool output were the problem.
 
@@ -1504,10 +1504,10 @@ Measured on the owner's chats (mostly DeepSeek and Agnes): DeepSeek fails 6% of 
 - prompt.js modelHints: Agnes, MiMo, Nemotron and every unknown or free gateway model got no notes at all. They now get the DeepSeek block, with new lines: several calls in one reply (87% of the steps held one call), grep/read instead of the shell, no guessed facts, name the proof before a fix.
 - ps-output.js: plainErrors drops PowerShell's own six lines around a program's stderr (NativeCommandError, 95 results); hereDocs turns `python - <<'PY'` into a here-string pipe; a last search without a match says "found nothing" instead of a bare exit code 1.
 - compaction.percent (20-95, 0 = automatic): buttons in the app's and the VS Code panel's context box, VS Code setting, `bdcoder config set compaction.percent 60`. It goes before softLimit. The ring's tooltip says how much is left until then. The saved chat stays complete.
-- VS Code extension 0.3.5 is built (ide/vscode/bdcoder-tether-0.3.5.vsix, not in git); goes out with the next release.
+- VS Code extension 0.3.5 is built (ide/vscode/bdcoder-tether-0.3.5.vsix, not in git); went out with 0.3.53.
 - Not measured with a real free model yet, and the new buttons were not looked at inside a real VS Code. Tests: test/weak-model-test.cjs, long-chat-test.cjs, vscode-context-ring-test.cjs.
 
-## 70. Steps that blend into the chat, soft black themes (2026-12-31, approved by the owner 2027-01-01)
+## 70. Steps that blend into the chat, soft black themes (2026-12-31, approved by the owner 2027-01-01, shipped in 0.3.53)
 
 - `renderer/step-words.js` (app, VS Code panel, phone): the part of a command that does the work (`cd …;` and `$py="…"` in front are left out of the row, the full command is the tooltip and the first thing a click opens), short times, exit codes, one summary line "Edited a.js · Ran 3 commands · Read 2 files".
 - Rows: no icon, tick or box per step; kind and folder dim, file or command clear; only "Exit 1" / "Failed" is coloured. No "BDCoder" above the agent's words (a subagent's name still shows).
@@ -1515,7 +1515,7 @@ Measured on the owner's chats (mostly DeepSeek and Agnes): DeepSeek fails 6% of 
 - AMOLED is pure black including the chat panel (`frame.css`, owner's choice from two pictures); Jet keeps the slightly raised panel. Both: softer white, grey sidebar, weight 400 instead of 450. Other themes keep their colours.
 - Checked in a separate copy of the app (AMOLED, Jet, light; finished and running turn) and on the panel's own page outside VS Code. Not tried inside a real VS Code or on the phone.
 
-## 71. What was read is not forgotten, quiet shells show their log (on master, not released)
+## 71. What was read is not forgotten, quiet shells show their log (shipped in 0.3.53)
 
 Seen in the owner's chat, 2027-01-01: make_ext4fs crashed; "empty dirs crash make_ext4fs" stood in a script the agent had read twice. It searched elsewhere, dropped the test and did not say so.
 
