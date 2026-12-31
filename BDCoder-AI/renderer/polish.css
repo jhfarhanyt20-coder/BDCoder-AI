@@ -1472,6 +1472,8 @@ html[data-theme] .timeline-group.steps-visible .act.tool:not(.subagent-tool).ope
 .act .act-body:empty, .act .act-out:empty { display: none !important; }
 
 html[data-theme] .timeline-group.steps-visible .thought-head { display: flex; align-items: center; width: fit-content; max-width: 100%; min-height: 30px; padding: 3px 6px; margin-left: -6px; border-radius: 7px; }
+/* the live thought needs the whole row: its words glide along behind "Thinking" (thought-line.js) */
+html[data-theme] .timeline-group.steps-visible .thought.live .thought-head { width: auto; }
 html[data-theme] .timeline-group.steps-visible .thought-head:hover { background: var(--hover); }
 html[data-theme] .timeline-group.steps-visible .thought:not(.live) .th-label { font-weight: 400; }
 html[data-theme] .timeline-group.steps-visible .thought:not(.live):not(.open) .th-chev { opacity: 0; transition: opacity .12s ease; }

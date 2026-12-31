@@ -132,5 +132,8 @@ console.log("PASS unified timeline: mixed tool/thinking summary, unique tool lab
   // no name above the agent's words, and "Compacted" stays closed until it is clicked
   assert(source.includes('role === "user" ? "You" : ""'))
   assert(source.includes('<span class="ctxd-title">Compacted</span>') && !source.includes('if (complete) el.classList.add("open")'))
+  // the live thought keeps its one moving line: a row as wide as its content leaves the line no room
+  const polish = fs.readFileSync(path.join(root, "renderer/polish.css"), "utf8")
+  assert(/\.steps-visible \.thought\.live \.thought-head \{ width: auto; \}/.test(polish))
   console.log("PASS step words: short commands, times, exit codes, summary line, quiet compaction")
 }

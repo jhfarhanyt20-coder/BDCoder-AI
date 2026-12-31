@@ -1524,3 +1524,5 @@ Seen in the owner's chat, 2027-01-01: make_ext4fs crashed; "empty dirs crash mak
 - shell.js quietNote: a shell whose output is empty because its script writes a log (boot.ps1 -Log boot.log) now shows that log's last lines in shellOutput, in the live snapshot and in the result. Only inside the work folder, only when written since the command started.
 - prompt.js notes for weaker models: recall what was read about a program that crashed; only Bangla and Latin letters in Bangla text (seen: Arabic letters inside a Bangla word).
 - On the saved chats: 285 broken commands, the note appears on 3, including the case above: rare, but right when it comes. A first, looser rule matched 25 with mostly useless lines. Not measured with a real free model. Tests: test/recall-test.cjs.
+
+- Fault in 0.3.53, found by the owner the same night: the live thought's one moving line had no room (the row was as wide as its content, line width 0). Fixed in polish.css on master, goes out with 0.3.54. **The owner wants this one line kept in every redesign.** VS Code panel and phone were not affected by that rule.
