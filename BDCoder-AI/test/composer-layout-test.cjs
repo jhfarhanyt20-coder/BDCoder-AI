@@ -187,6 +187,7 @@ console.log("PASS composer layout: box with + / mic / send, quiet line under it,
   assert.match(chat, /if \(meta\) meta\.insertBefore\(rewindHere\(msg\), copy \|\| null\)/, "the rewind button sits between edit and copy")
   assert.match(chat, /const res = await vibe\.revertSession\(\{ sessionID: sid, messageID \}\)\n  if \(!res \|\| res\.ok === false\)/, "rewind takes the message and everything after it out")
   assert.match(chat, /input\.value = text\n  input\.dispatchEvent\(new Event\("input"\)\)/, "your words go back into the box")
+  assert.ok(chat.indexOf("input.value = text", chat.indexOf("async function rewindChatTo")) < chat.indexOf("await renderSessionHistory(sid)", chat.indexOf("async function rewindChatTo")), "before the slow redraw of a long chat")
   assert.match(chat, /users\[users\.length - 1\] === msg && typeof refreshRewindMenu === "function"/, "the latest message also offers the code undo")
   assert.match(chat, /applyRewind\("step"\)[\s\S]*applyRewind\("turn"\)[\s\S]*applyRewind\("redo"\)/, "no code undo option is lost")
   const c = fs.readFileSync(path.join(__dirname, "..", "renderer", "polish.css"), "utf8").replace(/\r\n/g, "\n")

@@ -1215,11 +1215,35 @@ async function rewindChatTo(msg) {
   if (!ok) return false
   const res = await vibe.revertSession({ sessionID: sid, messageID })
   if (!res || res.ok === false) { alert("Could not rewind: " + ((res && res.error) || "unknown error")); return false }
-  await renderSessionHistory(sid)
+  // your words are back at once; drawing a long chat again took over a second
   const input = $("input")
   input.value = text
   input.dispatchEvent(new Event("input"))
   input.focus()
+  if (!dropMessagesFrom(msg)) { await renderSessionHistory(sid); return true }
+  vibe.getMessages({ sessionID: sid, limit: 200, tail: historyTurns.get(sid) || HISTORY_FIRST_TURNS }).then((page) => {
+    if (!page || !page.ok || sid !== state.activeSessionID) return
+    setUsageFromMessages(Array.isArray(page.data) ? page.data : (page.data?.data ?? []))
+    renderAutoCompact()
+  }).catch(() => {})
+  return true
+}
+
+/** Takes a message and all that follows it off the screen. false = the chat must be drawn again. */
+function dropMessagesFrom(msg) {
+  const host = $("messages")
+  if (msg.parentElement !== host) return false
+  let earlier = false
+  for (let el = msg.previousElementSibling; el && !earlier; el = el.previousElementSibling) earlier = el.matches(".msg.user")
+  if (!earlier) return false
+  while (msg.nextSibling) msg.nextSibling.remove()
+  msg.remove()
+  liveCompactEl = null
+  clearActs()
+  permEls.clear()
+  state.pendingBubble = null
+  state.liveTextEl = null
+  renderQueueStrip()
   return true
 }
 

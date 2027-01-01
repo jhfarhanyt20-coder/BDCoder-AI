@@ -1246,7 +1246,8 @@ const handlers = {
     for (const s of imported) emitUI("session.created", s.id, { session: { id: s.id, title: s.title, directory: s.directory } })
     return { imported, failed }
   },
-  revertSession: async (a = {}) => engine.revertSession(idOf(a), a.messageID || a.messageId),
+  // without the messages: nobody reads them here, and copying a long chat to the window takes time
+  revertSession: async (a = {}) => { const { messages, ...rest } = engine.revertSession(idOf(a), a.messageID || a.messageId); return { ...rest, messageCount: messages.length } },
   undoSession: async (a = {}) => engine.undoSession(idOf(a), a.messageID || a.messageId),
   listSnapshots: async (a = {}) => engine.listSnapshots(idOf(a)),
   listStepSnapshots: async (a = {}) => engine.listStepSnapshots(idOf(a)),
