@@ -450,8 +450,8 @@ body[data-mode=settings] .top, body[data-mode=settings] #banner { display: none;
 .timeline-group .used-part + .used-part::before { content: " · "; white-space: pre; }
 .timeline-group .used-part b { font-weight: 500; color: var(--text-strong); }
 .timeline-group .used-chev { margin-left: 0; }
-.timeline-group > .used-list { gap: 0; margin: 2px 0 4px 2px; padding: 0 0 0 14px; }
-.timeline-group .steps-more { margin-left: 9px; font-size: 12.5px; }
+.timeline-group > .used-list { gap: 2px; margin: 2px 0 4px 2px; padding: 0 0 0 14px; }
+.timeline-group .steps-more { margin-left: 0; padding-left: 0; font-size: 12.5px; }
 .timeline-group .act > .act-head { width: fit-content; max-width: calc(100% + 6px); gap: 8px; padding: 2px 6px; margin-left: -6px; min-height: 26px; font-size: 13px; }
 .timeline-group .act-title, .timeline-group .act.failed .act-title { flex: none; color: var(--step-text); font-weight: 400; }
 .timeline-group .act-sub, .act.shell .act-sub { flex: 0 1 auto; color: var(--text-strong); font-size: 12px; }

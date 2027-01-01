@@ -135,5 +135,7 @@ console.log("PASS unified timeline: mixed tool/thinking summary, unique tool lab
   // the live thought keeps its one moving line: a row as wide as its content leaves the line no room
   const polish = fs.readFileSync(path.join(root, "renderer/polish.css"), "utf8")
   assert(/\.steps-visible \.thought\.live \.thought-head \{ width: auto; \}/.test(polish))
+  // one unbroken line beside all steps: it belongs to the list, no row draws a piece of its own
+  assert(/> \.used-list \{ margin: 2px 0 4px 2px; padding: 0 0 0 14px; border-left: 1px solid var\(--border\); gap: 2px; \}/.test(polish))
   console.log("PASS step words: short commands, times, exit codes, summary line, quiet compaction")
 }

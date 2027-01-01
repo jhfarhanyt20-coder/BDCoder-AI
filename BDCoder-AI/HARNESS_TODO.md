@@ -1538,3 +1538,7 @@ Seen in the owner's chat, 2027-01-01: "adb exec-out screencap -p > shot.png" in 
 - The real answer, seen later the same day: HTTP 404 "No endpoints found that support image input". The provider serves a picture model without pictures, whatever the model's own entry says. image-check.js remembers such a provider + model for a week (<data>/no-pictures.json), leaves all pictures out for it, and the model list drops its Vision badge; other providers of the same model still get the pictures.
 - Model list: a model's own image entry decides over its provider's default, as in the engine.
 - Rewind: the words are back in the box at once. Measured on a copy of a 1100-message chat: 1364 ms before, 34 ms now; only the dropped messages are taken off the screen instead of drawing the whole chat again.
+
+## 73. One straight line beside the steps (on master, not released)
+
+Approved by the owner from a before/after picture, 2027-01-01. The line beside the steps no longer breaks at the agent's words; words and steps start on the same edge, rows are evenly spaced, and "Resuming where it stopped..." is a row on the same line. App: renderer/polish.css; VS Code panel: same spacing (its line was unbroken already); the phone has no line, nothing to change.

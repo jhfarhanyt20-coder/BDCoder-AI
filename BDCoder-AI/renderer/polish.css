@@ -1445,13 +1445,17 @@ html[data-theme] .timeline-group .used-part.bad b { color: var(--danger-soft, va
 body.agent-running .timeline-group.is-running .used-part b { color: inherit; }
 html[data-theme] .timeline-group.steps-visible .used-chev { margin-left: 0; color: var(--step-text); font-size: 10px; }
 
-/* the thin line belongs to the steps, so the agent's own words start at the edge */
-html[data-theme] .timeline-group.steps-visible > .used-list { margin: 2px 0 4px; padding: 0; border-left: 0; gap: 0; }
-html[data-theme] .timeline-group.steps-visible > .used-list > :not(.msg) { margin: 0 0 0 2px; padding-left: 14px; border: 0; border-left: 1px solid var(--border); border-radius: 0; box-shadow: none; background: none; }
-html[data-theme] .timeline-group.steps-visible > .used-list > .msg { padding: 10px 0; }
-html[data-theme] .timeline-group.steps-visible > .used-list > .msg:first-child { padding-top: 0; }
+/* one unbroken line from the first step to the last; the agent's words and the steps start on the same edge */
+html[data-theme] .timeline-group.steps-visible > .used-list { margin: 2px 0 4px 2px; padding: 0 0 0 14px; border-left: 1px solid var(--border); gap: 2px; }
+html[data-theme] .timeline-group.steps-visible > .used-list > :not(.msg) { margin: 0; padding-left: 0; border: 0; border-radius: 0; box-shadow: none; background: none; }
+html[data-theme] .timeline-group.steps-visible > .used-list > .msg { margin: 0; padding: 5px 0; }
+html[data-theme] .timeline-group.steps-visible > .used-list > .msg .bubble { padding-left: 0; padding-right: 0; line-height: 1.6 !important; }
+/* "Resuming where it stopped..." is a row on that line, not an island between two gaps (28px is the space between rows of the chat) */
+html[data-theme] .timeline-group.steps-visible + .msg.assistant:has(> .bubble.thinking:not(:empty)) { margin: -32px 0 0 2px; padding: 5px 0 3px 14px; border-left: 1px solid var(--border); }
+html[data-theme] .timeline-group.steps-visible + .msg.assistant > .bubble.thinking:not(:empty) { padding: 0; font-style: normal; color: var(--muted); }
+html[data-theme] .timeline-group.steps-visible + .msg.assistant:has(> .bubble.thinking:not(:empty)) + .timeline-group.steps-visible.solo { margin-top: -23px; }
 html[data-theme] .timeline-group.steps-visible > .used-list > .msg::before { content: none; }
-html[data-theme] .timeline-group .steps-more { margin-left: 9px; font-size: calc(13px * var(--fs-scale, 1)); color: var(--step-text); }
+html[data-theme] .timeline-group .steps-more { margin-left: 0; padding-left: 0; font-size: calc(13px * var(--fs-scale, 1)); color: var(--step-text); }
 
 html[data-theme] .timeline-group.steps-visible .act:not(.file-tool) > .act-head { width: fit-content; max-width: calc(100% + 6px); gap: 8px; padding: 3px 6px; margin-left: -6px; min-height: 30px; }
 html[data-theme] .timeline-group.steps-visible .act:not(.file-tool) > .act-head .act-ic { display: none !important; }
