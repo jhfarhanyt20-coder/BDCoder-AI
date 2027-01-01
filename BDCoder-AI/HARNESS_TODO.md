@@ -1527,7 +1527,7 @@ Seen in the owner's chat, 2027-01-01: make_ext4fs crashed; "empty dirs crash mak
 
 - Fault in 0.3.53, found by the owner the same night: the live thought's one moving line had no room (the row was as wide as its content, line width 0). Fixed in polish.css on master, goes out with 0.3.54. **The owner wants this one line kept in every redesign.** VS Code panel and phone were not affected by that rule.
 
-## 72. A damaged picture no longer blocks a chat (on master, not released)
+## 72. A damaged picture no longer blocks a chat (shipped in 0.3.54)
 
 Seen in the owner's chat, 2027-01-01: "adb exec-out screencap -p > shot.png" in Windows PowerShell rewrites the bytes as text. The file was read as a picture, the run stopped there, and every retry sent the same broken picture again. The exact provider error was not saved.
 
@@ -1539,6 +1539,6 @@ Seen in the owner's chat, 2027-01-01: "adb exec-out screencap -p > shot.png" in 
 - Model list: a model's own image entry decides over its provider's default, as in the engine.
 - Rewind: the words are back in the box at once. Measured on a copy of a 1100-message chat: 1364 ms before, 34 ms now; only the dropped messages are taken off the screen instead of drawing the whole chat again.
 
-## 73. One straight line beside the steps (on master, not released)
+## 73. One straight line beside the steps (shipped in 0.3.54)
 
 Approved by the owner from a before/after picture, 2027-01-01. The line beside the steps no longer breaks at the agent's words; words and steps start on the same edge, rows are evenly spaced, and "Resuming where it stopped..." is a row on the same line. App: renderer/polish.css; VS Code panel: same spacing (its line was unbroken already); the phone has no line, nothing to change.
