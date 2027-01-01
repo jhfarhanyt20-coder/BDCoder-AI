@@ -1,0 +1,20 @@
+"use strict"
+// The app's own "go on" note is never the user's word, and never answers a question put to the user.
+const assert = require("node:assert/strict")
+const fs = require("node:fs"), path = require("node:path")
+const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8").replace(/\r\n/g, "\n")
+const app = read("renderer/app.js"), backend = read("electron/backend.cjs")
+assert.doesNotMatch(app, /do not wait for confirmation/i)
+assert.match(app, /not from the user[\s\S]{0,200}gives no new permission/)
+assert.match(app, /thinking: "low", agentOnly: true/)
+assert.match(backend, /pendingID: a\.pendingID, \.\.\.\(agentOnly \? \{ agentOnly: true \}/, "the mark reaches the engine")
+assert.match(backend, /if \(agentOnly && waitsForUser\(session\)\) return \{ skipped: true/)
+const src = backend.slice(backend.indexOf("function waitsForUser"), backend.indexOf("function flushReasoning"))
+const waits = new Function("require", src + "; return waitsForUser")((p) => require(path.join(__dirname, "../electron", p)))
+const chat = (role, text) => ({ messages: [{ role, parts: [{ type: "text", text }] }] })
+// how the two turns of 2027-01-01 ended
+assert.equal(waits(chat("assistant", "বলো \"চালাও\", তখন গেম আবার চালিয়ে দেখব জায়গাটা একই থাকে কি না।")), true)
+assert.equal(waits(chat("assistant", "কোন পথে এগোব বলো (গভীর logcat বিশ্লেষণ, নাকি পুরোনো APK)।")), true)
+assert.equal(waits(chat("assistant", "Step 1 of 3 is done. Next is the build.")), false)
+assert.equal(waits(chat("user", "বলো")), false)
+console.log("PASS the automatic note is marked as the app's own and waits when the user was asked")

@@ -534,6 +534,12 @@ function flushText(sessionID) {
   s.ordinal += 1
   s.assistantMessageID = `asst_${Date.now().toString(36)}_${s.ordinal}`
 }
+/** Does the agent's last reply wait for the user's answer? */
+function waitsForUser(session) {
+  const last = (session.messages || []).at(-1)
+  if (!last || last.role !== "assistant") return false
+  return require("../core/agent/speech-guard").asksUser(last.parts.filter((p) => p.type === "text").map((p) => p.text).join("\n"))
+}
 function flushReasoning(sessionID) {
   const s = runState.get(sessionID)
   if (s?.reasoningStarted) {
@@ -848,6 +854,7 @@ function ownWindowHandle() {
 // The window as it was before Computer Use made it a side panel.
 let computerSideSaved = null
 function sideWindowBegin() {
+  if (computerSideSaved) return true // already the side panel: keep the real size that was saved
   try {
     if (!win || win.isDestroyed() || win.isFullScreen()) return false
     const maximized = win.isMaximized()
@@ -1086,8 +1093,9 @@ const handlers = {
     if (win && !win.isDestroyed()) win.minimize()
     return { minimized: true }
   },
-  windowMaximize: async () => {
+  windowMaximize: async (a = {}) => {
     if (!win || win.isDestroyed()) return { maximized: false }
+    if (a && a.ask) return { maximized: win.isMaximized() } // only asked how it is
     const maximized = !win.isMaximized()
     if (maximized) win.maximize()
     else win.unmaximize()
@@ -1272,13 +1280,17 @@ const handlers = {
       emitUI("session.prompts.attached", id, { ids: [a.pendingID] })
       return { attached: true, sessionID: id }
     }
+    // The app's own "go on" note never answers for the user: when the agent asked
+    // them something, or they stopped it, it waits for their word.
+    const agentOnly = a.agentOnly === true
+    if (agentOnly && waitsForUser(session)) return { skipped: true, sessionID: id }
     const pending = a.pendingID ? (session.pendingPrompts || []).find((item) => item.id === a.pendingID) : null
     const { files, text: attachmentText } = pending ? { files: pending.files, text: "" } : promptAttachments(a.files)
     view.sessionId = id
     runState.set(id, { assistantMessageID: `asst_${Date.now().toString(36)}`, ordinal: 0, text: "", reasoningStarted: false, failed: null })
     emitUI("session.execution.started", id, {})
     setImmediate(() => {
-      ;(async () => { for await (const _ev of vibe.session.prompt(id, String(a.text || "") + attachmentText, { files, thinking: a.thinking, summaryModel: "session", pendingID: a.pendingID })) {} })().catch((e) => {
+      ;(async () => { for await (const _ev of vibe.session.prompt(id, String(a.text || "") + attachmentText, { files, thinking: a.thinking, summaryModel: "session", pendingID: a.pendingID, ...(agentOnly ? { agentOnly: true } : {}) })) {} })().catch((e) => {
         const st = runState.get(id); if (st) st.failed = String(e?.message || e)
         flushText(id); flushReasoning(id)
         emitUI("session.execution.failed", id, { error: { message: String(e?.message || e) }, persisted: false })

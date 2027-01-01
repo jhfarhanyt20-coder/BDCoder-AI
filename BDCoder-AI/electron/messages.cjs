@@ -3,6 +3,7 @@
  * Engine history (role/parts, tool_call+tool_result) -> the message schema
  * renderer/app.js renders (type/ content parts / state). Used by getMessages.
  */
+const { withParts } = require("../core/agent/thoughts")
 function convertMessages(session) {
   const results = new Map()
   for (const m of session.messages) {
@@ -64,8 +65,9 @@ function convertMessages(session) {
       return
     }
     const parts = []
-    for (const p of m.parts) {
+    for (const p of withParts(m)) {
       if (p.type === "text") parts.push({ type: "text", text: p.text })
+      else if (p.type === "reasoning") parts.push({ type: "reasoning", text: p.text, ...(p.at && p.ms ? { time: { created: p.at, completed: p.at + p.ms } } : {}) })
       else if (p.type === "tool_call") {
         const res = results.get(p.id)
         // carry the stored write/edit diff stats so the +N/-M card survives a reload

@@ -247,6 +247,8 @@ function createWindow() {
   win.once("ready-to-show", () => {
     if (!win.isMaximized()) win.maximize()
     win.show()
+    // started minimized or sized by whoever launched it: still open full
+    if (!win.isMaximized()) { if (win.isMinimized()) win.restore(); win.maximize() }
   })
   win.loadFile(path.join(__dirname, "..", "renderer", "index.html"))
   attachContextMenu(win)

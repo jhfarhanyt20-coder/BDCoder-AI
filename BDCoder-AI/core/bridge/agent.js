@@ -7,6 +7,7 @@
 const fs = require("fs")
 const crypto = require("crypto")
 const settings = require("./settings")
+const { withParts } = require("../agent/thoughts")
 const sessionFile = require("../session-file")
 
 const MAX_OUTPUT = 24000 // tool output forwarded per event (the full text stays in the session)
@@ -65,11 +66,11 @@ function transcript(session) {
   for (let index = 0; index < messages.length; index++) {
     const msg = messages[index]
     let mine = null // this message's user item
-    for (const part of Array.isArray(msg.parts) ? msg.parts : []) {
+    for (const part of msg.role === "assistant" ? withParts(msg) : Array.isArray(msg.parts) ? msg.parts : []) {
       if (!part || part.agentOnly) continue
       if (part.type === "text" && msg.role === "user") { mine = { kind: "user", text: String(part.text || ""), id: "msg-" + index }; items.push(mine) }
       else if (part.type === "text" && msg.role === "assistant") items.push({ kind: "assistant", text: String(part.text || "") })
-      else if (part.type === "reasoning" && part.text) items.push({ kind: "thinking", text: String(part.text) })
+      else if (part.type === "reasoning" && part.text) items.push({ kind: "thinking", text: String(part.text), ...(part.ms ? { secs: Math.max(1, Math.round(part.ms / 1000)) } : {}) })
       else if (part.type === "tool_call") { const row = { kind: "tool", id: part.id, name: part.name, args: part.args || {}, status: "running" }; tools.set(part.id, row); items.push(row) }
       else if (part.type === "tool_result") {
         const row = tools.get(part.id)

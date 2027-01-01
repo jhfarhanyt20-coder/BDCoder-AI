@@ -194,7 +194,7 @@ async function runChat({ vibe, dir, profile, flags = {}, agent, session: initial
         session = await vibe.session.create({ dir, profile: session.profile, agent: session.agent || "build" })
         owned.add(session.id); sessions = []
         await refresh()
-        screen?.setHistory(session)
+        screen?.setHistory(session, { showReasoning: settingsNow.reasoning })
       }
       sessions = []
       await refreshSidebar()
@@ -288,7 +288,7 @@ async function runChat({ vibe, dir, profile, flags = {}, agent, session: initial
     session = await vibe.session.get(target)
     owned.add(session.id)
     await refresh()
-    if (screen) screen.setHistory(session)
+    if (screen) screen.setHistory(session, { showReasoning: settingsNow.reasoning })
     else { log(c.bold(session.title) + c.dim(`  ${session.id}`)); printHistory(session, log, 6) }
     // A pending request may predate this subscription/selection.
     for (const form of await vibe.forms.list(session.id)) await enqueue({ type: "question.ask", form, sessionId: session.id })
@@ -349,7 +349,7 @@ async function runChat({ vibe, dir, profile, flags = {}, agent, session: initial
         session = await vibe.session.create({ dir, profile: session.profile, title: rest || undefined, agent: session.agent || agent || "build" })
         owned.add(session.id); sessions = []
         await refresh()
-        screen?.setHistory(session)
+        screen?.setHistory(session, { showReasoning: settingsNow.reasoning })
         log(c.dim(`New session ${session.id}`))
         return null
       case "sessions":
@@ -383,13 +383,13 @@ async function runChat({ vibe, dir, profile, flags = {}, agent, session: initial
         session = await vibe.session.create({ dir, profile: session.profile, agent: session.agent || "build" })
         owned.add(session.id); sessions = []
         await refresh()
-        screen?.setHistory(session)
+        screen?.setHistory(session, { showReasoning: settingsNow.reasoning })
         return null
       }
       case "undo":
-        log(JSON.stringify(await vibe.session.undo(session.id, args[0]), null, 2)); await refresh(); screen?.setHistory(session); return null
+        log(JSON.stringify(await vibe.session.undo(session.id, args[0]), null, 2)); await refresh(); screen?.setHistory(session, { showReasoning: settingsNow.reasoning }); return null
       case "redo":
-        log(JSON.stringify(await vibe.session.redo(session.id), null, 2)); await refresh(); screen?.setHistory(session); return null
+        log(JSON.stringify(await vibe.session.redo(session.id), null, 2)); await refresh(); screen?.setHistory(session, { showReasoning: settingsNow.reasoning }); return null
       case "steps": {
         const steps = await vibe.session.snapshotSteps(session.id)
         log(table(steps.map((s) => [s.turn, s.step, when(s.time), s.files?.length || 0]), ["Turn", "Step", "Time", "Files"]))
@@ -399,7 +399,7 @@ async function runChat({ vibe, dir, profile, flags = {}, agent, session: initial
       case "step":
         if (args[0] !== "undo" || !args[1] || !args[2]) throw new Error("Usage: /step undo <turn> <step>")
         log(JSON.stringify(await vibe.session.undoStep(session.id, Number(args[1]), Number(args[2])), null, 2))
-        await refresh(); screen?.setHistory(session); return null
+        await refresh(); screen?.setHistory(session, { showReasoning: settingsNow.reasoning }); return null
       case "diff":
         log(JSON.stringify(await vibe.session.snapshotPreview(session.id, { turn: args[0] ? Number(args[0]) : undefined, step: args[1] ? Number(args[1]) : undefined }), null, 2)); return null
       case "export":
@@ -559,7 +559,7 @@ async function runChat({ vibe, dir, profile, flags = {}, agent, session: initial
   try {
     if (off.ready) await off.ready
     await refresh()
-    if (screen) { screen.setHistory(session); screen.open() }
+    if (screen) { screen.setHistory(session, { showReasoning: settingsNow.reasoning }); screen.open() }
     else {
       log(c.accent("◆ ") + c.bold("BDCoder") + c.dim("  " + require("../package.json").version))
       log(c.dim(`${path.basename(dir)}  ${connection ? "attached to " + connection.url : "standalone engine"}\n${dir}`))

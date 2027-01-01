@@ -13,10 +13,12 @@
  *            the model to add it to the same list (whole list, not a new one).
  *  - done:   the model wants to finish while items are still pending or
  *            in_progress, so it is asked to tick what is done or say what is left.
+ *            Not when its reply asks the user something: then it waits.
  *
  * All notes are agent-only. Off with BDCODER_TODO_GUARD=off (VIBE_ also works).
  */
 const { envGet } = require("../env")
+const { asksUser } = require("./speech-guard")
 
 const WORK_BEFORE_LIST = 2 // even a small job gets a list (the owner's rule)
 const WORK_TOOLS = new Set(["write", "edit", "multiedit", "apply_patch", "notebook_edit", "bash", "shell"])
@@ -63,8 +65,10 @@ function createTodoWatch({ enabled = guardOn() } = {}) {
       return `# Task list\nThe user sent a new message while your task list is still open:\n${listText(open)}\nIf the message adds work, add it to this same list with todowrite (send the whole list, finished items stay completed). If it changes the plan, rewrite the list. Then carry on.`
     },
     /** Agent-only note before the model ends the run, or null. */
-    beforeDone(session) {
+    beforeDone(session, text = "") {
       if (!enabled || sent.done) return null
+      // It asked the user something and stopped: open items wait for that answer.
+      if (asksUser(text)) return null
       // A plain question in a chat with an old list is not this run's work.
       if (!wrote && !work) return null
       const open = openItems(session)

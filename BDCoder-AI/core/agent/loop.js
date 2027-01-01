@@ -25,6 +25,7 @@ const speechGuard = require("./speech-guard")
 const cutoff = require("./cutoff")
 const { leanHistory } = require("./lean-history")
 const focus = require("./focus")
+const thoughts = require("./thoughts")
 const designGuard = require("./design-guard")
 const { killHint } = require("./kill-help")
 const { stillRunningNote } = require("../tools/shell")
@@ -810,6 +811,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
     const calls = []
     let finish = "stop"
     let sawReasoning = false
+    const thought = thoughts.collect() // kept beside the message, never sent to the model
     let stepUsage = null // last usage event of THIS request -> stored on the message
     let looped = false
     const loopWatch = repeatGuard.createWatch()
@@ -867,6 +869,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
               sawReasoning = true
               clearTimeout(heldTimer)
               heldTimer = null
+              thought.add(ev.delta, !!text.trim())
               emit({ type: "reasoning.delta", delta: ev.delta })
             }
             else if (ev.type === "tool_call") { joinNow(); showText(); calls.push(ev) }
@@ -924,7 +927,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
     } catch (e) {
       showText()
       if (signal.aborted) {
-        if (text) session.messages.push({ role: "assistant", parts: [{ type: "text", text }], at: Date.now() })
+        if (text) session.messages.push({ role: "assistant", parts: [{ type: "text", text }], at: Date.now(), ...thought.fields() })
         store.save(session)
         return emit({ type: "done", reason: "interrupted" })
       }
@@ -1010,7 +1013,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
     // providerID/model form matches the UI picker key (derived profiles are
     // "<provider>/<model>", the base profile is just "<provider>").
     const modelTag = { providerID: String(profile.id).split("/")[0], id: profile.model }
-    session.messages.push({ role: "assistant", parts, step: step + 1, at: Date.now(), ...(stepUsage ? { usage: stepUsage, model: modelTag } : {}) })
+    session.messages.push({ role: "assistant", parts, step: step + 1, at: Date.now(), ...(stepUsage ? { usage: stepUsage, model: modelTag } : {}), ...thought.fields() })
     store.save(session)
     emit({
       type: "step.end",
@@ -1071,7 +1074,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
         continue
       }
       // Items still open on the task list: tick them off or say what is left.
-      const listNote = !finalStep && !signal.aborted && finish !== "loop" ? todoWatch.beforeDone(session) : null
+      const listNote = !finalStep && !signal.aborted && finish !== "loop" ? todoWatch.beforeDone(session, text) : null
       if (listNote) {
         session.messages.push({ role: "user", parts: [{ type: "text", text: listNote, agentOnly: true }] })
         store.save(session)

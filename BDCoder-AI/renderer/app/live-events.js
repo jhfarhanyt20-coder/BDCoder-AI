@@ -890,7 +890,8 @@ vibe.onEvent(async (event) => {
       state.lastToolError = realErrorText(data.error) || String(data.error || "")
     }
   }
-  if (type === "session.reasoning.started") {
+  // The chat was opened while the model was already thinking: its row starts here.
+  if (type === "session.reasoning.started" || (type === "session.reasoning.delta" && !reasoningEl && data.delta)) {
     // One live thought row per continuous reasoning stream (models can emit
     // several reasoning.started events in a row — don't orphan empty rows).
     if (reasoningEl) return

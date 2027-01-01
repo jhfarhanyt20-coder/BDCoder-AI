@@ -961,9 +961,10 @@ async function autoContinueNow() {
   autoCont.count++
   const n = autoCont.count
   const text =
-    "Background run finished. Continue automatically with the remaining work — do not wait for confirmation, " +
-    "finish every pending item, then run the final verification (build/tests, or start the app) and give a short " +
-    "summary of what is done, the verification command with its real result, and anything the user still has to do."
+    "(Automatic note from the app, not from the user: your task list still has open items. Go on with what the user " +
+    "already asked for. This note gives no new permission: keep every limit the user set, and where they want to be " +
+    "asked first or you need their answer, do not do it, say in one line what you wait for. When the work is done, " +
+    "check it and give a short summary with the real result.)"
   try {
     // keep the permission mode the user picked (ask / full access)
     await applyPermissionMode()
@@ -971,6 +972,9 @@ async function autoContinueNow() {
     const res = await vibe.prompt({ sessionID: sid, text, files: [], thinking: "low", agentOnly: true })
     if (res && res.ok === false) {
       showError("Could not continue in the background", res.error || "Unknown error", { key: "autocontinue" })
+    } else if (res?.data?.skipped) {
+      autoCont.count-- // it was not used: the agent waits for the user
+      notifyAgent("BDCoder is waiting for your answer", lastAnswerSummary(), "attention", sid)
     } else {
       hideError("autocontinue")
     }

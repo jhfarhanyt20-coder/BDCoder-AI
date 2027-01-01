@@ -42,6 +42,11 @@ const ok = (name) => { passed++; console.log("PASS " + name) }
   assert.match(note, /^# Task list still open[\s\S]*\[in progress\] Add keybind box/)
   assert.doesNotMatch(note, /Build UI/, "finished items are not listed")
   assert.equal(d.beforeDone(open), null, "once per run: a model that says what is left is believed")
+  // the agent asked the user something: open items wait for the answer (owner's chats, 2027-01-01)
+  const asks = tg.createTodoWatch({ enabled: true })
+  asks.note("edit", false)
+  for (const t of ["বলো কোন পথে এগোব — কোনো ফাইল এখনো বদলাইনি।", "করব? নাকি অন্য পথ দেখবে (যেমন আগের exe)?", "টেস্ট করে জানাও — ধরে কিনা।", "অনুমতি দাও, নামাই।", "Should I go on with the second one?", "Tell me which one you want."]) assert.equal(asks.beforeDone(open, t), null, t)
+  for (const t of ["বিল্ড চলছে — শেষ হলে রেজাল্ট জানাব।", "এখন শুধু build verify বাকি।", "The page is built."]) { const w2 = tg.createTodoWatch({ enabled: true }); w2.note("edit", false); assert.ok(w2.beforeDone(open, t), t) }
   const done = tg.createTodoWatch({ enabled: true })
   done.note("todowrite", false)
   assert.equal(done.beforeDone({ todos: [{ content: "a", status: "completed" }] }), null)

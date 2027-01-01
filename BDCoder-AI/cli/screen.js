@@ -9,6 +9,7 @@ const { safeText, screenStyle, currentTheme, screenPalette } = require("./theme"
 const host = require("./host")
 const { cellWidth, wrapLines, segments } = require("./input")
 const { redactText } = require("../core/harness/guard")
+const { withParts } = require("../core/agent/thoughts")
 
 const clean = (text) => redactText(safeText(text)).replace(/\t/g, "  ")
 const short = (text, width) => {
@@ -207,14 +208,15 @@ class TerminalScreen {
   setInput(input) { this.input = input; this.schedule() }
   setDialog(dialog) { this.dialog = dialog; this.modalOffset = 0; this.schedule() }
   setContext(context) { this.context = { ...this.context, ...context }; this.updateTitle(); this.schedule() }
-  setHistory(session) {
+  setHistory(session, { showReasoning = false } = {}) {
     this.blocks = []; this.tools.clear(); this.streams.clear(); this.scrollOffset = 0; this.anchor = null
     this.todos = Array.isArray(session.todos) ? session.todos : []
     this.totals = { input: session.usage?.totalInput || 0, output: session.usage?.totalOutput || 0, cost: session.usage?.totalCost || 0 }
     this.costKnown = session.usage?.totalCost !== undefined
     for (const message of session.messages || []) {
-      for (const part of message.parts || []) {
+      for (const part of showReasoning && message.role === "assistant" ? withParts(message) : message.parts || []) {
         if (part.agentOnly) continue
+        if (part.type === "reasoning") { this.addBlock({ kind: "thinking", speaker: "BDCoder", text: clean(part.text) }); continue }
         if (part.type === "text" && part.text) this.addBlock({ kind: message.role === "assistant" ? "assistant" : "user", text: clean(part.text), speaker: message.role === "assistant" ? "BDCoder" : "You" })
         else if (part.type === "image") this.addBlock({ kind: "activity", text: "Image attachment", status: "done" })
         else if (part.type === "tool_use") {

@@ -50,6 +50,18 @@ function waits(text) {
   return /শেষ হলে|শেষ হওয়া|নোটিশ এলে|এখন[োও] চলছে|অপেক্ষা করছি|\b(?:still running|is running|in the background|when it (?:is done|finishes|completes)|once it|waiting for)\b/i.test(plain)
 }
 
+/**
+ * The reply ends by handing over to the user: a question, a choice, a
+ * permission, "test it and tell me". The agent stays stopped then; "I will
+ * tell you when it is done" is not one.
+ */
+const ASKS_USER = /(?:^|[\s—(,:*])(?:আমাকে\s+)?(?:বলো|বলুন|বলেন|জানাও|জানান|জানাবেন|জানিও|দেখাও|দেখান|দেখাবেন|পাঠাও|পাঠান|পাঠাবেন|বেছে নাও|বেছে নিন)(?=$|[\s—।,.!*)])|(?:চাইলে|পাঠালে|দিলে|বললে|এই দুটো বললে)\s[^।\n]*(?:করব|করবো|দেব|দেবো|বানাব|বসাব|বসিয়ে|শুরু)|অনুমতি\s+(?:দাও|দিন|দিলে|নিচ্ছি|চাই|লাগবে|ছাড়া)|(?:নির্দেশের|উত্তরের|অনুমতির)\s+অপেক্ষা|\b(?:let me know|tell me|your (?:call|choice|decision|approval|permission|go-ahead)|waiting for (?:you|your)|which (?:one|option|way)\b[^.\n]*\?|(?:should|shall) i\b|do you want|would you like|bolo|bolen|janao|janan|onumoti)\b/iu
+function asksUser(text) {
+  const plain = String(text || "").replace(/```[\s\S]*?(?:```|$)/g, "\n").replace(/[*_`#>]/g, "").trim()
+  const end = plain.split(/\n+/).map((s) => s.trim()).filter(Boolean).slice(-2).join("\n").slice(-420)
+  return /[?？](?=\s|$)/.test(end) || ASKS_USER.test(end)
+}
+
 function createSpeechWatch({ enabled = guardOn(), now = Date.now } = {}) {
   let promised = false
   let asked = 0
@@ -76,4 +88,4 @@ function createSpeechWatch({ enabled = guardOn(), now = Date.now } = {}) {
   }
 }
 
-module.exports = { createSpeechWatch, promises, waits, guardOn, SILENT_STEPS, SILENT_MS }
+module.exports = { createSpeechWatch, promises, waits, asksUser, guardOn, SILENT_STEPS, SILENT_MS }

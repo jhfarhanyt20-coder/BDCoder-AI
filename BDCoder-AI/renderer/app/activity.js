@@ -263,6 +263,17 @@ function updateMaximizeButton(maximized) {
   button.title = maximized ? "Restore" : "Maximize"
   button.setAttribute("aria-label", button.title)
 }
+// The button shows how the window really is: at the start, and after every change
+// from outside (dragging it, Windows keys, Computer Use). It used to say
+// "Maximize" on a window that was already full, so the click made it smaller.
+function syncMaximizeButton() {
+  try { void vibe.windowMaximize?.({ ask: true })?.then?.((r) => { if (typeof r?.data?.maximized === "boolean") updateMaximizeButton(r.data.maximized) }, () => {}) } catch {}
+}
+syncMaximizeButton()
+{
+  let wait = null
+  window.addEventListener("resize", () => { clearTimeout(wait); wait = setTimeout(syncMaximizeButton, 150) })
+}
 $("win-min")?.addEventListener("click", () => { try { void vibe.windowMinimize?.() } catch {} })
 $("win-max")?.addEventListener("click", async () => {
   try {
