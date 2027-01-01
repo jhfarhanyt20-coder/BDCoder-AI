@@ -16,7 +16,9 @@ const { onlySearched } = require("../ps-output")
  */
 function shellHint(command, output) {
   if (process.platform !== "win32") return ""
-  const cmd = String(command)
+  const raw = String(command)
+  // Text in quotes runs somewhere else (adb shell "ps | grep x", python code): grep and /dev/null are right there.
+  const cmd = raw.replace(/"(?:\\"|`"|[^"])*"|'[^']*'/g, '""')
   const tips = []
   if (/\|\|/.test(cmd)) tips.push('use "a; if (-not $?) { b }" instead of "||"')
   if (/(^|[;&|]\s*)export\s+\w+=/.test(cmd) || /(^|[;&|]\s*)[A-Z_][A-Z0-9_]*=\S+\s+\w/.test(cmd)) tips.push('set variables with $env:NAME = "value"; (not export or NAME=value cmd)')
@@ -30,18 +32,38 @@ function shellHint(command, output) {
   if (/(^|[\s;|&(])(sed|awk)\b/.test(cmd)) tips.push("edit files with the edit tool instead of sed/awk")
   if (/(^|[\s;|&(])rm\s+-rf?\b/.test(cmd)) tips.push("use Remove-Item -Recurse -Force path instead of rm -rf")
   if (/(^|[\s;|&(])mkdir\s+-p\b/.test(cmd)) tips.push("use New-Item -ItemType Directory -Force path instead of mkdir -p")
-  if (inlineScript(cmd)) tips.push("PowerShell changes the quotes and backslashes inside python -c / node -e code; write the code to a file in ./.vibe-scratch with the write tool and run that file instead")
-  if (/\\"/.test(cmd) && !inlineScript(cmd)) tips.push('\\" does not escape a quote in PowerShell: put the path in single quotes, or use a PowerShell command (Get-ChildItem, Get-Item) instead of cmd.exe')
-  if (/\\WindowsApps\\/i.test(cmd) && /access is denied/i.test(String(output))) tips.push("programs inside C:\\Program Files\\WindowsApps cannot be started directly; copy the program's folder into ./.vibe-scratch and run the copy")
+  if (inlineScript(raw)) tips.push("PowerShell changes the quotes and backslashes inside python -c / node -e code; write the code to a file in ./.vibe-scratch with the write tool and run that file instead")
+  if (/\\"/.test(raw) && !inlineScript(raw)) tips.push('\\" does not escape a quote in PowerShell: put the path in single quotes, or use a PowerShell command (Get-ChildItem, Get-Item) instead of cmd.exe')
+  if (/\\WindowsApps\\/i.test(raw) && /access is denied/i.test(String(output))) tips.push("programs inside C:\\Program Files\\WindowsApps cannot be started directly; copy the program's folder into ./.vibe-scratch and run the copy")
   if (!tips.length && /is not recognized as (the name of )?a cmdlet|is not recognized as an internal or external command/i.test(String(output))) {
     tips.push("that program is not installed or not on PATH; check with (Get-Command name) or use another tool")
   }
   return tips.length ? `\nHint (Windows PowerShell 5.1): ${tips.join("; ")}.` : ""
 }
 
+/**
+ * `python - <<'EOF' ... EOF` is bash, but what it means is clear: the code goes
+ * to a file and is read from there. Returns { command, files } or null.
+ */
+function hereDocs(command, dir) {
+  if (process.platform !== "win32") return null
+  const files = []
+  const out = String(command || "").replace(/(^|[;\n|&]\s*)((?:"[^"\n]+"|'[^'\n]+'|[^\s"';|&<]+))((?:\s+-[A-Za-z]+)*)(?:\s+-)?\s*<<\s*(['"]?)([A-Za-z_]\w*)\4[ \t]*\r?\n([\s\S]*?)\r?\n\5[ \t]*(?=\r?\n|$)/g, (all, before, program, flags, quoted, _end, body) => {
+    const name = program.replace(/^["']|["']$/g, "").replace(/^.*[\\/]/, "")
+    if (!/^(?:python3?|py|node)(?:\.exe)?$/i.test(name)) return all
+    if (!quoted && /[$`]/.test(body)) return all // bash would fill these in
+    const file = path.join(dir, `code-${process.pid}-${Date.now().toString(36)}-${files.length}.${/^node/i.test(name) ? "js" : "py"}`)
+    fs.writeFileSync(file, body.replace(/\r\n/g, "\n") + "\n")
+    files.push(file)
+    const exe = /^["']/.test(program) ? `"${program.slice(1, -1)}"` : program
+    return `${before}cmd.exe /d /s /c '${exe}${flags} - < "${file}"'`
+  })
+  return files.length ? { command: out, files } : null
+}
+
 /** python -c / node -e with quotes or backslashes in the code: PowerShell 5.1 mangles those. */
 function inlineScript(command) {
-  const m = /(?:^|[\s;|&(])(?:python3?|py|node)(?:\.exe)?\s+(?:-[A-Za-z]+\s+)*-(?:c|e)\s+(.+)/i.exec(String(command || ""))
+  const m = /(?:^|[\s;|&(])(?:python3?|py|node)(?:\.exe)?\s+(?:-[A-Za-z]+\s+)*-(?:c|e)\s+([\s\S]+)/i.exec(String(command || ""))
   if (!m) return false
   const code = m[1]
   return /\\/.test(code) || (code.match(/"/g) || []).length > 2 || /'[^']*"|"[^"]*'/.test(code)
@@ -224,9 +246,11 @@ const bash = {
         Object.assign(env, { BDCODER_SCRATCH: scratch, VIBE_SCRATCH: scratch, TMP: tmp, TEMP: tmp, TMPDIR: tmp })
       }
     } catch {}
+    let doc = null
+    try { doc = hereDocs(a.command, env.TMP || require("os").tmpdir()) } catch {}
     const h = jobs.createShell({
       sessionID: c.session && c.session.id,
-      command: a.command,
+      command: doc ? doc.command : a.command,
       cwd: c.cwd,
       background,
       env,
@@ -244,6 +268,7 @@ const bash = {
         ? (info, output) => c.engine.recordShellProgress(c.session?.id, info, output)
         : null,
     })
+    if (doc) h.done.then(() => doc.files.forEach((f) => { try { fs.unlinkSync(f) } catch {} }))
     let ms = a.timeout === 0 ? 0 : Math.min(a.timeout || 120000, 600000)
     // A command that only sleeps or watches for something must not hold the agent
     // for minutes: it goes on in the background and wakes the agent when it ends.

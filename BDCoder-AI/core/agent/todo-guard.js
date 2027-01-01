@@ -74,7 +74,7 @@ function createTodoWatch({ enabled = guardOn() } = {}) {
       const open = openItems(session)
       if (!open.length) return null
       sent.done = true
-      return `# Task list still open\nYou are about to finish, but these items are not marked completed:\n${listText(open)}\nIf they are done, mark them completed with todowrite (send the whole list). If something is left, finish it, or tell the user plainly what is left and why.`
+      return `# Task list still open\nYou are about to finish, but these items are not marked completed:\n${listText(open)}\nIf they are done, mark them completed with todowrite (send the whole list). If something is left that you can do without the user, do it now: a list of what is left is no ending. Only what needs the user may stay open; say plainly what you need from them.`
     },
   }
 }

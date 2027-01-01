@@ -13,6 +13,7 @@
 const path = require("path")
 const { isSecretFile } = require("../harness/guard")
 const { hasDynamicShell } = require("./builtin")
+const { riskyDelete } = require("./deletes")
 
 const ask = (reason) => ({ allow: false, reason })
 const ok = (reason) => ({ allow: true, reason })
@@ -235,7 +236,7 @@ const READ_NAME = /(?:^|[_.\-\s])(?:get|list|search|read|fetch|query|describe|vi
 const ACT_NAME = /(?:^|[_.\-\s])(?:post|publish|send|create|delete|remove|update|edit|write|upload|merge|close|comment|reply|approve|pay|purchase|order|transfer|invite|share|schedule|deploy|archive|trash|ban|kick|follow|like|react)(?:[_.\-\s]|$)/i
 const COSTS_MONEY = /^(?:video_generate|image_generate|audio_generate|music_generate|voice_generate|speech_generate)$/i
 
-function assess({ tool, subject, cwd, perm = {}, segments } = {}) {
+function assess({ tool, subject, cwd, perm = {}, segments, made } = {}) {
   const name = String(tool || "")
   const subj = subject == null ? "" : String(subject)
   if (perm && perm.critical === true) return ask("risky action that always needs a click")
@@ -251,6 +252,9 @@ function assess({ tool, subject, cwd, perm = {}, segments } = {}) {
       const r = shellSegment(seg, cwd)
       if (!r.allow) return r
     }
+    // the whole command: a variable set in one part names what the next part deletes
+    const gone = riskyDelete(subj, cwd, { made })
+    if (gone) return ask(gone)
     return ok("ordinary work inside the project")
   }
   if (perm && perm.forceAsk === true) return ask("this tool asked for a confirmation")

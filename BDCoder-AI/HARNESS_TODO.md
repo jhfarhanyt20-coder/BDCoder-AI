@@ -1564,3 +1564,11 @@ Found while reading the owner's chat of 2027-01-01. With open task-list items an
 
 - The mark reaches the engine now; the note says it comes from the app and gives no permission.
 - It is not sent when the agent's last reply asks the user something; the user gets a notification instead. Tests: test/auto-continue-test.cjs.
+
+## 77. Faults of the agent in the chat of 2027-01-01 (on master, goes out with the next release)
+
+- Auto access asks before it deletes what was there before the chat (core/perm/deletes.js). It follows variables, `cd`, lists and nested shells. Without a question: scratch, caches and build folders, logs, files the agent wrote in this chat, files git can bring back. App data on a phone or emulator asks. Full access and "Ask before changes" stay as they were (the owner's wish).
+- core/agent/honest-guard.js: a cause named as found is a fact only with proof, and a changed cause is put beside the earlier ones; nearly the same sentence three times; stray Korean, Hindi, Arabic words (a closing answer is written again once). Off with BDCODER_HONEST_GUARD=off.
+- Shell on Windows: no more wrong advice about grep or /dev/null inside `adb shell "..."`; `python - <<'EOF'` and `node - <<'EOF'` run.
+- A list of what is left is no ending when the agent can do it itself; before a big download it looks whether the computer already has it.
+- Tests: auto-delete-test, honest-guard-test. Replayed read-only on all saved chats (6018 steps, 3296 commands): the deletion of that night is caught.

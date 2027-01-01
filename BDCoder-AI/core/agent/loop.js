@@ -712,6 +712,8 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
   const todoWatch = todoGuard.createTodoWatch()
   // Do what was announced, and do not work for minutes without a word (see speech-guard.js).
   const speechWatch = speechGuard.createSpeechWatch()
+  // A guess is not told as a fact, no same words again and again, no stray foreign words (see honest-guard.js).
+  const honestWatch = require("./honest-guard").createHonestWatch({ messages: session.messages, ...(session.parentId ? { enabled: false } : {}) })
   for (let step = 0; step < maxSteps; step++) {
     if (signal.aborted) return emit({ type: "done", reason: "interrupted" })
     // a still-connecting MCP server must not make its tools "Unknown" this step
@@ -982,6 +984,17 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
       emit({ type: "notice", text: "The model got stuck repeating itself again. Try another model for this task (Model menu)." })
       finish = "loop"
     }
+    // A closing answer with stray Korean, Hindi or Arabic words in it: written again once.
+    const clean = !calls.length && !finalStep && !signal.aborted && !/^(?:length|max_tokens|loop)$/.test(finish) ? honestWatch.rewrite(text) : null
+    const asked = clean && session.messages[session.messages.length - 1]
+    if (asked?.role === "user") {
+      asked.parts.push({ type: "text", agentOnly: true, text: clean })
+      store.save(session)
+      emit({ type: "notice", text: "The answer had words in another language, so the agent is writing it again." })
+      emit({ type: "text.reset" })
+      step--
+      continue
+    }
     const parts = []
     if (text.trim()) parts.push({ type: "text", text })
     // store the canonical tool name so history and the provider replay stay consistent with the specs
@@ -1101,6 +1114,8 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
       }
       const quietNote = speechWatch.afterStep(text)
       if (quietNote && batch.length) batch[batch.length - 1].output = `${batch[batch.length - 1].output}\n\n${quietNote}`
+      const honestNote = batch.length ? honestWatch.afterStep(text) : null
+      if (honestNote) batch[batch.length - 1].output = `${batch[batch.length - 1].output}\n\n${honestNote}`
       session.messages.push({ role: "user", parts: batch, step: step + 1 })
       store.save(session)
       continue
@@ -1231,6 +1246,8 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
     const startNote = results.length ? todoWatch.afterStep(session) : null
     const quietNote = results.length ? speechWatch.afterStep(text) : null
     if (quietNote) results[results.length - 1].output = `${results[results.length - 1].output}\n\n${quietNote}`
+    const honestNote = results.length ? honestWatch.afterStep(text) : null
+    if (honestNote) results[results.length - 1].output = `${results[results.length - 1].output}\n\n${honestNote}`
     if (startNote) results[results.length - 1].output = `${results[results.length - 1].output}\n\n${startNote}`
     session.messages.push({ role: "user", parts: results, step: step + 1 })
     store.save(session)

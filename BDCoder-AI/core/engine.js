@@ -679,7 +679,7 @@ class Engine {
       const autoAccess = session?.autoAccess === true || inherits?.autoAccess === true
       if (autoAccess && !critical && this.permissionMode !== "deny") {
         const segments = tool === "bash" && Array.isArray(perm?.persistAs) && perm.persistAs.length ? perm.persistAs.map(String) : null
-        const risk = autoRisk.assess({ tool, subject, cwd: session && session.dir, perm: perm && typeof perm === "object" ? perm : {}, segments })
+        const risk = autoRisk.assess({ tool, subject, cwd: session && session.dir, perm: perm && typeof perm === "object" ? perm : {}, segments, made: require("./perm/deletes").madeIn(session) })
         if (risk.allow) {
           this.trail.append(session && session.id, { type: "permission.decision", tool, subject: String(subject), action: "allow", source: "auto", reason: risk.reason })
           if (perm && typeof perm === "object") perm.autoApproved = true
