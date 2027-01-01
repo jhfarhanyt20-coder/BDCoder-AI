@@ -1543,7 +1543,7 @@ Seen in the owner's chat, 2027-01-01: "adb exec-out screencap -p > shot.png" in 
 
 Approved by the owner from a before/after picture, 2027-01-01. The line beside the steps no longer breaks at the agent's words; words and steps start on the same edge, rows are evenly spaced, and "Resuming where it stopped..." is a row on the same line. App: renderer/polish.css; VS Code panel: same spacing (its line was unbroken already); the phone has no line, nothing to change.
 
-## 74. Thoughts stay in the chat (on master, goes out with the next release)
+## 74. Thoughts stay in the chat (shipped in 0.3.55)
 
 Found by the owner, 2027-01-01: every thought was gone from a finished turn. The chat is drawn again from the saved file after each turn, and thoughts were never saved (0 of 629 steps in that chat, 425 of which had thinking tokens).
 
@@ -1551,21 +1551,21 @@ Found by the owner, 2027-01-01: every thought was gone from a finished turn. The
 - A chat opened while the model is already thinking shows the live line from there on.
 - Thoughts from before this change were never stored and cannot come back. Tests: test/thoughts-test.cjs.
 
-## 75. A question to the user ends the turn; the window button tells the truth (on master, goes out with the next release)
+## 75. A question to the user ends the turn; the window button tells the truth (shipped in 0.3.55)
 
 Found by the owner, 2027-01-01.
 
 - After "tell me which way to go" the agent went on by itself: the note about open task-list items woke it. todo-guard.js now stays quiet when the reply ends by asking the user (speech-guard.js asksUser: a question, a choice, a permission, "test it and tell me"). On the 72 times this note appears in the saved chats: 25 now stay stopped, 47 ("I will report when it is done", nothing asked) go on as before.
 - The title strip's button said "Maximize" on a window that was already full, so a click made it smaller. It now asks the real state at the start and after every size change. Measured: the window opens full from a normal start, tray, restore and after Computer Use; starting minimized did not and now does; a second side panel begin no longer overwrites the saved size.
 
-## 76. The app never speaks for the user (on master, goes out with the next release)
+## 76. The app never speaks for the user (shipped in 0.3.55)
 
 Found while reading the owner's chat of 2027-01-01. With open task-list items and the window in the background, the app sent "Continue automatically ... do not wait for confirmation, finish every pending item". The agentOnly mark was lost in electron/backend.cjs, so the model read it as the user's own order, 3 seconds after it had asked the user for permission. 10 times in the saved chats, twice that day.
 
 - The mark reaches the engine now; the note says it comes from the app and gives no permission.
 - It is not sent when the agent's last reply asks the user something; the user gets a notification instead. Tests: test/auto-continue-test.cjs.
 
-## 77. Faults of the agent in the chat of 2027-01-01 (on master, goes out with the next release)
+## 77. Faults of the agent in the chat of 2027-01-01 (shipped in 0.3.55)
 
 - Auto access asks before it deletes what was there before the chat (core/perm/deletes.js). It follows variables, `cd`, lists and nested shells. Without a question: scratch, caches and build folders, logs, files the agent wrote in this chat, files git can bring back. App data on a phone or emulator asks. Full access and "Ask before changes" stay as they were (the owner's wish).
 - core/agent/honest-guard.js: a cause named as found is a fact only with proof, and a changed cause is put beside the earlier ones; nearly the same sentence three times; stray Korean, Hindi, Arabic words (a closing answer is written again once). Off with BDCODER_HONEST_GUARD=off.
