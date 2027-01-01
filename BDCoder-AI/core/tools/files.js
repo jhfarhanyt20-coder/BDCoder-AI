@@ -86,10 +86,17 @@ const read = {
     if (mime) {
       if (st.size > 8 * 1024 * 1024) throw new Error("Picture larger than 8 MB; make a smaller copy first")
       fileGuard.noteRead(c, abs)
+      const data = fs.readFileSync(abs).toString("base64")
+      const real = mime === "image/svg+xml" ? mime : require("../llm/image-check").kindOf(data)
+      if (!real) {
+        throw new Error(`${path.basename(abs)} is not a readable picture: the file is ${st.size ? "damaged or cut off" : "empty"}. ` +
+          "If a command wrote it with \">\" in PowerShell, that is the reason: PowerShell rewrites the bytes as text. Let the program write the file itself. " +
+          "Android screenshot: adb shell screencap -p /sdcard/shot.png, then adb pull /sdcard/shot.png <file>.")
+      }
       return {
         __vibeStructuredToolResult: "file-image",
         text: `Picture ${path.basename(abs)} (${Math.round(st.size / 1024)} KB) is attached below.`,
-        screenshot: { mime, data: fs.readFileSync(abs).toString("base64"), caption: "Picture" },
+        screenshot: { mime: real, data, caption: "Picture" },
       }
     }
     if (docs.DOC_EXT.has(path.extname(abs).toLowerCase())) {

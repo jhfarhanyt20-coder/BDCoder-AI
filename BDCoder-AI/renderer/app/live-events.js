@@ -140,6 +140,10 @@ vibe.onEvent(async (event) => {
         if (!ids.has(row.dataset.pendingId)) return
         row.classList.remove("pending-prompt")
         row.querySelector(".who").textContent = "You"
+        // now it is a message of the chat like any other: edit it, or rewind to it
+        const own = row.dataset.text || ""
+        if (!row.querySelector(".msg-rewind")) attachUserActions(row.querySelector(".bubble"), own, "")
+        bindLiveMessageId(row, own)
       })
     }
     return

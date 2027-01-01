@@ -12,7 +12,7 @@ async function main() {
   let durable
   const store = { get: () => session, save(value) { durable = JSON.parse(JSON.stringify(value)) } }
   const engine = { runs: new Map([[session.id, ctl]]), store }
-  const image = { mime: "image/png", data: "cGVuZGluZw==" }
+  const image = { mime: "image/png", data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" }
   let finishedTool = false
   let requests = 0
   let attached = false

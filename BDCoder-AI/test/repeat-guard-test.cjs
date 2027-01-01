@@ -35,7 +35,7 @@ assert.equal([prose.slice(0, 2000), prose.slice(0, 4000), prose].some((t) => wat
 // wiring: the loop breaks the stream, drops the reply once, clips history, clears the screen
 const loopSrc = fs.readFileSync(path.join(__dirname, "../core/agent/loop.js"), "utf8")
 assert.ok(loopSrc.includes("if (loopWatch(text)) { looped = true; break }"))
-assert.ok(loopSrc.includes("clipLoopedReplies(recentScreenshotsOnly(focus.view(session)))"))
+assert.ok(loopSrc.includes("clipLoopedReplies(recentScreenshotsOnly(imageCheck.clean(focus.view(session))))"))
 assert.ok(/if \(looped\) \{[\s\S]{0,600}loopRetries < 1[\s\S]{0,900}step--/.test(loopSrc))
 assert.ok(fs.readFileSync(path.join(__dirname, "../electron/backend.cjs"), "utf8").includes('case "text.reset"'))
 assert.ok(fs.readFileSync(path.join(__dirname, "../renderer/app/live-events.js"), "utf8").includes('type === "session.text.reset"'))

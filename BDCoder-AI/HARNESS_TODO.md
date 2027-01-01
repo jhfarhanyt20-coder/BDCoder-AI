@@ -1526,3 +1526,12 @@ Seen in the owner's chat, 2027-01-01: make_ext4fs crashed; "empty dirs crash mak
 - On the saved chats: 285 broken commands, the note appears on 3, including the case above: rare, but right when it comes. A first, looser rule matched 25 with mostly useless lines. Not measured with a real free model. Tests: test/recall-test.cjs.
 
 - Fault in 0.3.53, found by the owner the same night: the live thought's one moving line had no room (the row was as wide as its content, line width 0). Fixed in polish.css on master, goes out with 0.3.54. **The owner wants this one line kept in every redesign.** VS Code panel and phone were not affected by that rule.
+
+## 72. A damaged picture no longer blocks a chat (on master, not released)
+
+Seen in the owner's chat, 2027-01-01: "adb exec-out screencap -p > shot.png" in Windows PowerShell rewrites the bytes as text. The file was read as a picture, the run stopped there, and every retry sent the same broken picture again. The exact provider error was not saved.
+
+- core/llm/image-check.js: clean() leaves damaged pictures out of each request (the saved chat stays as it is, so a stuck chat works again) and sends a JPEG named .png as JPEG. When the provider refuses a picture (400/413/415/422 about an image), the pictures in the chat are marked and the step is asked once more without them.
+- read refuses a damaged picture and says why, with the right adb way; a command that sends a picture, zip, apk ... through ">" gets a note that the file is damaged (shell.js binaryNote).
+- Rewind works while a failed message is being retried (the retry is stopped first). A message sent during work gets its edit and rewind buttons as soon as it is in the chat; before, only after the chat was opened again.
+- Tests: test/broken-picture-test.cjs.

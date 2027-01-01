@@ -1174,7 +1174,7 @@ function rewindHere(msg) {
     const wasHidden = menu.hidden
     if (typeof closeAllMenus === "function") closeAllMenus()
     if (!wasHidden) return
-    menu.replaceChildren(item("Rewind to here", "Takes this message and everything after it out of the chat", () => rewindChatTo(msg), state.running))
+    menu.replaceChildren(item("Rewind to here", "Takes this message and everything after it out of the chat", () => rewindChatTo(msg), state.running && !isRetryPending()))
     const users = [...document.querySelectorAll("#messages .msg.user")]
     if (users[users.length - 1] === msg && typeof refreshRewindMenu === "function" && typeof applyRewind === "function") {
       try { await refreshRewindMenu() } catch {}
@@ -1190,13 +1190,23 @@ function rewindHere(msg) {
   return wrap
 }
 
+/** The app is trying a failed message again, or waits to do so. */
+const isRetryPending = () => !!(state.retryTimer || state.retrying || retryRowState.active)
+
 async function rewindChatTo(msg) {
   const sid = state.activeSessionID
   if (!sid) return false
+  // A failed message that is tried again and again must not block the way back.
+  if (isRetryPending()) {
+    cancelRetry()
+    const until = Date.now() + 6000
+    while ((state.running || state.retrying) && Date.now() < until) await new Promise((r) => setTimeout(r, 100))
+    cancelRetry()
+  }
   if (state.running) { alert("The agent is still running. Stop it first, then rewind."); return false }
   const text = msg.dataset.text || msg.querySelector(".lt-body, .bubble:not(.long-text)")?.textContent || ""
   const messageID = msg.dataset.msgId || (await resolveUserMessageId(msg))
-  if (!messageID) return false
+  if (!messageID) { alert("Could not rewind: this message was not found in the saved chat. Open the chat again and retry."); return false }
   const ok = await showConfirm(
     "Rewind to here takes this message and every reply after it out of the chat.\n" +
       "Your message goes back into the box. Code changes the agent made are kept.\n\nContinue?",
@@ -1524,6 +1534,7 @@ function renderQueueStrip() {
     const row = bubble.closest(".msg")
     row.classList.add("pending-prompt")
     row.dataset.pendingId = item.id
+    row.dataset.text = item.text || ""
     row.querySelector(".who").textContent = "You · Pending"
   }
 }

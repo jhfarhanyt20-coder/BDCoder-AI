@@ -112,6 +112,13 @@ function quietNote(shell, output) {
   }).join("\n\n")
 }
 
+/** PowerShell's ">" turns a picture, apk or zip into text: say that the file is damaged, and the right way. */
+function binaryNote(command, cwd) {
+  if (process.platform !== "win32" || /\bcmd(?:\.exe)?\b[^\n]*\/c/i.test(String(command || ""))) return ""
+  const bad = redirectTargets(command, cwd).filter((f) => require("../llm/image-check").BINARY.test(f))
+  return bad.length ? `\n[${bad.map((f) => path.basename(f)).join(", ")} is damaged: PowerShell's ">" rewrites the bytes as text. Let the program write the file itself (adb: shell screencap -p /sdcard/shot.png, then pull), or run the line through cmd.exe /d /s /c "...".]` : ""
+}
+
 /** Where a command's redirected output really goes, with that file's latest lines. */
 function redirectNote(shell) {
   if (!shell || !shell.command) return ""
@@ -319,7 +326,7 @@ const bash = {
         const empty = !text.trim() && !note && info.status === "completed" ? "(no output; the command succeeded with exit code 0)" : ""
         const noMatch = info.exit === 1 && !note && !/error|denied|cannot|not recognized|no such/i.test(text) && onlySearched(a.command) ? "\n[the last search found nothing: exit code 1 means \"no match\" here, the command itself worked]" : ""
         const hint = noMatch ? "" : info.status !== "completed" && !note ? shellHint(String(a.command || ""), text) : ""
-        finish(head + clip(text) + empty + note + (noMatch || statusLine) + hint)
+        finish(head + clip(text) + empty + note + (noMatch || statusLine) + hint + binaryNote(a.command, c.cwd))
       })
 
       // The job was moved to the background (explicitly or by timeout).
@@ -520,4 +527,4 @@ ${live.slice(0, 5).map((shell) => "  " + describeShell(shell).slice(0, 220)).joi
 If you meant to stop one of these, call shellStop with its ID. Do not tell the user it is stopped before that.)`
 }
 
-module.exports = { isLongWait, WAIT_FRONT_MS, bash, shellList, shellOutput, shellInput, shellStop, stillRunningNote, inlineScript, redirectTargets, redirectNote, quietNote, fileTail, shellHint, scratchDeleteConflict }
+module.exports = { isLongWait, WAIT_FRONT_MS, bash, shellList, shellOutput, shellInput, shellStop, stillRunningNote, inlineScript, redirectTargets, redirectNote, quietNote, binaryNote, fileTail, shellHint, scratchDeleteConflict }

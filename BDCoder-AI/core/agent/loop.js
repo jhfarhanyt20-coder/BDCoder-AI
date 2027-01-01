@@ -18,6 +18,7 @@ const verifyGuard = require("./verify-guard")
 const claimGuard = require("./claim-guard")
 const understand = require("./understand")
 const recall = require("./recall")
+const imageCheck = require("../llm/image-check")
 const todoGuard = require("./todo-guard")
 const midrun = require("./midrun")
 const speechGuard = require("./speech-guard")
@@ -472,6 +473,7 @@ async function runLoop({ session, store, profile, apiKey, emit, signal, askPermi
   let emptyRetries = 0 // consecutive empty model replies (retried before we call it an error)
   let loopRetries = 0 // replies dropped because the model got stuck repeating itself
   let overflowRetried = false
+  let picturesRefused = false
   // built-ins + MCP/plugin tools, refreshed each step (a server may connect mid-run)
   // One tool per name: a subagent's catalog repeats the built-ins, and some
   // gateways reject a request with a duplicate tool name ("duplicate tool name 'read'").
@@ -822,7 +824,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
     }
     const draftShown = new Map() // tool call id -> last live update time
     try {
-      const history = leanHistory(clipLoopedReplies(recentScreenshotsOnly(focus.view(session))), { limit: profile.contextLimit })
+      const history = leanHistory(clipLoopedReplies(recentScreenshotsOnly(imageCheck.clean(focus.view(session)))), { limit: profile.contextLimit })
       // No tool_choice on the final step: measured on real providers, changing
       // tool_choice drops the prompt cache on some of them (Anthropic documents
       // it too). The note at the end is what asks for the closing summary.
@@ -927,6 +929,14 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
       if ((e.overflow || inputBudget > 0) && !overflowRetried) {
         overflowRetried = true
         await doCompact("overflow", inputBudget)
+        step--
+        continue
+      }
+      // The same picture would be refused again with every retry and every new message.
+      if (!picturesRefused && imageCheck.isRefusal(e) && imageCheck.refuse(session.messages)) {
+        picturesRefused = true
+        store.save(session)
+        emit({ type: "notice", text: "The provider did not accept a picture in this chat, so the agent goes on without it." })
         step--
         continue
       }
