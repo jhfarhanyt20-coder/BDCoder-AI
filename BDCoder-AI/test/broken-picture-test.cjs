@@ -57,6 +57,28 @@ console.log("PASS damaged pictures are told from good ones and left out of the r
     await run()
     assert.deepEqual(asked, [true, false, false], "the next message does not send it again")
     assert.equal(session.messages[0].parts[1].data, PNG, "it stays in the saved chat")
+    // the real answer of a provider that serves a picture model without pictures
+    const E404 = '{"error":{"code":404,"message":"No endpoints found that support image input"}}'
+    assert.ok(c.isUnsupported({ status: 404, body: E404 }) && c.isUnsupported({ status: 400, body: "This model does not support images" }))
+    assert.ok(!c.isUnsupported({ status: 404, body: "model not found" }) && !c.isUnsupported({ status: 400, body: "unsupported image format" }) && !c.isUnsupported({ status: 400, body: "could not process image" }))
+    const pic = { id: "s2", dir, messages: [{ role: "user", parts: [{ type: "text", text: "look" }, { type: "image", mime: "image/png", data: PNG }] }], todos: [], turnSeq: 1, usage: { totalInput: 0, totalOutput: 0 } }
+    const seen = []
+    llm.stream = async function* (p, request) {
+      const has = request.messages.some((m) => m.parts.some((x) => x.type === "image"))
+      seen.push(p.baseURL + has)
+      if (has && p.baseURL === "http://blind/v1") throw Object.assign(new Error("HTTP 404"), { status: 404, body: E404 })
+      yield { type: "text", delta: "ok" }
+      yield { type: "finish", reason: "stop" }
+    }
+    const ask = (baseURL) => runLoop({ session: pic, store: { get: () => pic, save() {} }, profile: { id: "t", model: "m", baseURL, image: true, contextLimit: 200000, maxOutput: 8000 }, apiKey: "", signal: ctl.signal, askPermission: async () => true, maxSteps: 5, engine: { home: dir, runs: new Map([[pic.id, ctl]]), store }, emit: (e) => events.push(e) })
+    await ask("http://blind/v1")
+    pic.messages.push({ role: "user", parts: [{ type: "text", text: "next" }] })
+    await ask("http://blind/v1")
+    pic.messages.push({ role: "user", parts: [{ type: "text", text: "next" }] })
+    await ask("http://sees/v1")
+    assert.deepEqual(seen, ["http://blind/v1true", "http://blind/v1false", "http://blind/v1false", "http://sees/v1true"], "learned once; another provider still gets the picture")
+    assert.ok(c.isBlind({ baseURL: "http://blind/v1/", model: "M" }, dir) && !c.isBlind({ baseURL: "http://sees/v1", model: "m" }, dir))
+    console.log("PASS a provider that takes no pictures is remembered, and the chat goes on")
     const src = fs.readFileSync(path.join(__dirname, "../renderer/app/chat.js"), "utf8")
     assert.match(src, /if \(isRetryPending\(\)\) \{\s*cancelRetry\(\)/, "rewinding stops a pending retry first")
     assert.match(fs.readFileSync(path.join(__dirname, "../renderer/app/live-events.js"), "utf8"), /classList\.remove\("pending-prompt"\)[\s\S]{0,400}attachUserActions\(row/, "a message sent during work gets its rewind button")

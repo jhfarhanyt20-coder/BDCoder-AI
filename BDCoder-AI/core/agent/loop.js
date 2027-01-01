@@ -108,7 +108,7 @@ async function* streamWithFallback(profile, req, opts = {}) {
     }
     let sawContent = false
     try {
-      for await (const ev of llm.stream(candidate, { ...req, apiKey })) {
+      for await (const ev of llm.stream(candidate, { ...req, messages: imageCheck.forModel(req.messages, candidate, home), apiKey })) {
         if (ev.type === "text" || ev.type === "reasoning" || ev.type === "tool_call" || ev.type === "tool_progress") sawContent = true
         if (ev.type === "usage") yield { ...ev, model: { providerID: active.id, id: active.model } }
         else yield ev
@@ -126,7 +126,10 @@ async function* streamWithFallback(profile, req, opts = {}) {
     } catch (e) {
       lastError = e
       if (signal && signal.aborted) throw e
-      if (sawContent || !isFailoverError(e)) throw e
+      if (sawContent || !isFailoverError(e)) {
+        if (e && typeof e === "object") e.servedBy = { baseURL: candidate.baseURL, model: candidate.model }
+        throw e
+      }
     }
   }
   throw lastError || new Error("Fallback model has no usable models.")
@@ -460,8 +463,8 @@ function clipLoopedReplies(messages) {
 }
 
 /** Does the active model really see images (profile switch AND catalog)? */
-function modelSeesImages(profile) {
-  if (!profile || !profile.image) return false
+function modelSeesImages(profile, home) {
+  if (!profile || !profile.image || imageCheck.isBlind(profile, home)) return false
   try { return require("../llm/provider-meta").modelImageSupport(profile.model) !== false } catch { return true }
 }
 
@@ -550,7 +553,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
       if (prepError) throw prepError
       const planNo = planRefusal(tool.name, call.args)
       if (planNo) throw new Error(planNo)
-      const ctx = { cwd: session.dir, signal, session, emit, stats: {}, engine, toolCallId: call.id, toolName: shown, askPermission, step: stepNo, visionOff: !modelSeesImages(profile), toolIndex: indexCtx }
+      const ctx = { cwd: session.dir, signal, session, emit, stats: {}, engine, toolCallId: call.id, toolName: shown, askPermission, step: stepNo, visionOff: !modelSeesImages(profile, engine?.home), toolIndex: indexCtx }
       for (const p of tool.paths(call.args, ctx)) {
         if (!isInside(session.dir, p) && !(await askPermission({ tool: "external_directory", subject: p }))) {
           throw new Error(`Permission denied: ${p} is outside the workspace. Do not retry; ask the user.`)
@@ -824,7 +827,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
     }
     const draftShown = new Map() // tool call id -> last live update time
     try {
-      const history = leanHistory(clipLoopedReplies(recentScreenshotsOnly(imageCheck.clean(focus.view(session)))), { limit: profile.contextLimit })
+      const history = leanHistory(clipLoopedReplies(recentScreenshotsOnly(imageCheck.forModel(imageCheck.clean(focus.view(session)), profile, engine?.home))), { limit: profile.contextLimit })
       // No tool_choice on the final step: measured on real providers, changing
       // tool_choice drops the prompt cache on some of them (Anthropic documents
       // it too). The note at the end is what asks for the closing summary.
@@ -929,6 +932,14 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
       if ((e.overflow || inputBudget > 0) && !overflowRetried) {
         overflowRetried = true
         await doCompact("overflow", inputBudget)
+        step--
+        continue
+      }
+      // The model may read pictures, but this provider takes none: remember that, and go on without them.
+      const server = e.servedBy || profile
+      if (imageCheck.isUnsupported(e) && !imageCheck.isBlind(server, engine?.home)) {
+        imageCheck.learnBlind(server, engine?.home)
+        emit({ type: "notice", text: `This provider takes no pictures for ${server.model}, so the agent goes on without them. To have pictures read, pick the model at another provider.` })
         step--
         continue
       }
@@ -1141,7 +1152,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
 
         const planNo = planRefusal(tool.name, c.args)
         if (planNo) throw new Error(planNo)
-        const ctx = { cwd: session.dir, signal, session, emit, stats: {}, engine, toolCallId: c.id, toolName: shown, askPermission, step: step + 1, visionOff: !modelSeesImages(profile), toolIndex: indexCtx }
+        const ctx = { cwd: session.dir, signal, session, emit, stats: {}, engine, toolCallId: c.id, toolName: shown, askPermission, step: step + 1, visionOff: !modelSeesImages(profile, engine?.home), toolIndex: indexCtx }
         for (const p of tool.paths(c.args, ctx)) {
           if (!isInside(session.dir, p) && !(await askPermission({ tool: "external_directory", subject: p })))
             throw new Error(`Permission denied: ${p} is outside the workspace. Do not retry; ask the user.`)
@@ -1168,7 +1179,7 @@ ${toolName}${what} has failed ${n} times in a row. Stop retrying the same way: $
               ...(source.caption ? { caption: String(source.caption).slice(0, 60) } : {}),
               // Always retain/show the screenshot. Only pass pixels back into the
               // next LLM request when the selected model advertises vision support.
-              modelVisible: modelSeesImages(profile),
+              modelVisible: modelSeesImages(profile, engine?.home),
             }
           }
         } else {

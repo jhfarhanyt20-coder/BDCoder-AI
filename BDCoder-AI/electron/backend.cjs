@@ -305,6 +305,7 @@ function customProviderRows(profileList = engine.listProfiles()) {
     disabled: !!p.disabled,
   }))
 }
+const imageCheck = require("../core/llm/image-check")
 function modelRows(profileList = engine.listProfiles()) {
   const built = new Set(profileStore.BUILTIN.map((p) => p.id))
   const custom = []
@@ -340,7 +341,8 @@ function modelRows(profileList = engine.listProfiles()) {
         providerName: String(p.name || p.label || p.id),
         context: Number(m.context || p.contextLimit) || 0,
         output: Number(m.output || p.maxOutput) || 0,
-        image: !!(m.image || p.image),
+        // the model's own entry decides (as in the engine), and a provider that refused pictures takes none
+        image: !!(typeof m.image === "boolean" ? m.image : p.image) && !imageCheck.isBlind({ baseURL: p.baseURL, model: m.id }, home),
         hasKey,
         isBuiltin,
         // BDCoder account models carry a Free flag and capability tags.

@@ -1535,3 +1535,5 @@ Seen in the owner's chat, 2027-01-01: "adb exec-out screencap -p > shot.png" in 
 - read refuses a damaged picture and says why, with the right adb way; a command that sends a picture, zip, apk ... through ">" gets a note that the file is damaged (shell.js binaryNote).
 - Rewind works while a failed message is being retried (the retry is stopped first). A message sent during work gets its edit and rewind buttons as soon as it is in the chat; before, only after the chat was opened again.
 - Tests: test/broken-picture-test.cjs.
+- The real answer, seen later the same day: HTTP 404 "No endpoints found that support image input". The provider serves a picture model without pictures, whatever the model's own entry says. image-check.js remembers such a provider + model for a week (<data>/no-pictures.json), leaves all pictures out for it, and the model list drops its Vision badge; other providers of the same model still get the pictures.
+- Model list: a model's own image entry decides over its provider's default, as in the engine.
